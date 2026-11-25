@@ -1,0 +1,63 @@
+/* Duty is in permille, speed in millirevolutions per second, dt in ms. */
+static int sample_is_fresh(unsigned completed,unsigned checked,unsigned limit){
+    return checked-completed<=limit;
+}
+typedef struct {
+    int position, speed, integral, duty, sign, sign_ms, stall_ms, deficit_ms;
+} WheelLoop;
+enum { RUN_DUTY_LIMIT=750, WHEEL_PERIOD_MS=5, DEFICIT_LOG_MS=100,
+       LEFT_BREAKAWAY=110, RIGHT_BREAKAWAY=135, OUTER_BREAKAWAY=150 };
+
+/* Independent PI loops already correct differential error. Keep cross-trim small. */
+static int wheel_balance(const WheelLoop wheel[2], const int goal[2]){
+    if(goal[0]<350 || goal[1]<350 || wheel[0].sign!=1 || wheel[1].sign!=1)return 0;
+    int difference=(goal[0]-wheel[0].speed)-(goal[1]-wheel[1].speed);
+    return bound(difference/300,-6,6);
+}
+
+/* First ground trace with 35% suction: the right wheel consistently needed
+   more duty before it rolled. Fade compensation for small steering targets
+   and for overspeed, so a slower inside wheel can still slow down. */
+static int rolling_floor(int goal,int actual,int breakaway){
+    if(!breakaway || goal<=500)return 0;
+    int stopped=breakaway*bound(goal-500,0,300)/300;
+    int rolling=stopped*2/3;
+    if(actual<=goal)return stopped-(stopped-rolling)*bound(actual,0,goal)/goal;
+    return rolling*bound(3*goal-2*actual,0,goal)/goal;
+}
+
+static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,int *requested){
+    int sign=(goal>0)-(goal<0);
+    *requested=goal;
+    if(sign!=w->sign || !goal){
+        w->integral=w->duty=w->sign_ms=w->stall_ms=w->deficit_ms=0;
+        w->sign=sign;
+    }
+    if(!goal)return 0;
+    int target=magnitude_i(goal), actual=w->speed*sign;
+    int error=bound(target-actual,-10000,6000);
+    int feed=52+target/115;
+    int proportional=error/145;
+    /* A bounded load estimate, retained around the setpoint. Excessive speed
+       sheds stored load compensation promptly when a sticking wheel releases. */
+    int floor=rolling_floor(goal,actual,breakaway);
+    int step=error*dt;
+    if(actual>2*target+500 && w->integral>0)step*=4;
+    int candidate=bound(w->integral+step,-22*12000,RUN_DUTY_LIMIT*12000);
+    int sum=feed+proportional+trim+candidate/12000;
+    if(!((sum>RUN_DUTY_LIMIT && step>0) || (sum<floor && step<0)))w->integral=candidate;
+    int duty=feed+proportional+trim+w->integral/12000;
+    if(actual>2*target+500 && duty>feed)duty=feed;
+    w->duty=bound(duty,floor,RUN_DUTY_LIMIT);
+    w->sign_ms=bound(w->sign_ms+dt,0,1000);
+    w->deficit_ms=actual<target*2/3 ? bound(w->deficit_ms+dt,0,1000) : 0;
+    w->stall_ms=(target>=400 && actual<130 && w->duty>=140)?w->stall_ms+dt:0;
+    return w->duty;
+}
+
+static int speed_update(WheelLoop *w,int goal,int steps,int cpr,int dt,int trim,int breakaway,int *requested){
+    int measured=bound(steps,-1800,1800)*1000000/(cpr*dt);
+    /* Respond before the ~0.12 s left/right speed reversal in the ground log. */
+    w->speed+=(measured-w->speed)*dt/(15+dt);
+    return wheel_effort(w,goal,dt,trim,breakaway,requested);
+}
