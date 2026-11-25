@@ -1,4 +1,4 @@
-# Preserve the exact bytes of the pinned upstream snapshot on every platform.
+# Preserve source encodings and explicit line endings in the embedded project.
 soberup/upstream/** -text
 
 *.pptx binary

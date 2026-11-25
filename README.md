@@ -1,19 +1,29 @@
-# 文杰杯疯狂电路视觉智能车
+# 文杰杯视觉智能车
 
-硬件：TC264_BTB/TC264D、MT9V034/120°、130有刷双电机差速、DRV8701E双驱V1.3、双1024线编码器、IMU660RB、IPS114。SRAM规格240KB，保守算法数据预算≤96KB；首版单CPU应用，C算法供PC与MCU共用。
+TC264 参考工程按两个业务层划分，便于分别负责运动控制与路线规划。
 
-- [硬件型号与保守计算资源](docs/hardware-components.md)
-- [软件架构：源码、模块、接口与调度预算](docs/architecture/system-architecture.md)
-- [2026文杰杯完赛要求与当前差距评估](docs/assessment/2026-11-14-finish-readiness.md)
-- [当前软件是否达标：专项源码检查](docs/assessment/2026-11-14-software-compliance-audit.md)
-- [算法与硬件接入分工](docs/superpowers/specs/2026-11-14-algorithm-hardware-worksplit-design.md)
-- [改进准备工作包与验收顺序](docs/superpowers/plans/2026-11-14-algorithm-hardware-improvement-plan.md)
-- [第21届疯狂电路组规则补充与适用范围](docs/research/2026-11-14-national21-rule-baseline.md)
-- [已下载的Soberup源码基线及模块选择](soberup/README.md)
-- [全部资料与实施计划](docs/README.md)
+| 目录（相对 `soberup/upstream/`） | 职责与维护人 |
+| --- | --- |
+| `code/motion/` | 运动侧：电机、编码器、PID/ADRC、姿态估计、斜坡与安全停车 |
+| `code/planning/` | 算法侧：图像处理、循迹偏差、路口状态、地图、路线进度、轨迹记录和速度表 |
+| `code/common/` | 双方约定的接口与通用辅助函数，接口变更需双方同步 |
+| `code/app/`、`user/` | 集成侧：初始化、菜单、调参、遥测、双核入口和中断调度 |
+| `libraries/` | 逐飞驱动、Infineon iLLD、链接库及调试配置 |
 
-Soberup main锁定提交`7abfdac0d0156576ba5186716a7c1e42992359ca`，源码、依赖、许可证及校验清单保存在根目录`soberup/`；当前不保留ZIP。707个文件的完整Git树已校验；本车适配、ADS编译和实车运行尚未验证。
+控制流：CPU1 每帧调用 `planning_process_frame()`；CPU0 控制中断调用 `app_control_tick()`，依次记录轨迹、获取规划命令、执行运动控制、反馈速度与姿态。原中断周期、图像处理顺序及控制公式保留。
 
-在根目录执行`python tools/vendor_soberup.py`可离线重新校验锁定源码，无需ZIP，发现修改不会覆盖原文件。上游快照保持原样，后续算法移植在项目应用层进行。
+协作入口：
 
-2026-11-14评估：用户确认宣讲PPT规则无调整；当前仍是参考源码基线，尚不能认定具备三科完赛能力。优先补齐本车硬件适配、约13秒固定停车逻辑、路线与真实返回判定、帧有效期及实车验收。架构中的新目录和接口为待实现设计，不代表固件已经完成。
+- `code/common/motion_api.h`：`MotionCommand` 包含基础速度、循迹偏差、轨迹速度、负压策略和转向阻尼；`MotionFeedback` 提供左右速度、累计里程和 yaw。停车仍通过 `car_stop(StopReason)` 立即执行。
+- `code/common/planning_api.h`：获取规划命令、接收运动反馈、处理图像及记录轨迹。
+- `code/app/control_loop.c`：两层对接与停车后的菜单提示。双方新增功能应经公共接口对接，避免引用对方私有头文件或新增跨层全局变量。
+
+速度和里程沿用编码器计数及原控制周期，偏差沿用原图像坐标符号，角度为度。命令和反馈是 CPU0 调用栈上的对象，不新增跨核共享邮箱；反馈中的多字段不保证跨核原子快照。CPU1 的原有图像状态与共享变量机制保留。菜单与 SDK 的历史总头文件仍聚合业务头文件，因此本次分层尚不意味着算法可脱离 SDK 独立编译。
+
+在 AURIX Development Studio 中导入 `soberup/upstream/`，使用配套 TASKING 工具链构建。`.cproject` 已为各编译配置增加分层目录的头文件路径；链接脚本为 `Lcf_Tasking_Tricore_Tc.lsl`。部分源码采用 GBK/GB18030 编码，不应批量转码。
+
+主机检查：在仓库根目录运行 `python -m unittest discover -s tests -v`。控制回归使用 GCC 和外围函数替身，对比基线与分层实现的 240 组输入；这些检查不替代 ADS 完整编译和双核实车验证。
+
+源码来源：Mantou-WYH/soberup-2026-public，基线提交 `7abfdac0d0156576ba5186716a7c1e42992359ca`，本地已作分层修改。尚未完成本车硬件适配、ADS 编译或实车验证。
+
+许可见 [LICENSE](soberup/upstream/LICENSE) 和 [第三方声明](soberup/upstream/THIRD_PARTY_NOTICES.md)。
