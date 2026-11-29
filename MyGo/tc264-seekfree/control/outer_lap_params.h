@@ -23,7 +23,11 @@ enum {
     MYGO_DEFAULT_APPROACH_MRPS = 14000,   /* 14.0 圈/秒入弯逼近 */
     MYGO_DEFAULT_GAP_MRPS = 10000,        /* 10.0 圈/秒缺线降速 */
     MYGO_DEFAULT_TURN_BASE_MRPS = 12000,  /* 12.0 圈/秒弯道基准轮速 */
-    MYGO_VISION_INTERVAL_MS = 12          /* 适配 60..100 fps 相机节拍 */
+    MYGO_VISION_INTERVAL_MS = 12,         /* 适配 60..100 fps 相机节拍 */
+    MYGO_CONTROL_PERIOD_MS = 2,           /* 高速档 500 Hz 控制/惯导节拍 */
+    MYGO_PIVOT_MAX_YAW_CDPS = 28000,      /* 高速弯道目标角速度上限 (280°/s) */
+    MYGO_PIVOT_TURN_DIFF_LIMIT = 20000,   /* 高速弯道最大允许左右轮差（解决 fastcam 误报 fault=6） */
+    MYGO_PIVOT_INNER_MIN_MRPS = 1200      /* 高速弯内侧轮正转下限，紧凑过弯同时防止反转打滑 */
 };
 #else
 enum {
@@ -32,16 +36,28 @@ enum {
     MYGO_DEFAULT_APPROACH_MRPS = 3000,    /* 3.0 圈/秒默认入弯逼近 */
     MYGO_DEFAULT_GAP_MRPS = 2100,         /* 2.1 圈/秒默认缺线降速 */
     MYGO_DEFAULT_TURN_BASE_MRPS = 2350,   /* 2.35 圈/秒默认弯道基准 */
-    MYGO_VISION_INTERVAL_MS = 55          /* 默认 55 ms 决策节拍 */
+    MYGO_VISION_INTERVAL_MS = 55,         /* 默认 55 ms 决策节拍 */
+    MYGO_CONTROL_PERIOD_MS = 5,           /* 低速档 200 Hz 控制/惯导节拍 */
+    MYGO_PIVOT_MAX_YAW_CDPS = 18000,      /* 低速弯道目标角速度上限 (180°/s) */
+    MYGO_PIVOT_TURN_DIFF_LIMIT = 15000,   /* 低速弯道最大允许左右轮差 */
+    MYGO_PIVOT_INNER_MIN_MRPS = 250       /* 低速弯内侧轮正转下限，缩小转弯半径 */
 };
 #endif
+
+/* ==================== 转弯惯导出弯与直道航向护栏常量 ==================== */
+enum {
+    MYGO_PIVOT_EXIT_ANGLE_MDEG = 82000,   /* 弯内转角达到 82° 且角速度可控即由 IMU 触发出弯 */
+    MYGO_EXIT_FAR_LOCK_MS = 320,          /* 出弯后远端寻线 + 正交航向强锁定时间窗 (ms) */
+    MYGO_EXIT_FAR_LOCK_MM = 250,          /* 出弯后远端寻线锁定最大物理行程 (mm) */
+    MYGO_STRAIGHT_IMU_GUARD_MDEG = 15000  /* 直道允许视觉相对正交标准航向偏离上限 (15°) */
+};
 
 /* ==================== 编码器定标与闭环节拍 ==================== */
 /* 前进方向左右编码器增量均为正；里程换算统一归一化到右轮计数基准。 */
 enum {
     LEFT_COUNTS_PER_REV = 4002,   /* 左轮单圈编码器计数（实测值） */
     RIGHT_COUNTS_PER_REV = 4209,  /* 右轮单圈编码器计数（实测值） */
-    WHEEL_PERIOD_MS = 5,          /* 轮速闭环与陀螺仪更新周期 (ms) */
+    WHEEL_PERIOD_MS = MYGO_CONTROL_PERIOD_MS, /* 轮速闭环与陀螺仪更新周期 (ms) */
     ODOMETRY_CPR_DELTA = RIGHT_COUNTS_PER_REV - LEFT_COUNTS_PER_REV /* 左右轮单圈计数差 (207) */
 };
 

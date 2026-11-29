@@ -40,3 +40,32 @@
 1. **主机单元与抗元件验证**（[test_vision_opt.c](../../../MyGo/tc264-seekfree/host/test_vision_opt.c)）：三带光照梯度+反光、电容/电池/电感/三极管/二极管及组合抗干扰、四方向路口+臂延伸零误报、`fields.npz` 186 帧实车质量不退化、`RoutePlan` 引擎（含重复十字路口）与 40 圈/秒速度环全部通过。
 2. **调度与兼容验证**：[test_vehicle_app.c](../../../MyGo/tc264-seekfree/host/test_vehicle_app.c) 在低速默认与 `MYGO_HIGH_SPEED_MODE=1` 下全部通过且 0 警告。
 3. **工程完整性**：纯标准 C11 编译通过，单帧栈缓冲严格受控，未修改 `field-tests/`、`soberup/` 与 `MyGo/libraries/`。
+
+---
+
+## 5. 第二阶段增量优化（1129-1 实测归因、干练转弯与双核调度）
+
+### 5.1 `mygo-results-1129-1.json` 归因分析
+1. **第 3 弯后灯泡丢线 (`corners=3, fault=4, t=26.265s`)**：
+   - `unseen_ms=425 > CAUTIOUS_MS (380)`，期间仅前行 `counts_since_guide=1878`（约 `3.2 cm`），却因出弯过转累计航向偏差达到 `+31°`（`turn_mdeg=121362`）。
+   - 根因包括：① [vision.c](../../../MyGo/tc264-seekfree/control/vision.c) 阶段 1 `max_w` 放宽至 `20..24 px`，使灯泡外弧或内部交叉笔画被当成导线并拉偏 `near_x`；② `classify_row_point()` 限定 `runs<=3`，漏掉灯泡中间“左弧+`×`左+`×`右+右弧”的 4 段行；③ 阶段 2 仅凭 `COMPONENT_STEM` 即提前返回，短路了 [vision_features.c](../../../MyGo/tc264-seekfree/control/vision_features.c) 中 `component_rows` / `matched_upper_fit` 的双场兜底；④ 低速爬行未走出 6 cm 即触及 380 ms 谨慎时间窗。
+2. **出弯偏斜与高速弯道轮差故障**：
+   - `rolling_left()` 按相对 `+92°` 转向、出弯需等两帧视觉确认（约 170 ms 滞后）并把 `exit_yaw` 原样带入 `STRAIGHT`，且直道缺少 IMU 航向护栏，导致出弯常过转并在随后被近端元件拉偏。
+   - `mygo-highspeed-fastcam`（15 ms 相机、约 30 rps）在第 1 弯 `76.8°` 因 `dr-dl=13360 > 13300` 触发 `fault=6`（`DISTANCE`）。
+3. **CPU1 算力闲置**：[cpu1_main.c](../../../MyGo/tc264-seekfree/user/cpu1_main.c) 关中断空转，200 MHz 从核未参与视觉流水线，CPU0 同时承担 5/2 ms 控制环与视觉大循环，制约后续高速高帧率计算。
+
+### 5.2 三批次实施内容
+- **批次 1（视觉自顶向下锚定与抗灯泡修复）**：
+  - 阶段 1 收紧 `max_w <= 17`（远端 `<= 12`），`classify_row_point()` 与阶段 1 对称空心行均放宽至 `runs <= 4`；
+  - 新增 `vision_fit_centerline_opts()` 与 `route_view_guided(..., far_only, ...)`：采用**远重近轻权重**（远 `4`/中 `3`/近 `2`）+ **自顶向下（Far-to-Near）远端锚定走廊**剔除与远端不连续的近端短直线/斜腿干扰；仅当上下双端均命中或 `far_only` 锁定时才写 `COMPONENT_STEM`，不再短路双场恢复；`icon_class()` 纳入默认关闭的 `MYGO_ENABLE_ICON_CLASS=0`；`guide_limit()` 为行进 `< 60 mm` 的低速爬行保留 `BRIDGE_MS` 时间宽限。
+- **批次 2（双向干练转弯与深度惯导融合）**：
+  - [outer_lap_params.h](../../../MyGo/tc264-seekfree/control/outer_lap_params.h) 增加 `MYGO_PIVOT_MAX_YAW_CDPS`、`MYGO_PIVOT_TURN_DIFF_LIMIT`（高速 20000 修复 `fault=6`）、`MYGO_PIVOT_EXIT_ANGLE_MDEG (82°)`、`MYGO_EXIT_FAR_LOCK_MS (320 ms)`、`MYGO_STRAIGHT_IMU_GUARD_MDEG (15°)` 与高速 `WHEEL_PERIOD_MS=2`（500 Hz）。
+  - [outer_lap.c](../../../MyGo/tc264-seekfree/control/outer_lap.c) 实现双向 `rolling_turn()` 跟踪绝对正交标准航向 `std_heading_mdeg`、控制环 `pivot_imu_exit_check()`（82° IMU 快速出弯 + 清零 `yaw_goal` + 开启 `EXIT_FAR_LOCK` 远端寻线）、直道 `±15°` IMU 护栏与平滑微分阻尼。
+- **批次 3（TC264D 双核无锁 Ping-Pong 调度）**：
+  - 新建 [ipc_mailbox.h](../../../MyGo/tc264-seekfree/app/ipc_mailbox.h)，实现 `VisionMailbox`（CPU1→CPU0）与 `ControlHintMailbox`（CPU0→CPU1）双槽无锁发布/读取；
+  - 将 `frame`/`next_frame` 均归入 `cpu1_dsram`，DMA4 中断与 `vehicle_vision_run()` 迁移至 CPU1，CPU0 独占 2/5 ms 实时姿态与执行器安全闭环；通过 `#if MYGO_DUAL_CORE` 保持主机/仿真单线程 100% 同路径可测。
+
+### 5.3 第二阶段验收门禁
+- `test_vision_opt.exe`（高低速双模式 + 186 帧实车 `fields.npz`：`turn=5/5, branch_false=0, diode_false=0, stop=0`）全绿，新增 4-run 灯泡斜入、Far-to-Near 剔除近端干扰、`far_only` 出弯、双向 82° IMU 出弯清零、直道 `±15°` 护栏及高速弯轮差用例；
+- `test_vehicle_app.exe`（低速 5 ms 与 `MYGO_HIGH_SPEED_MODE=1` 2 ms 双模式）包含双核邮箱收发验证全绿，零警告；`git diff --check` 无异常。
+- **实车注意**：ADS/TASKING 编译下载后，请先悬空核对双核串口与 `MYGO_ENABLE_DRIVE=0` 状态下的 `trace` 帧率及转向方向，再落地测试。

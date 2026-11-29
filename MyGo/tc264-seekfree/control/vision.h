@@ -29,7 +29,7 @@ typedef struct {
 } RouteView;
 
 enum { PAIRED_GAP=5, COMPONENT_STEM=6 };  /* RouteView.valid 扩展取值：双场断线间隙 / 元件窄茎 */
-enum { FIND_EXIT=1, FIND_COMPONENT=2 };   /* vision_analyse 的边缘/特征搜索模式位掩码 */
+enum { FIND_EXIT=1, FIND_COMPONENT=2, FIND_FAR_ONLY=4 }; /* vision_analyse 的搜索模式位掩码 */
 
 /* 通用四方向路口端口位掩码（视角约定：车辆自下向上行驶） */
 enum {
@@ -68,6 +68,11 @@ int vision_fit_centerline(const Pixel *im, const int thresh[3],
                           int *near_x, int *far_x, int *support_out,
                           void (*service)(void));
 
+/* 带远端优先模式开关的中线拟合（far_only!=0 时优先用远端主轴外推并过滤近端断续干扰） */
+int vision_fit_centerline_opts(const Pixel *im, const int thresh[3], int far_only,
+                               int *near_x, int *far_x, int *support_out,
+                               void (*service)(void));
+
 /* 通用四方向路口/拐点检测（含自适应矩形框、框外臂延伸验证及二极管否决） */
 JunctionView vision_detect_junction(const Pixel *im, const RouteView *v,
                                     void (*service)(void));
@@ -77,6 +82,9 @@ int vision_stripe(const Pixel *row, int x, int t);
 
 /* 计算 (x, y) 处亮条纹的总宽度及左右延伸长度 */
 int vision_width_at(const Pixel *im, int y, int x, int t, int *left, int *right);
+
+/* 带远端优先模式与轮速服务回调的单帧视觉分析（far_only!=0 适用于出弯后远端寻线锁定窗） */
+RouteView route_view_guided(const Pixel *im, int far_only, void (*service)(void));
 
 /* 带轮速服务回调的单帧视觉分析（耗时扫描期间可传入调度回调） */
 RouteView route_view_serviced(const Pixel *im, void (*service)(void));

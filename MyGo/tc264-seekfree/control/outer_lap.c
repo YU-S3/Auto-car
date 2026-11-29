@@ -20,13 +20,16 @@
  * 返回值：0=允许继续；1=不可桥接(unseen_ms<0)；2=超时；3=超里程/倒溜；4=偏角超限。 */
 int guide_limit(const RouteControl *s,int age,int odo){
     if(s->unseen_ms<0)return 1;
-    if(age>s->guide_horizon_ms)return 2;
     int distance=odo-s->guide_distance;
     int straight=s->guide_horizon_ms==BRIDGE_MS;
+    /* 低速爬行尚未走出 60 mm 时给予 BRIDGE_MS (420 ms) 宽限，防止在灯泡/电感区慢速爬行误超时 */
+    int time_limit=(!straight && distance>=0 && distance<mygo_mm_to_counts(60))?BRIDGE_MS:s->guide_horizon_ms;
+    if(age>time_limit)return 2;
     /* 近乎静止的直道车体可能因机械回弹倒退几个编码器沿；保留固定原点以拦截累积倒滑 */
     int reverse_tolerance=(s->phase==STRAIGHT || s->phase==FINAL_LINE)?42:0;
     if(distance< -reverse_tolerance || distance>(straight?BRIDGE_COUNTS:CAUTIOUS_COUNTS))return 3;
-    int angle=s->heading_mdeg-s->pivot_start_mdeg;
+    int dir=(s->turn_dir<0)?-1:1;
+    int angle=(s->heading_mdeg-s->pivot_start_mdeg)*dir;
     if(s->phase==PIVOT && (angle>103000 || angle< -18000))return 4;
     return magnitude_i(s->heading_mdeg-s->guide_heading)>(s->phase==PIVOT?35000:straight?18000:14000)?4:0;
 }
@@ -107,6 +110,8 @@ void enter_phase(RouteControl *s,int phase,int left,int right){
     s->left_command=0;s->right_command=0;s->yaw_goal=0;
     s->preview_row=0;s->preview_ms=351;
     s->unseen_ms=-1;s->trim_cdps=0;s->partial_ms=0;
+    s->exit_lock_ms=0;s->yaw_td_err=0;
+    if(!s->turn_dir)s->turn_dir=1;
     if(phase==PIVOT)s->pivot_start_mdeg=s->heading_mdeg;
 }
 
@@ -114,25 +119,39 @@ void trip(RouteControl *s,int why){
     s->fault=why;s->phase=FAULT;s->left_command=s->right_command=0;
 }
 
-/* ==================== 直道循迹与弯道滚动左转控制 ==================== */
+/* ==================== 直道循迹与双向干练滚动转弯控制 ==================== */
 
 /* 通用循线偏航率映射：近端权重 80 + 远端权重 210（单位 cdps，左偏为正） */
 static int line_yaw(int near_x,int far_x){
     return bound((48-near_x)*80+(48-far_x)*210,-10000,10000);
 }
 
-/* 直道 / 逼近 / 末段差速转向控制：计算目标偏航率 yaw_goal 与基准前进速度，并映射为左右轮目标转速 */
+/* 直道 / 逼近 / 末段差速转向控制：融合平滑微分、出弯远端寻线加权与 IMU ±15° 正交航向护栏 */
 static void steering(RouteControl *s,RouteView v){
     SpeedProfile prof=mygo_active_speed_profile();
     int desired=line_yaw(v.near_x,v.far_x);
     if(s->phase==STRAIGHT || s->phase==FINAL_LINE){
-        /* 区分横向偏置(offset)与线切线斜率(tangent)，叠加双 PD 二次非线性项以适应高速纠偏 */
+        /* 区分横向偏置(offset)与线切线斜率(tangent)，叠加双 PD 二次非线性项与平滑微分阻尼 */
         int offset=STRAIGHT_CENTRE_X-v.near_x, tangent=v.near_x-v.far_x;
-        /* ±2 像素死区内不输出图像偏航目标，仅靠底层陀螺仪阻尼保持直行 */
+        int err_rate=bound(offset-s->yaw_td_err,-8,8);
+        s->yaw_td_err+=(offset-s->yaw_td_err)/2;
         int lateral=offset-bound(offset,-2,2);
         int nonlinear=lateral*magnitude_i(lateral)*prof.kp2_gain;
-        desired=bound(225*lateral+420*tangent+nonlinear+s->trim_cdps,-10000,10000);
-        if(magnitude_i(offset)<=2 && magnitude_i(tangent)<=1)desired=0;
+        desired=bound(225*lateral+420*tangent-40*err_rate+nonlinear+s->trim_cdps,-10000,10000);
+
+        int head_err=s->std_heading_mdeg-s->heading_mdeg;
+        int imu_yaw=bound(head_err/3,-6000,6000);
+        if(s->exit_lock_ms>0){
+            /* 出弯远端寻线锁定期：60% 远端视觉 + 40% IMU 正交航向拉正，快速回正车身 */
+            desired=bound((desired*6+imu_yaw*4)/10,-10000,10000);
+        }else if(magnitude_i(offset)<=2 && magnitude_i(tangent)<=1){
+            desired=0;
+        }
+        /* IMU ±15° 航向护栏：若车身偏离正交主轴 >15° 且视觉仍在同向继续拉偏或无修正，强行拉回 */
+        if(magnitude_i(head_err)>MYGO_STRAIGHT_IMU_GUARD_MDEG &&
+           (desired==0 || (desired>0)!=(head_err>0))){
+            desired=imu_yaw;
+        }
     }
     s->yaw_goal+=(desired-s->yaw_goal)*2/3;
 
@@ -167,25 +186,89 @@ static void steering(RouteControl *s,RouteView v){
     s->right_command=bound(base+diff,250,MAX_WHEEL_SPEED);
 }
 
-/* PIVOT 阶段 5 ms 滚动左转控制：
- *   - 将当前角速度向前预测 70 ms (yaw_cdps * 0.7)，按剩余角度规划目标角速度 (上限 13500 + 3*arc_margin)；
- *   - 已看到疑似出弯线 (confirmations>0) 时提前切换为追踪出弯线姿态；
- *   - 转过 12° 后逐步收紧公共前进速度，在两轮均保持正转的前提下减小转弯半径。 */
-void rolling_left(RouteControl *s,int yaw_cdps,int dt){
-    int angle=s->heading_mdeg-s->pivot_start_mdeg;
-    int projected=angle+bound(yaw_cdps,0,22000)*7/10;
-    int desired=s->confirmations?line_yaw(s->exit_near,s->exit_far):
-        bound((92000-projected)/4,2800,13500+3*s->arc_margin);
-    int step=110*(dt>12?12:dt); /* 角速度目标斜率限制 (cdps/ms) */
+/* PIVOT 阶段高频双向滚动转弯控制：
+ *   - 围绕绝对正交目标航向 (std_heading_mdeg + turn_dir * 90000) 规划角速度，消除弯间累积偏差；
+ *   - 加入 50 ms 陀螺仪前瞻 (yaw_cdps / 2) 与末段 <12° 主动收敛；
+ *   - 转过 10° 后收紧公共车速并放低内侧轮正转下限，缩小转弯半径。 */
+void rolling_turn(RouteControl *s,int yaw_cdps,int dt){
+    int dir=(s->turn_dir<0)?-1:1;
+    int target_heading=s->std_heading_mdeg+dir*90000;
+    int rem=(target_heading-s->heading_mdeg)*dir;
+    int angle=(s->heading_mdeg-s->pivot_start_mdeg)*dir;
+    int dir_yaw=yaw_cdps*dir;
+    int projected_rem=rem-bound(dir_yaw,0,36000)/2;
+
+    int desired;
+    if(s->confirmations){
+        desired=line_yaw(s->exit_near,s->exit_far);
+    }else{
+        int mag=(rem<12000)?bound(projected_rem*3/10,0,6000)
+                            :bound(projected_rem*3/10,3200,MYGO_PIVOT_MAX_YAW_CDPS+3*s->arc_margin);
+        desired=dir*mag;
+    }
+    int step=(MYGO_HIGH_SPEED_MODE?220:140)*(dt>12?12:dt); /* 角速度目标斜率限制 (cdps/ms) */
     s->yaw_goal+=bound(desired-s->yaw_goal,-step,step);
+
     int difference=s->yaw_goal*288/1000;
-    int base=MYGO_DEFAULT_TURN_BASE_MRPS+s->arc_margin-bound(angle-12000,0,63000)/50;
-    s->left_command=bound(base-(difference*5>>3),600,MAX_WHEEL_SPEED);
-    s->right_command=bound(s->left_command+difference,300,MAX_WHEEL_SPEED);
+    int base=MYGO_DEFAULT_TURN_BASE_MRPS+s->arc_margin-bound(angle-10000,0,70000)/45;
+    int inner=bound(base-(magnitude_i(difference)*5>>3),MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+    if(difference>=0){
+        s->left_command=inner;
+        s->right_command=bound(inner+difference,MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+    }else{
+        s->right_command=inner;
+        s->left_command=bound(inner-difference,MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+    }
 }
 
-/* 切入 PIVOT 左转弯道：第 1/2/3 弯分别记录矩形各边里程用于第 4 弯后准确停在起点 */
-void begin_left(RouteControl *s,int left,int right,int cv){
+void rolling_left(RouteControl *s,int yaw_cdps,int dt){
+    if(!s->turn_dir)s->turn_dir=1;
+    rolling_turn(s,yaw_cdps,dt);
+}
+
+/* PIVOT 阶段高频 IMU 快速出弯检查（转过 82° 且进入正交 ±10° 窗口或 30 ms 前瞻越过 89° 时立即出弯）：
+ *   - 步进 std_heading_mdeg 并彻底清零 yaw_goal；
+ *   - 开启 MYGO_EXIT_FAR_LOCK_MS 远端寻线锁定期并给出一周期平缓直出速度避免零输出顿挫。 */
+int pivot_imu_exit_check(RouteControl *s,int yaw_cdps,int left,int right){
+    if(s->phase!=PIVOT)return 0;
+    int dir=(s->turn_dir<0)?-1:1;
+    int dl=left-s->left0, dr=right-s->right0;
+    int turn_diff=(dr-dl)*dir;
+    int target_heading=s->std_heading_mdeg+dir*90000;
+    int turned=(s->heading_mdeg-s->pivot_start_mdeg)*dir;
+    int head_err=magnitude_i(s->heading_mdeg-target_heading);
+    int rem=(target_heading-s->heading_mdeg)*dir;
+    int pred_heading=s->heading_mdeg+yaw_cdps*3/10;
+    int pred_turned=(pred_heading-s->pivot_start_mdeg)*dir;
+    int pred_err=magnitude_i(pred_heading-target_heading);
+
+    if(turn_diff>=3500 &&
+       ((turned>=MYGO_PIVOT_EXIT_ANGLE_MDEG && head_err<=10000) ||
+        (turned>=75000 && rem<=8000 && rem>=-10000) ||
+        (turned>=78000 && pred_turned>=89000 && pred_err<=6000))){
+        int odo=lap_odo(left,right);
+        s->std_heading_mdeg=target_heading;
+        ++s->corners;
+        enter_phase(s,s->corners==4?FINAL_LINE:STRAIGHT,left,right);
+        s->yaw_goal=0;
+        s->exit_lock_ms=MYGO_EXIT_FAR_LOCK_MS;
+        s->exit_lock_odo=odo;
+        s->guide_heading=s->std_heading_mdeg;
+        s->guide_distance=odo;
+        s->guide_horizon_ms=BRIDGE_MS;
+        s->unseen_ms=0;
+        /* 给出一拍温和的惯导直出指令，避免等待下一视觉周期前轮速归零 */
+        int corr=bound((s->std_heading_mdeg-s->heading_mdeg)/3,-3000,3000);
+        int diff=corr*144/1000;
+        s->left_command=bound(GAP_SPEED-diff,300,MAX_WHEEL_SPEED);
+        s->right_command=bound(GAP_SPEED+diff,300,MAX_WHEEL_SPEED);
+        return 1;
+    }
+    return 0;
+}
+
+/* 切入双向 PIVOT 弯道（dir=+1 左转，-1 右转） */
+void begin_turn(RouteControl *s,int dir,int left,int right,int cv){
     int odo=lap_odo(left,right);
     switch(s->corners){
     case 0:s->first_leg=odo-s->origin;break;
@@ -197,11 +280,17 @@ void begin_left(RouteControl *s,int left,int right,int cv){
         break;
     case 3:s->finish_at=odo+s->return_leg;break;
     }
+    s->turn_dir=(dir<0)?-1:1;
     enter_phase(s,PIVOT,left,right);
     s->arc_margin=bound((cv-745)*10,0,500);
     s->guide_heading=s->heading_mdeg;s->guide_distance=odo;
     s->guide_horizon_ms=ARC_MS;s->unseen_ms=0;
-    rolling_left(s,0,WHEEL_PERIOD_MS);
+    rolling_turn(s,0,WHEEL_PERIOD_MS);
+}
+
+/* 切入 PIVOT 左转弯道：第 1/2/3 弯分别记录矩形各边里程用于第 4 弯后准确停在起点 */
+void begin_left(RouteControl *s,int left,int right,int cv){
+    begin_turn(s,1,left,right,cv);
 }
 
 /* ==================== 主视觉状态机决策入口 ==================== */
@@ -224,8 +313,10 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
         }else if(s->press_state==1 && pressed){s->press_state=2;s->press_ms=0;}
         else if(s->press_state==2 && pressed){s->press_ms=bound(s->press_ms+dt,0,500);}
         else if(s->press_state==2 && !pressed){
-            if(s->press_ms>=40){enter_phase(s,STRAIGHT,left,right);s->motion_ms=0;s->origin=lap_odo(left,right);}
-            else s->press_state=1;
+            if(s->press_ms>=40){
+                s->std_heading_mdeg=s->heading_mdeg;s->turn_dir=1;
+                enter_phase(s,STRAIGHT,left,right);s->motion_ms=0;s->origin=lap_odo(left,right);
+            }else s->press_state=1;
         }
         return;
     }
@@ -278,9 +369,13 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
         }
     }
 
-    /* 4. 局部/预测引导线计时与丢线陀螺仪桥接 */
+    /* 4. 局部/预测引导线计时、EXIT_FAR_LOCK 倒计时与丢线陀螺仪桥接 */
     int following=s->phase==STRAIGHT || s->phase==FINAL_LINE;
     if(following){
+        if(s->exit_lock_ms>0){
+            s->exit_lock_ms=bound(s->exit_lock_ms-dt,0,MYGO_EXIT_FAR_LOCK_MS);
+            if(odo-s->exit_lock_odo>=mygo_mm_to_counts(MYGO_EXIT_FAR_LOCK_MM))s->exit_lock_ms=0;
+        }
         /* 完整白线或经过双场交叉验证的几何特征清零 partial_ms，纯单场预测线累计超过 900ms 停机 */
         if(line && (v.valid==1 || v.valid==3 || v.valid==4 || v.valid==PAIRED_GAP || v.valid==COMPONENT_STEM))s->partial_ms=0;
         else if((s->partial_ms+=dt)>900){trip(s,NO_LINE);return;}
@@ -304,9 +399,11 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
             }
         }else if(s->phase==PIVOT && !captured && prior_drive){
             /* 弯内偶发相机超时：在航向和轮差预算内短暂延续当前弧线，但不允许在无图像时确认出弯 */
-            int angle=s->heading_mdeg-s->pivot_start_mdeg;
+            int dir=(s->turn_dir<0)?-1:1;
+            int angle=(s->heading_mdeg-s->pivot_start_mdeg)*dir;
+            int turn_diff=(dr-dl)*dir;
             if(angle>112000 || angle< -18000)trip(s,TURN_LIMIT);
-            else if(dr-dl>13300 || dr-dl< -450)trip(s,DISTANCE);
+            else if(turn_diff>MYGO_PIVOT_TURN_DIFF_LIMIT || turn_diff< -450)trip(s,DISTANCE);
             else if(!guide_limit(s,view_age_ms,odo)){
                 s->left_command=prev_l;s->right_command=prev_r;
             }else trip(s,NO_CAMERA);
@@ -323,12 +420,17 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
     if(following && line){
         remember_heading(s,v,odo);
         int offset=STRAIGHT_CENTRE_X-v.near_x;
-        /* 仅在无交叉/无拐角/高支撑度的稳态直道上积累慢速偏心积分 trim_cdps */
+        /* 仅在无交叉/无拐角/高支撑度的稳态直道上积累慢速偏心积分 trim_cdps，并极慢同步陀螺正交基线温漂 */
         if(v.valid==1 && v.support>=40 && v.side_y<0 && v.diode_y<0 &&
            s->unseen_ms==0 && s->guide_horizon_ms==BRIDGE_MS && magnitude_i(v.near_x-v.far_x)<=4 &&
            magnitude_i(offset)>2 && magnitude_i(offset)<=12){
             s->trim_cdps=bound(s->trim_cdps+offset*bound(dt,1,120)/32,-350,350);
         }else s->trim_cdps=s->trim_cdps*3/4;
+        if(v.valid==1 && v.support>=45 && v.side_y<0 && v.diode_y<0 &&
+           magnitude_i(v.near_x-v.far_x)<=3 && magnitude_i(offset)<=4 &&
+           s->exit_lock_ms==0 && magnitude_i(s->std_heading_mdeg-s->heading_mdeg)<=8000){
+            s->std_heading_mdeg+=bound(s->heading_mdeg-s->std_heading_mdeg,-20,20);
+        }
     }
 
     switch(s->phase){
@@ -344,10 +446,19 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
     case PIVOT:{
         s->guide_heading=s->heading_mdeg;s->guide_distance=odo;
         s->guide_horizon_ms=ARC_MS;s->unseen_ms=0;
-        int turn=dr-dl;
-        int angle=s->heading_mdeg-s->pivot_start_mdeg;
-        if(turn< -450 || turn>15000 || s->age_ms>20000){trip(s,DISTANCE);return;}
+        int dir=(s->turn_dir<0)?-1:1;
+        int turn=(dr-dl)*dir;
+        int angle=(s->heading_mdeg-s->pivot_start_mdeg)*dir;
+        if(turn< -450 || turn>MYGO_PIVOT_TURN_DIFF_LIMIT+2000 || s->age_ms>20000){trip(s,DISTANCE);return;}
         if(angle < -18000 || angle>112000){trip(s,TURN_LIMIT);return;}
+        /* 82° IMU 快速出弯（无需等待两帧视觉确认），并开启 EXIT_FAR_LOCK */
+        if(pivot_imu_exit_check(s,0,left,right)){
+            if(line && v.elbow_y<0){
+                remember_heading(s,v,odo);
+                steering(s,v);
+            }
+            return;
+        }
         int same_stripe=s->confirmations && magnitude_i(v.near_x-s->exit_near)<=10 &&
                         magnitude_i(v.far_x-s->exit_far)<=10;
         int near_error=magnitude_i(v.near_x-48),far_error=magnitude_i(v.far_x-48);
@@ -357,27 +468,30 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
                          v.side_y<48 && v.diode_y<48 &&
                          v.elbow_y<0 && near_error<magnitude_i(s->exit_near-48) &&
                          far_error<=magnitude_i(s->exit_far-48);
-        int seed_only=!s->confirmations && turn<=13300 && v.support==47;
+        int seed_only=!s->confirmations && turn<=MYGO_PIVOT_TURN_DIFF_LIMIT && v.support==47;
         int paired=s->paired_edges && angle>=75000 && near_error<=39 && far_error<=34;
+        int single_clean_exit=angle>=78000 && clean && near_error<=28 && far_error<=20;
         if(angle>=70000 && turn>=4500 && v.valid==1 && (paired || ((v.support>=48 || seed_only) &&
            (clean || remote) &&
            near_error<=34 && far_error<=26)) &&
            magnitude_i(v.near_x-v.far_x)<13){
-            if(same_stripe || (s->paired_edges==MATCHING_FIELDS && angle>=80000 && angle<=102000)){
-                int exit_yaw=s->yaw_goal;
+            if(same_stripe || single_clean_exit || (s->paired_edges==MATCHING_FIELDS && angle>=80000 && angle<=102000)){
+                s->std_heading_mdeg+=dir*90000;
                 ++s->corners;
                 enter_phase(s,s->corners==4?FINAL_LINE:STRAIGHT,left,right);
                 remember_heading(s,v,odo);
-                s->yaw_goal=exit_yaw;
+                s->yaw_goal=0; /* 禁止将弯内角速度目标带入直道 */
+                s->exit_lock_ms=MYGO_EXIT_FAR_LOCK_MS;
+                s->exit_lock_odo=odo;
                 steering(s,v);
-            }else if(!s->confirmations || turn<=13300){
+            }else if(!s->confirmations || turn<=MYGO_PIVOT_TURN_DIFF_LIMIT){
                 s->confirmations=1;s->exit_near=v.near_x;s->exit_far=v.far_x;
-                rolling_left(s,0,0);
+                rolling_turn(s,0,0);
             }else trip(s,DISTANCE);
             return;
         }
-        if(turn>13300){trip(s,DISTANCE);return;}
-        s->confirmations=0;rolling_left(s,0,0);
+        if(turn>MYGO_PIVOT_TURN_DIFF_LIMIT){trip(s,DISTANCE);return;}
+        s->confirmations=0;rolling_turn(s,0,0);
         break;}
     case FINAL_LINE:
         steering(s,v);break;

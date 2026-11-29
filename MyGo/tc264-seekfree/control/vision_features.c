@@ -10,9 +10,14 @@
 
 /* ==================== 轮廓扫描与图标模板分类 ==================== */
 
+#ifndef MYGO_ENABLE_ICON_CLASS
+#define MYGO_ENABLE_ICON_CLASS 0
+#endif
+
 /* 逐行提取亮像素游程的左右外包络、有效白像素总和与游程段数 */
 typedef struct { short left, right, ink, runs; } ScanRow;
 enum Icon { NO_ICON, LAMP, DIODE, CAPACITOR, BATTERY, SWITCH, RESISTOR, UNKNOWN_ICON, ICON_COUNT };
+#if MYGO_ENABLE_ICON_CLASS
 enum { PROFILE_ROWS = 11, PROFILE_SIZE = PROFILE_ROWS * 4 };
 typedef struct { unsigned char kind; signed char profile[PROFILE_SIZE]; } IconTemplate;
 
@@ -27,6 +32,7 @@ static const IconTemplate templates[] = {
     {DIODE,{23,11,35,8,20,11,32,8,14,11,27,8,10,10,22,8,5,6,12,8,25,10,37,8,10,5,16,8,15,5,20,16,18,5,20,16,37,4,30,16,2,4,7,8}}, /* 底边二极管 */
     {RESISTOR,{2,2,6,8,0,10,12,8,6,11,18,8,6,10,17,8,7,9,17,8,7,9,17,8,7,9,17,8,7,10,18,8,7,9,17,8,2,8,12,8,3,1,6,8}}, /* 顶边电阻 */
 };
+#endif
 
 /* 全图逐行扫描连通亮段（过滤单像素噪点） */
 static void scan_contours(const Pixel *im,int t,ScanRow *rows,void (*service)(void)){
@@ -69,6 +75,7 @@ static int outgoing_guide(const ScanRow *rows,RouteView *v){
     return 1;
 }
 
+#if MYGO_ENABLE_ICON_CLASS
 /* 相对上下端口窄茎归一化图标的左/右边界外扩量、白像素量及段数（4 通道 × 11 行） */
 static int icon_profile(const ScanRow *rows,int cy,int h,signed char *v){
     ScanRow a=rows[cy-h],b=rows[cy+h];
@@ -126,6 +133,7 @@ static int icon_class(const ScanRow *rows,const IconTemplate *bank,int count,voi
     }
     return first<=140 && second-first>=20?best:(found?UNKNOWN_ICON:NO_ICON);
 }
+#endif
 
 /* ==================== 近端元件包络 + 远端窄茎提取 ==================== */
 
@@ -480,9 +488,11 @@ static int matched_upper_fit(const Pixel *a,const Pixel *b,RouteView *v,RouteVie
 /* 先验无关的特征提取：先在决策前提取基础视图，再按需进行图标分类、出弯长边和遮挡元件分析 */
 int vision_analyse(const Pixel *im,RouteView *v,int edge_mode,int *icon,void (*service)(void)){
     ScanRow rows[HEIGHT];
-    *v=route_view_serviced(im,service);
-    if(!icon && !edge_mode)return 0;
+    *v=route_view_guided(im,(edge_mode&FIND_FAR_ONLY)!=0,service);
+    if(icon)*icon=NO_ICON;
+    if(!(edge_mode&(FIND_EXIT|FIND_COMPONENT)) && (!MYGO_ENABLE_ICON_CLASS || !icon))return 0;
     scan_contours(im,v->threshold,rows,service);
+#if MYGO_ENABLE_ICON_CLASS
     if(icon){
         *icon=icon_class(rows,templates,(int)(sizeof templates/sizeof *templates),service);
         if(*icon==UNKNOWN_ICON || *icon==RESISTOR || *icon==NO_ICON){
@@ -491,6 +501,7 @@ int vision_analyse(const Pixel *im,RouteView *v,int edge_mode,int *icon,void (*s
             else if(v->side_y>=40 || v->elbow_y>=40)*icon=NO_ICON;
         }
     }
+#endif
     if((edge_mode&FIND_EXIT) && outgoing_guide(rows,v))return 1;
     return (edge_mode&FIND_COMPONENT)?component_rows(rows,v):0;
 }

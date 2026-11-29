@@ -9,6 +9,7 @@
  */
 #include "board.h"
 #include "board_camera_config.h"
+#include "../app/ipc_mailbox.h"
 
 #include "IfxCpu.h"
 #include "IfxDma.h"
@@ -149,7 +150,7 @@ static bool sensor_write(uint8_t reg, uint16_t value)
 
 static uint32_t dma_address(const volatile void *address)
 {
-    return IFXCPU_GLB_ADDR_DSPR(0, (uint32_t)(uintptr_t)address);
+    return IFXCPU_GLB_ADDR_DSPR(IfxCpu_getCoreId(), (uint32_t)(uintptr_t)address);
 }
 
 static void stop_capture(void)
@@ -328,7 +329,11 @@ bool board_camera_init(void)
     SCU_EICR0.U = (SCU_EICR0.U & 0xffffu) | (1u << 24) | (1u << 27) | (1u << 28);
     SCU_EICR2.U = (SCU_EICR2.U & 0xffff0000u) | (1u << 9) | (1u << 10) | (1u << 11);
     SCU_IGCR0.U = (1u << 14) | (2u << 30) | (1u << 20);
+#if MYGO_DUAL_CORE
+    IfxSrc_init(&SRC_DMA_DMA0_CH4, IfxSrc_Tos_cpu1, DMA_INT_PRIO);
+#else
     IfxSrc_init(&SRC_DMA_DMA0_CH4, IfxSrc_Tos_cpu0, DMA_INT_PRIO);
+#endif
     return true;
 }
 

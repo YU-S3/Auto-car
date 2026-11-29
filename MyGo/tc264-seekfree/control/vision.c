@@ -115,10 +115,11 @@ static int box_edge(const Pixel *p,int step,int span,int t){
 
 /* ==================== 抗元器件局部对比度分类与 RANSAC 中线拟合 ==================== */
 
-enum { FIT_START_Y=10, FIT_END_Y=114, FIT_STEP_Y=2, FIT_N=(FIT_END_Y-FIT_START_Y)/FIT_STEP_Y+1 };
+enum { FIT_START_Y=10, FIT_END_Y=114, FIT_STEP_Y=2, FIT_N=(FIT_END_Y-FIT_START_Y)/FIT_STEP_Y+1,
+       FIT_FAR_END_K=(56-FIT_START_Y)/FIT_STEP_Y };
 
-/* 扫描单行，利用期望线宽表与左右局部对比度提取干净引导线(权重3)或对称空心双边(权重1) */
-static int classify_row_point(const Pixel *row,int y,int t,int *out_x){
+/* 扫描单行，利用期望线宽表与左右局部对比度提取干净引导线（远重近轻：远4/中3/近2）或对称空心双边(权重1) */
+static int classify_row_point(const Pixel *row,int y,int t,int far_only,int *out_x){
     if(t>=256)return 0;
     int min_w=vision_min_line_width(y), max_w=vision_max_line_width(y);
     int max_span=vision_max_component_span(y);
@@ -145,14 +146,15 @@ static int classify_row_point(const Pixel *row,int y,int t,int *out_x){
         }
     }
     if(wide_found)return 0;
-    /* 干净窄导线行（高置信权重 3） */
+    /* 干净窄导线行（远端权重 4、中段权重 3、近端权重 2；far_only 时近端降为 1） */
     if(valid_runs==1 && runs==1){
         *out_x=valid_x;
-        return 3;
+        if(far_only && y>70)return 1;
+        return (y<=55)?4:((y<=85)?3:2);
     }
-    /* 对称空心元件（电阻/灯泡/电感）双侧翼：取对称轴中点并赋予低置信权重 1 */
+    /* 对称空心元件（电阻/灯泡/电感，覆盖 2..4 段对称包络与内部交叉笔画）：取对称轴中点并赋低权重 1 */
     int span=last_r-first_l+1;
-    if(runs>=2 && runs<=3 && first_l>1 && last_r<WIDTH-2 &&
+    if(runs>=2 && runs<=4 && first_l>1 && last_r<WIDTH-2 &&
        span>=14 && span<=max_span && magnitude_i(first_w-last_w)<=6){
         *out_x=(first_l+last_r)/2;
         return 1;
@@ -160,21 +162,100 @@ static int classify_row_point(const Pixel *row,int y,int t,int *out_x){
     return 0;
 }
 
-/* 确定性整数 RANSAC + 加权最小二乘中线拟合：跨越电容/电池/电感/三极管干扰直连主轴 */
-int vision_fit_centerline(const Pixel *im,const int thresh[3],
-                          int *near_x,int *far_x,int *support_out,
-                          void (*service)(void)){
+/* 自顶向下 (Far-to-Near) 远端主轴拟合：在 y=10..56 干净行上做轻量 RANSAC，输出线性外推预测与锁定的远端状态 */
+static int fit_far_anchor(const short *rx,const unsigned char *rw,int *nx_out,int *fx_out,int *inliers_out,
+                          long long *fsw_out,long long *fsx_out,long long *fsy_out,
+                          long long *fnum_out,long long *fdenom_out){
+    int best_cnt=0, best_ia=-1, best_ib=-1;
+    for(int ia=0;ia<=FIT_FAR_END_K-4;ia++){
+        if(rw[ia]<3)continue;
+        int ya=FIT_START_Y+ia*FIT_STEP_Y;
+        for(int ib=ia+4;ib<=FIT_FAR_END_K;ib++){
+            if(rw[ib]<3)continue;
+            int yb=FIT_START_Y+ib*FIT_STEP_Y;
+            int dy=yb-ya, dx=rx[ib]-rx[ia];
+            if(dy<10 || magnitude_i(dx)*64>80*dy)continue;
+            int cnt=0;
+            for(int k=0;k<=FIT_FAR_END_K;k++){
+                if(rw[k]<3)continue;
+                int yk=FIT_START_Y+k*FIT_STEP_Y;
+                int pred=rx[ia]+dx*(yk-ya)/dy;
+                if(magnitude_i(rx[k]-pred)<=3)cnt++;
+            }
+            if(cnt>best_cnt){best_cnt=cnt;best_ia=ia;best_ib=ib;}
+        }
+    }
+    if(best_ia<0 || best_cnt<5)return 0;
+    int ya=FIT_START_Y+best_ia*FIT_STEP_Y, yb=FIT_START_Y+best_ib*FIT_STEP_Y;
+    int dy=yb-ya, dx=rx[best_ib]-rx[best_ia];
+    long long sw=0, sy=0, sx=0, syy=0, syx=0;
+    int min_y=HEIGHT, max_y=-1, inliers=0;
+    for(int k=0;k<=FIT_FAR_END_K;k++){
+        if(rw[k]<3)continue;
+        int yk=FIT_START_Y+k*FIT_STEP_Y;
+        int pred=rx[best_ia]+dx*(yk-ya)/dy;
+        if(magnitude_i(rx[k]-pred)<=3){
+            long long w=rw[k];
+            sw+=w; sy+=w*yk; sx+=w*rx[k];
+            syy+=w*yk*yk; syx+=w*yk*rx[k];
+            if(yk<min_y)min_y=yk;
+            if(yk>max_y)max_y=yk;
+            inliers++;
+        }
+    }
+    if(!sw || inliers<5 || max_y-min_y<12)return 0;
+    long long denom=sw*syy-sy*sy;
+    long long num=(denom>0)?(sw*syx-sy*sx):0;
+    int nx=(denom>0)?(int)((sx+(num*(98*sw-sy))/denom)/sw):(int)(sx/sw);
+    int fx=(denom>0)?(int)((sx+(num*(58*sw-sy))/denom)/sw):(int)(sx/sw);
+    if(magnitude_i(nx-fx)>30)return 0;
+    *nx_out=bound(nx,2,WIDTH-3);
+    *fx_out=bound(fx,2,WIDTH-3);
+    *inliers_out=inliers;
+    *fsw_out=sw; *fsx_out=sx; *fsy_out=sy; *fnum_out=num; *fdenom_out=denom;
+    return 1;
+}
+
+/* 确定性整数 RANSAC + 加权最小二乘中线拟合（支持 Far-to-Near 远端锚定与 far_only 模式）：
+ * 返回值：0=拟合失败；1=单端支撑或 far_only 锁定；2=远端与近端均命中干净内点。 */
+int vision_fit_centerline_opts(const Pixel *im,const int thresh[3],int far_only,
+                               int *near_x,int *far_x,int *support_out,
+                               void (*service)(void)){
     short rx[FIT_N];
     unsigned char rw[FIT_N];
-    int total_weight=0, near_pts=0, far_pts=0;
+    int total_weight=0, near_pts=0, far_pts=0, far_clean=0;
 
     for(int i=0;i<FIT_N;i++){
         if(service && (i&7)==0)service();
         int y=FIT_START_Y+i*FIT_STEP_Y;
         int x=-1;
-        int w=classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),&x);
+        int w=classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),far_only,&x);
         rx[i]=(short)x;
         rw[i]=(unsigned char)w;
+        if(i<=FIT_FAR_END_K && w>=3)far_clean++;
+    }
+
+    if(far_clean>=5){
+        int fnx=48, ffx=48, finl=0;
+        long long fsw=0, fsx=0, fsy=0, fnum=0, fdenom=0;
+        if(fit_far_anchor(rx,rw,&fnx,&ffx,&finl,&fsw,&fsx,&fsy,&fnum,&fdenom)){
+            if(far_only){
+                *near_x=fnx; *far_x=ffx;
+                if(support_out)*support_out=bound(finl*3,0,61);
+                return 1;
+            }
+            /* 用远端主轴向近端投影 +/-10 px 走廊，剔除与远端不连续的近处短直线/斜边干扰 */
+            for(int k=FIT_FAR_END_K+1;k<FIT_N;k++){
+                if(!rw[k])continue;
+                int yk=FIT_START_Y+k*FIT_STEP_Y;
+                int pred=(fdenom>0)?(int)((fsx+(fnum*(yk*fsw-fsy))/fdenom)/fsw):(int)(fsx/fsw);
+                if(magnitude_i(rx[k]-pred)>10)rw[k]=0;
+            }
+        }
+    }
+
+    for(int i=0;i<FIT_N;i++){
+        int w=rw[i], y=FIT_START_Y+i*FIT_STEP_Y;
         total_weight+=w;
         if(w>0){
             if(y>=70)near_pts++;
@@ -185,7 +266,7 @@ int vision_fit_centerline(const Pixel *im,const int thresh[3],
 
     int best_score=0, best_ia=-1, best_ib=-1, best_inliers=0;
     /* 先尝试跨上下半区采样（鲁棒跨越中部元器件），若单侧缺失则退化至同区长间距采样 */
-    for(int pass=0;pass<2 && best_score<24;pass++){
+    for(int pass=0;pass<2 && best_score<28;pass++){
         int a_end=(pass==0)?FIT_N/2:FIT_N-8;
         for(int ia=0;ia<a_end;ia+=2){
             if(service && (ia&3)==0)service();
@@ -218,7 +299,7 @@ int vision_fit_centerline(const Pixel *im,const int thresh[3],
     int ya=FIT_START_Y+best_ia*FIT_STEP_Y, yb=FIT_START_Y+best_ib*FIT_STEP_Y;
     int dy=yb-ya, dx=rx[best_ib]-rx[best_ia];
     long long sw=0, sy=0, sx=0, syy=0, syx=0;
-    int min_inlier_y=HEIGHT, max_inlier_y=-1, clean_inliers=0;
+    int min_inlier_y=HEIGHT, max_inlier_y=-1, clean_inliers=0, far_clean_inl=0, near_clean_inl=0;
     for(int k=0;k<FIT_N;k++){
         if(!rw[k])continue;
         int yk=FIT_START_Y+k*FIT_STEP_Y;
@@ -229,7 +310,9 @@ int vision_fit_centerline(const Pixel *im,const int thresh[3],
             syy+=w*yk*yk; syx+=w*yk*rx[k];
             if(yk<min_inlier_y)min_inlier_y=yk;
             if(yk>max_inlier_y)max_inlier_y=yk;
-            if(rw[k]>=3)clean_inliers++;
+            if(rw[k]>=2)clean_inliers++;
+            if(yk<=56 && rw[k]>=3)far_clean_inl++;
+            if(yk>=70 && rw[k]>=2)near_clean_inl++;
         }
     }
     /* 要求至少 4 个干净导线内点，且内点纵跨 >= 24 行，避免把孤立元件短边拟合为中线 */
@@ -240,15 +323,21 @@ int vision_fit_centerline(const Pixel *im,const int thresh[3],
     if(denom>0){
         /* 计算 x(y) = mean_x + num/denom * (y - mean_y) */
         long long num=sw*syx-sy*sx;
-        nx=(int)((sx+(num*(98*sw-sy))/denom+sw/2)/sw);
-        fx=(int)((sx+(num*(58*sw-sy))/denom+sw/2)/sw);
+        nx=(int)((sx+(num*(98*sw-sy))/denom)/sw);
+        fx=(int)((sx+(num*(58*sw-sy))/denom)/sw);
     }else{
         nx=fx=(int)(sx/sw);
     }
     *near_x=bound(nx,2,WIDTH-3);
     *far_x=bound(fx,2,WIDTH-3);
     if(support_out)*support_out=bound(best_inliers*2,0,61);
-    return 1;
+    return (far_clean_inl>=2 && near_clean_inl>=2)?2:1;
+}
+
+int vision_fit_centerline(const Pixel *im,const int thresh[3],
+                          int *near_x,int *far_x,int *support_out,
+                          void (*service)(void)){
+    return vision_fit_centerline_opts(im,thresh,0,near_x,far_x,support_out,service);
 }
 
 /* ==================== 通用四方向路口与臂延伸检测 ==================== */
@@ -382,7 +471,7 @@ JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*se
 
 /* ==================== 单帧主视觉提取 ==================== */
 
-RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
+RouteView route_view_guided(const Pixel *im,int far_only,void (*service)(void)){
     RouteView v={0,48,48,-1,-1,-1,0,0};
     int thresh[3];
     vision_band_thresholds(im,thresh);
@@ -391,14 +480,15 @@ RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
     int x=48, nx=0,nn=0,fx=0,fn=0,upper_x=0,upper_n=0;
     int centre[HEIGHT];
 
-    /* 阶段 1：自底向上逐行搜索连续白线中心（使用分带局部阈值与行宽先验，允许空心符号双侧翼合成中心轴） */
+    /* 阶段 1：自底向上逐行搜索连续白线中心（收紧行宽上限防止灯泡圆弧拉偏，兼容 2..4 段对称空心轴） */
     for(int y=119;y>=0;y--){
         if(service && (y&7)==0)service();
         const Pixel *row=im+y*WIDTH;
         int rt=vision_row_threshold(thresh,y);
         if(rt>=256)rt=t;
         int max_w=vision_max_line_width(y);
-        if(max_w<17)max_w=17;
+        if(max_w>17)max_w=17;
+        if(y<40 && max_w>12)max_w=12;
         int best=-1,cost=999,first=WIDTH,last=-1,runs=0,first_width=0,last_width=0;
         for(int j=1;j<WIDTH-1;){
             if(!vision_stripe(row,j,rt)){j++;continue;}
@@ -408,13 +498,13 @@ RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
                 if(!runs){first=left;first_width=width;}
                 runs++;last=j-1;last_width=width;
             }
-            /* 有效窄引导线：不贴图像左右边界、宽度在当前行先验内、相对上一行跳变在容限内 */
+            /* 有效窄引导线：不贴图像左右边界、宽度在严格上限内、相对上一行跳变在容限内 */
             if(left<=1 || j>=WIDTH-1 || width<2 || width>max_w || delta>(nn?12:32))continue;
             if(delta<cost){cost=delta;best=c;}
         }
-        /* 若出现 2~3 条对称白段且跨度在元件最大跨度内、前方存在窄茎，则视为空心元件左右侧翼并取其轴线 */
+        /* 若出现 2~4 条对称白段且跨度在元件最大跨度内、前方存在窄茎，则视为空心元件左右侧翼并取其轴线 */
         int span=last-first+1,axis=(first+last)/2;
-        if(runs>=2 && runs<=3 && first>1 && last<WIDTH-2 && span>=20 && span<=vision_max_component_span(y) &&
+        if(runs>=2 && runs<=4 && first>1 && last<WIDTH-2 && span>=20 && span<=vision_max_component_span(y) &&
            magnitude_i(first_width-last_width)<=6 &&
            magnitude_i(axis-x)<=11 && stem_ahead(im,y,axis,rt))best=axis;
         if(best>=0){
@@ -427,7 +517,7 @@ RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
         centre[y]=x;
     }
 
-    /* 阶段 2：近端采样点不足 (nn<7) 时的近距离左臂检查 + 抗元件全局拟合兜底 */
+    /* 阶段 2：近端采样点不足 (nn<7) 时的近距离左臂检查 + Far-to-Near 全局拟合兜底 */
     if(nn<7){
         int close_arm=0;
         if(fn<5 && upper_n<15 && v.support<12){
@@ -443,11 +533,12 @@ RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
             }
         }
         int fit_nx=48, fit_fx=48, fit_sup=0;
-        if(!close_arm && vision_fit_centerline(im,thresh,&fit_nx,&fit_fx,&fit_sup,service)){
+        int fit_mode=!close_arm?vision_fit_centerline_opts(im,thresh,far_only,&fit_nx,&fit_fx,&fit_sup,service):0;
+        if(fit_mode>=2 || (fit_mode && far_only)){
             v.near_x=fit_nx;v.far_x=fit_fx;v.support=fit_sup;v.valid=COMPONENT_STEM;
             return v;
         }
-        /* 宽印刷元件遮挡近端扫描带时，改用中远端窄条纹降速引导（valid=2） */
+        /* 仅有单端支撑或宽印刷元件遮挡近端扫描带时，暂置 valid=2 并交由 vision_features 双场恢复进一步核对 */
         if(!close_arm && fn>=15 && v.support>=23 && magnitude_i(fx/fn-48)<=17){
             v.near_x=v.far_x=fx/fn;v.valid=2;
         }
@@ -513,16 +604,21 @@ RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
         }
     }
 
-    /* 阶段 4：直道期间若被三极管/多断口打散支撑度或带偏斜，尝试 RANSAC 拟合修复 */
-    if(v.elbow_y<0 && (v.support<25 || magnitude_i(v.near_x-v.far_x)>14)){
+    /* 阶段 4：直道/出弯锁定期间若远端失联(fn<5)、支撑散乱或开启 far_only，由 Far-to-Near RANSAC 接管主轴 */
+    if(v.elbow_y<0 && (far_only || fn<5 || v.support<25 || magnitude_i(v.near_x-v.far_x)>14)){
         int fit_nx=v.near_x, fit_fx=v.far_x, fit_sup=0;
-        if(vision_fit_centerline(im,thresh,&fit_nx,&fit_fx,&fit_sup,service) &&
-           fit_sup>v.support){
-            v.near_x=fit_nx;v.far_x=fit_fx;v.support=fit_sup;
-            if(!v.valid)v.valid=COMPONENT_STEM;
+        int fit_mode=vision_fit_centerline_opts(im,thresh,far_only,&fit_nx,&fit_fx,&fit_sup,service);
+        if(fit_mode && (far_only || fn<5 || fit_sup>v.support || magnitude_i(v.near_x-v.far_x)>14)){
+            v.near_x=fit_nx;v.far_x=fit_fx;
+            if(fit_sup>v.support)v.support=fit_sup;
+            if(!v.valid)v.valid=(fit_mode>=2 || far_only)?COMPONENT_STEM:2;
         }
     }
     return v;
 }
 
-RouteView route_view(const Pixel *im){return route_view_serviced(im,0);}
+RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
+    return route_view_guided(im,0,service);
+}
+
+RouteView route_view(const Pixel *im){return route_view_guided(im,0,0);}

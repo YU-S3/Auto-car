@@ -145,15 +145,18 @@ bool board_io_init(void)
 
 uint32_t board_now_ms(void)
 {
+    uint32_t hi1, lo, hi2;
     uint64_t ticks;
-    boolean interrupts;
     if (ticks_per_ms == 0u) {
         return 0u;
     }
-    /* 读取 STM0 TIM0 会硬件锁存高字 CAP 寄存器，须关中断保护防止被 CPU0 其它 ISR 打断 */
-    interrupts = IfxCpu_disableInterrupts();
-    ticks = IfxStm_get(&MODULE_STM0);
-    IfxCpu_restoreInterrupts(interrupts);
+    /* 无锁双读 STM0 TIM6(高 32 位)/TIM0(低 32 位)，避免 CPU0/CPU1 并发争用 STM0.CAP 锁存寄存器 */
+    do {
+        hi1 = MODULE_STM0.TIM6.U;
+        lo  = MODULE_STM0.TIM0.U;
+        hi2 = MODULE_STM0.TIM6.U;
+    } while (hi1 != hi2);
+    ticks = (((uint64_t)hi1) << 32) | (uint64_t)lo;
     return (uint32_t)(ticks / ticks_per_ms);
 }
 

@@ -60,6 +60,11 @@ typedef struct RouteControl {
     int guide_heading, guide_distance; /* 最近一次可靠视觉帧对应的航向与里程锚点 */
     short unseen_ms;       /* 连续未见有效引导线时长 (-1 表示当前不可桥接) */
     short trim_cdps;       /* 直道稳态偏心慢积分微调偏航角速度 (cdps) */
+    int std_heading_mdeg;  /* 当前直道正交标准航向角 (mdeg, 每完成 1 次左右转按 ±90000 步进) */
+    int turn_dir;          /* 当前转向方向：+1=左转，-1=右转（默认 +1） */
+    int exit_lock_ms;      /* 出弯后远端寻线与标准航向锁定剩余时长 (ms) */
+    int exit_lock_odo;     /* 出弯瞬间编码器里程锚点 */
+    int yaw_td_err;        /* 轻量平滑微分滤波状态（抑制高速视觉抖动） */
 } RouteControl;
 
 /* 丢线陀螺仪航向保持桥接预算：基于物理距离 280mm / 200mm 换算计数，覆盖最长连续元件区，
@@ -106,10 +111,19 @@ void enter_phase(RouteControl *s, int phase, int left, int right);
 /* 触发终端故障状态并清零轮速指令 */
 void trip(RouteControl *s, int why);
 
-/* PIVOT 阶段 5 ms 高频滚动左转控制（结合 70 ms 陀螺仪角度前瞻与出弯确认） */
+/* PIVOT 阶段高频双向滚动转弯控制（目标绝对正交航向 +/-90°，含 50 ms 前瞻与紧凑内轮速） */
+void rolling_turn(RouteControl *s, int yaw_cdps, int dt);
+
+/* PIVOT 阶段高频 IMU 快速出弯检查（转过 82° 且进入正交 +/-10° 或前瞻即将越过 90° 时立即出弯并清零 yaw_goal） */
+int pivot_imu_exit_check(RouteControl *s, int yaw_cdps, int left, int right);
+
+/* PIVOT 阶段 5 ms 高频滚动左转控制（兼容包装，转发至 rolling_turn） */
 void rolling_left(RouteControl *s, int yaw_cdps, int dt);
 
-/* 从 APPROACH 正式切入 PIVOT 弯道阶段，记录矩形边长并初始化弯内引导锚点 */
+/* 从 APPROACH 切入双向 PIVOT 弯道阶段（dir=+1 左转，-1 右转） */
+void begin_turn(RouteControl *s, int dir, int left, int right, int cv);
+
+/* 从 APPROACH 正式切入 PIVOT 左转弯道，记录矩形边长并初始化弯内引导锚点 */
 void begin_left(RouteControl *s, int left, int right, int cv);
 
 /* 带真实视图年龄 (view_age_ms) 的视觉决策主入口（供实车 app 调用） */

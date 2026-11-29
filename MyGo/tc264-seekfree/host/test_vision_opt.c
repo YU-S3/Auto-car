@@ -251,7 +251,101 @@ static void test_highspeed_profile(void)
     assert(settle == 0 && g[0] == 174 && g[1] == 174);
 }
 
-/* ==================== 6. 实车 186 帧质量回归校验 ==================== */
+/* ==================== 6. 第二阶段新增：4-run 灯泡、Far-to-Near、干练转弯与 IMU 护栏测试 ==================== */
+static void test_bulb_and_far_to_near(void)
+{
+    Pixel im[HEIGHT * WIDTH];
+    int cx = 46;
+
+    /* 6.1 4-run 空心灯泡斜入（左右圆环 + 内部 X 四段亮条纹 + 轻度偏斜） */
+    draw_bg(im, 40, 40);
+    draw_line_seg(im, 8, 38, cx, cx, 220);
+    draw_line_seg(im, 86, 114, cx + 3, cx + 3, 220);
+    for (int y = 42; y <= 82; y += 2) {
+        int dy = magnitude_i(y - 62);
+        int rx = 14 - dy / 3;
+        if (rx < 6) rx = 6;
+        /* 左外弧 + 右外弧 */
+        draw_rect(im, cx - rx - 1, y, cx - rx + 1, y + 1, 220);
+        draw_rect(im, cx + rx - 1, y, cx + rx + 1, y + 1, 220);
+        /* 内部 X 两条斜交叉笔画（构成 4-run 对称行） */
+        int ix = dy / 2;
+        if (ix >= 3 && ix < rx - 2) {
+            draw_rect(im, cx - ix - 1, y, cx - ix, y + 1, 220);
+            draw_rect(im, cx + ix, y, cx + ix + 1, y + 1, 220);
+        }
+    }
+    RouteView v = route_view(im);
+    assert(v.valid > 0 && v.elbow_y < 0);
+    assert(magnitude_i(v.far_x - cx) <= 6 && magnitude_i(v.near_x - (cx + 2)) <= 6);
+
+    /* 6.2 Far-to-Near：远端直道在 x=48，近端 y=85..114 出现未接远线的孤立偏心短线 x=68 */
+    draw_bg(im, 40, 40);
+    draw_line_seg(im, 6, 54, 48, 48, 220);
+    draw_line_seg(im, 85, 114, 68, 68, 220);
+    v = route_view(im);
+    assert(v.valid > 0 && v.elbow_y < 0);
+    assert(magnitude_i(v.far_x - 48) <= 3 && magnitude_i(v.near_x - 48) <= 3);
+
+    /* 6.3 far_only 模式（模拟 EXIT_FAR_LOCK 窗口：无视近端斜边干扰，由远端外推引导） */
+    draw_bg(im, 40, 40);
+    draw_line_seg(im, 8, 54, 46, 46, 220);
+    for (int k = 0; k < 20; k++) {
+        draw_rect(im, 20 + k, 84 + k, 24 + k, 85 + k, 220);
+    }
+    v = route_view_guided(im, 1, 0);
+    assert(v.valid > 0 && v.elbow_y < 0);
+    assert(magnitude_i(v.far_x - 46) <= 3 && magnitude_i(v.near_x - 46) <= 4);
+}
+
+static void test_crisp_bidirectional_turn_and_imu_guard(void)
+{
+    RouteControl rc = {0};
+    rc.std_heading_mdeg = 0;
+    rc.turn_dir = 1;
+    enter_phase(&rc, STRAIGHT, 0, 0);
+
+    /* 6.4 左转 -> 83° IMU 快速出弯 -> yaw_goal 清零 & EXIT_FAR_LOCK */
+    begin_turn(&rc, 1, 1000, 1000, 810);
+    assert(rc.phase == PIVOT && rc.turn_dir == 1);
+    assert(rc.right_command > rc.left_command && rc.yaw_goal > 0);
+    rc.heading_mdeg = 83000;
+    int exited = pivot_imu_exit_check(&rc, 12000, 1500, 7500);
+    assert(exited == 1 && rc.phase == STRAIGHT && rc.corners == 1);
+    assert(rc.std_heading_mdeg == 90000 && rc.exit_lock_ms == MYGO_EXIT_FAR_LOCK_MS);
+
+    /* 6.5 右转 (dir=-1) 围绕绝对正交航向 90° -> 0° 收敛并出弯 */
+    begin_turn(&rc, -1, 10000, 10000, 810);
+    assert(rc.phase == PIVOT && rc.turn_dir == -1);
+    assert(rc.left_command > rc.right_command && rc.yaw_goal < 0);
+    rc.heading_mdeg = 6000; /* 由 90° 右转 84° 到 6° */
+    exited = pivot_imu_exit_check(&rc, -12000, 16500, 10500);
+    assert(exited == 1 && rc.phase == STRAIGHT && rc.corners == 2);
+    assert(rc.std_heading_mdeg == 0 && rc.exit_lock_ms == MYGO_EXIT_FAR_LOCK_MS);
+
+    /* 6.6 直道 IMU ±15° 航向护栏：车体向右偏离 18°，视觉再往右拉偏时强行拉回 */
+    rc.exit_lock_ms = 0;
+    rc.heading_mdeg = -18000;
+    RouteView bad_right = {1, 30, 30, -1, -1, -1, 150, 50};
+    /* near_x=30 < 45 使视觉试图左转？注意坐标：near_x>45 表示线在右侧需右转 (offset<0) */
+    bad_right.near_x = 64;
+    bad_right.far_x = 64;
+    route_decide(&rc, bad_right, 1, 0, 810, 20, 20000, 20000, 1);
+    assert(rc.yaw_goal > 0 && rc.right_command > rc.left_command);
+
+    /* 6.7 高速弯道轮差限幅验证 (模拟 76.8° 处 dr-dl=14000 不触发 fault=6) */
+#if MYGO_HIGH_SPEED_MODE
+    RouteControl hs = {0};
+    enter_phase(&hs, STRAIGHT, 0, 0);
+    begin_turn(&hs, 1, 0, 0, 810);
+    hs.heading_mdeg = 76800;
+    RouteView mid_turn = {0, 48, 48, -1, -1, -1, 150, 0};
+    route_decide(&hs, mid_turn, 1, 0, 810, 15, 1000, 15000, 1);
+    assert(hs.phase == PIVOT && hs.fault == 0);
+#endif
+}
+
+/* ==================== 7. 实车 186 帧质量回归校验 ==================== */
 static void test_archived_fields(const char *raw_path, const char *scene_path)
 {
     FILE *fi = fopen(raw_path, "rb");
@@ -292,7 +386,9 @@ int main(int argc, char **argv)
     test_junction_detection();
     test_route_plan_and_bridge();
     test_highspeed_profile();
-    puts("PASS: 3-band Otsu, component RANSAC, 4-port junctions, RoutePlan and 40 rps profile");
+    test_bulb_and_far_to_near();
+    test_crisp_bidirectional_turn_and_imu_guard();
+    puts("PASS: 3-band Otsu, component RANSAC, Far-to-Near, crisp turns, IMU guard, RoutePlan and 40 rps profile");
     if (argc == 3) {
         test_archived_fields(argv[1], argv[2]);
     }

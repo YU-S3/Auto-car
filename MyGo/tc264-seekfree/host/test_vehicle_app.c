@@ -72,7 +72,7 @@ int main(void)
     test.next_tick = WHEEL_PERIOD_MS;
     for (int n = 0; n < 32; ++n) tick(&test);
     assert(imu_ready(&test, fake_ms));
-    assert(test.max_tick_gap_ms == 5 && test.missed_slots == 0);
+    assert(test.max_tick_gap_ms == WHEEL_PERIOD_MS && test.missed_slots == 0);
     assert(output[0] == 0 && output[1] == 0 && output[2] == 0);
 
     test.route.phase = STRAIGHT;
@@ -151,6 +151,39 @@ int main(void)
     vision_tick(&waiting, fake_ms);
     assert(waiting.route.fresh == 0 && waiting.frame_sequence == 1);
 
-    puts("PASS: 5 ms scheduler, stationary calibration, fan lead, expiry cut, target shaping, guide bridge, approach pivot, stale and duplicate frames");
+    /* 5. 验证双核无锁 Ping-Pong VisionMailbox / ControlHintMailbox 原子收发 */
+    VisionMailbox mbox = {0};
+    uint32_t reader_seq = 0;
+    VisionPacket rx = {0};
+    assert(!vision_mailbox_try_take(&mbox, &reader_seq, &rx));
+    VisionPacket tx1 = {0};
+    tx1.captured = true;
+    tx1.cam_sequence = 11u;
+    tx1.view.valid = 1;
+    tx1.view.near_x = 45;
+    vision_mailbox_publish(&mbox, &tx1);
+    assert(mbox.active_idx == 1u);
+    assert(vision_mailbox_try_take(&mbox, &reader_seq, &rx));
+    assert(rx.captured && rx.cam_sequence == 11u && rx.view.near_x == 45);
+    assert(!vision_mailbox_try_take(&mbox, &reader_seq, &rx));
+
+    VisionPacket tx2 = {0};
+    tx2.captured = true;
+    tx2.cam_sequence = 12u;
+    tx2.view.valid = COMPONENT_STEM;
+    tx2.view.near_x = 46;
+    vision_mailbox_publish(&mbox, &tx2);
+    assert(mbox.active_idx == 0u);
+    assert(vision_mailbox_try_take(&mbox, &reader_seq, &rx));
+    assert(rx.cam_sequence == 12u && rx.view.valid == COMPONENT_STEM);
+
+    ControlHintMailbox hbox = {0};
+    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 0, 200, 48000, 180000, 0, 1, fake_ms, 99u, true};
+    ControlHint h_out = {0};
+    control_hint_publish(&hbox, &h_in);
+    assert(control_hint_read(&hbox, &h_out));
+    assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready);
+
+    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, fan lead, expiry cut, target shaping, guide bridge, approach pivot, stale and duplicate frames");
     return 0;
 }
