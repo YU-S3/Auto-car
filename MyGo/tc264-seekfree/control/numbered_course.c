@@ -1,73 +1,47 @@
-/* Numbered competition course. Surveyed positions use the rectified floor
- * photograph: one pixel = 4 mm, positive x right, positive y down.
- * The initial pose is the marked start, pointing west. No external position
- * observation is used by this controller. */
+/* Station-indexed trajectory tracking for the printed competition course.
+ * Pose is estimated from wheel increments and gyro; camera trim applies only
+ * to reliable through stripes. The plant's true position is never an input. */
 #include "numbered_course.h"
 #if MYGO_NUMBERED_COURSE
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 
-typedef struct { float x, y; } Point;
-typedef struct { Point p; float s; int completed, turning; } Sample;
-static const Point vertices[] = {
-    {495,37}, {32,32}, {34,502}, {319,502}, {285,254}, {614,250},
-    {614,147}, {157,156}, {173,428}, {456,425}, {428,249}, {614,250},
-    {618,505}, {787,505}, {785,325}, {921,324}, {911,180}, {1190,177},
-    {1178,328}, {981,324}, {992,506}, {1333,505}, {1332,32}, {495,37}
-};
-enum { VERTICES = sizeof vertices / sizeof vertices[0], BENDS = VERTICES-2, ARC_STEPS = 8 };
-static const float circumference = 0.023f * 3.14159265f, track = 0.142f;
-static Sample path[2 + (ARC_STEPS+1)*BENDS];
-static int samples;
-static float bend_entry[BENDS], bend_exit[BENDS];
-
+typedef struct {
+    uint16_t station_mm;
+    int16_t x_mm, y_mm, heading_mrad, curvature_mrad_m, speed_mm_s;
+    int8_t completed, turning;
+} Knot;
+#include "numbered_speed.inc"
+enum { LAST = sizeof path / sizeof path[0] - 1, BENDS = 22 };
+static const float circumference = .023f * 3.14159265f, half_track = .071f;
 static float clip(float v,float low,float high) { return fminf(high,fmaxf(low,v)); }
-static Point add(Point a,Point b,float k) { return (Point){a.x+k*b.x,a.y+k*b.y}; }
-static Point diff(Point a,Point b) { return (Point){a.x-b.x,a.y-b.y}; }
-static float dot(Point a,Point b) { return a.x*b.x+a.y*b.y; }
-static float length(Point p) { return sqrtf(dot(p,p)); }
-static Point unit(Point v) { float d=length(v); return (Point){v.x/d,v.y/d}; }
-static Point ground(int i) { return (Point){(vertices[i].x-32)*.004f,(vertices[i].y-32)*.004f}; }
-static void append(Point p,int completed,int turning) {
-    float s=samples ? path[samples-1].s+length(diff(p,path[samples-1].p)) : 0;
-    path[samples++]=(Sample){p,s,completed,turning};
+
+typedef struct { float x, y, heading, curvature, speed; } Reference;
+static Reference reference(int i,float mm) {
+    while(i<LAST-1 && path[i+1].station_mm<mm) ++i;
+    const Knot *a=&path[i], *b=&path[i+1];
+    float u=clip((mm-a->station_mm)/(b->station_mm-a->station_mm),0,1);
+    return (Reference){
+        .001f*(a->x_mm+u*(b->x_mm-a->x_mm)), .001f*(a->y_mm+u*(b->y_mm-a->y_mm)),
+        .001f*(a->heading_mrad+u*(b->heading_mrad-a->heading_mrad)),
+        .001f*(a->curvature_mrad_m+u*(b->curvature_mrad_m-a->curvature_mrad_m)),
+        .001f*(a->speed_mm_s+u*(b->speed_mm_s-a->speed_mm_s))};
 }
 
-static void survey(void) {
-    samples=0;
-    append(ground(0),0,0);
-    for(int i=1;i<=BENDS;++i) {
-        Point mid=ground(i), a=unit(diff(mid,ground(i-1))), b=unit(diff(ground(i+1),mid));
-        int direction=(a.y*b.x-a.x*b.y)>0 ? 1 : -1;
-        Point entry=add(mid,a,-.115f), exit=add(mid,b,.115f);
-        append(entry,i-1,direction);
-        bend_entry[i-1]=path[samples-1].s;
-        for(int j=1;j<=ARC_STEPS;++j) {
-            float t=(float)j/ARC_STEPS,u=1-t;
-            Point p={u*u*entry.x+2*u*t*mid.x+t*t*exit.x,
-                     u*u*entry.y+2*u*t*mid.y+t*t*exit.y};
-            append(p,j==ARC_STEPS?i:i-1,j==ARC_STEPS?0:direction);
-        }
-        bend_exit[i-1]=path[samples-1].s;
-    }
-    append(ground(VERTICES-1),BENDS,0);
-}
-
-/* Advance on adjacent path edges only. This keeps repeated and crossing
- * segments distinct even when their coordinates coincide. */
-static float station(CourseFollower *f,Point here) {
+/* Crossings and the twice-traversed eastbound road have separate stations. */
+static float station(CourseFollower *f) {
     for(;;) {
-        Sample a=path[f->edge], b=path[f->edge+1];
-        Point v=diff(b.p,a.p);
-        float t=dot(diff(here,a.p),v)/dot(v,v);
-        if(t<1 || f->edge+2>=samples) return a.s+clip(t,0,1)*(b.s-a.s);
+        const Knot *a=&path[f->edge], *b=a+1;
+        float dx=b->x_mm-a->x_mm, dy=b->y_mm-a->y_mm;
+        float u=((1000*f->x-a->x_mm)*dx+(1000*f->y-a->y_mm)*dy)/(dx*dx+dy*dy);
+        if(u<1 || f->edge>=LAST-1)
+            return a->station_mm+clip(u,0,1)*(b->station_mm-a->station_mm);
         ++f->edge;
     }
 }
-static Point ahead(int i,float s) {
-    while(i+2<samples && path[i+1].s<s) ++i;
-    Sample a=path[i], b=path[i+1];
-    return add(a.p,diff(b.p,a.p),clip((s-a.s)/(b.s-a.s),0,1));
+static float wheel_velocity(Reference ref,int side) {
+    return ref.speed*(1+(side?1:-1)*half_track*ref.curvature);
 }
 
 void course_control(CourseFollower *f,RouteControl *r,RouteView v,
@@ -75,76 +49,89 @@ void course_control(CourseFollower *f,RouteControl *r,RouteView v,
                     unsigned now,int dt,int fresh_line,int goal[2]) {
     goal[0]=goal[1]=0;
     if(!f->initialized) {
-        survey();
-        f->x=path[0].p.x; f->y=path[0].p.y;
+        f->x=.001f*path[0].x_mm; f->y=.001f*path[0].y_mm;
+        f->pace=f->pace_limit=1.f;
         f->initialized=1; f->start_ms=f->last_seen_ms=now;
     }
     float ds=.5f*circumference*((float)delta[0]/LEFT_COUNTS_PER_REV+(float)delta[1]/RIGHT_COUNTS_PER_REV);
     float angle=3.14159265f-r->heading_mdeg*(3.14159265f/180000.f);
     float co=cosf(angle),si=sinf(angle);
     f->x+=ds*co; f->y+=ds*si; f->travel+=fabsf(ds);
-    Point here={f->x,f->y};
-    float s=station(f,here);
-    Sample edge=path[f->edge];
-    int bend=edge.completed;
-    r->corners=bend;
-    float remaining=path[samples-1].s-s;
-    float to_bend=bend<BENDS ? bend_entry[bend]-s : remaining;
-    int phase=edge.turning?PIVOT : bend==BENDS?FINAL_LINE:to_bend<.32f?APPROACH:STRAIGHT;
+    float s=station(f);
+    const Knot *edge=&path[f->edge];
+    r->corners=edge->completed;
+    int phase=edge->turning?PIVOT : edge->completed==BENDS?FINAL_LINE:
+              path[f->next_bend].station_mm-s<320?APPROACH:STRAIGHT;
+    if(!edge->turning && f->next_bend<=f->edge) {
+        f->next_bend=f->edge;
+        while(f->next_bend<LAST && !path[f->next_bend].turning) ++f->next_bend;
+        if(edge->completed<BENDS) phase=path[f->next_bend].station_mm-s<320?APPROACH:STRAIGHT;
+    }
     if(phase!=r->phase) { r->age_ms=0; r->pivot_start_mdeg=r->heading_mdeg; }
     r->phase=phase; r->age_ms+=dt;
-    if(edge.turning) r->turn_dir=edge.turning;
+    if(edge->turning) r->turn_dir=edge->turning;
     if(fresh_line) { f->last_seen_ms=now; f->last_seen_travel=f->travel; }
     if(now-f->last_seen_ms>440 || f->travel-f->last_seen_travel>.38f) { trip(r,NO_LINE); return; }
     if(now-f->start_ms>120000) { trip(r,TIME_LIMIT); return; }
-    Point on_path=ahead(f->edge,s);
-    if(length(diff(here,on_path))>.18f) { trip(r,DISTANCE); return; }
-
-    /* Brake against the upcoming curve, including the controller/motor
-     * response distance. Short connecting legs never command full cruise. */
+    Reference here=reference(f->edge,s);
+    float dx=here.x-f->x, dy=here.y-f->y;
+    if(dx*dx+dy*dy>.18f*.18f) { trip(r,DISTANCE); return; }
     float actual=(wheel_mrps[0]+wheel_mrps[1])*.0005f*circumference;
-    float corner_speed=.46f;
-    float brake_dist=fmaxf(0,to_bend-.085f*fmaxf(0,actual));
-    float speed=fminf(STRAIGHT_SPEED*.001f*circumference,
-                      sqrtf(corner_speed*corner_speed+2*2.8f*brake_dist));
-    if(edge.turning) speed=corner_speed;
-    if(bend>0 && !edge.turning && s-bend_exit[bend-1]<.10f) speed=fminf(speed,.74f);
-    if(bend==BENDS) {
-        speed=fminf(speed,sqrtf(2*1.8f*fmaxf(0,remaining-.09f*fmaxf(0,actual))));
-        if(remaining<.025f || f->finish_ms) {
-            f->finish_ms+=dt;
-            r->left_command=r->right_command=0;
-            if(fabsf(actual)<.018f && f->finish_ms>=80) r->phase=PARKED;
-            return;
+    /* A sustained discrepancy between encoder-predicted yaw and body gyro
+     * is observable when the turn uses more grip than the floor provides.
+     * Carry that evidence forward to the subsequent turns of this lap. */
+    float wheel_yaw=((float)delta[1]/RIGHT_COUNTS_PER_REV-(float)delta[0]/LEFT_COUNTS_PER_REV)
+                   *circumference*1000/(dt*2*half_track);
+    f->encoder_yaw+=(wheel_yaw-f->encoder_yaw)*.25f; /* match body gyro filter */
+    wheel_yaw=f->encoder_yaw;
+    float body_yaw=yaw_cdps/5729.58f;
+    if(actual>.55f && fabsf(wheel_yaw)>5.f && wheel_yaw*body_yaw>0 &&
+       fabsf(body_yaw)<.80f*fabsf(wheel_yaw)) {
+        f->understeer_ms+=dt;
+        if(f->understeer_ms>=22) {
+            float scale=sqrtf(.88f*fabsf(actual*body_yaw)/(.001f*COURSE_LATERAL_MM_S2));
+            f->pace_limit=fminf(f->pace_limit,clip(scale,.58f,1.f));
         }
-        speed=fmaxf(speed,.10f);
+    } else f->understeer_ms=0;
+    f->pace=fmaxf(f->pace_limit,f->pace-.0025f*dt);
+    if(path[LAST].station_mm-s<16 || f->finish_ms) {
+        f->finish_ms+=dt;
+        r->left_command=r->right_command=0;
+        if(fabsf(actual)<.018f && f->finish_ms>=80) r->phase=PARKED;
+        return;
     }
-    /* Look ahead by actuator latency. Use separate heading and lateral
-     * feedback so increasing straight speed doesn't double the steering gain. */
-    float lead=clip(.082f*fmaxf(0,actual),.025f,.105f);
-    Point a=ahead(f->edge,s+lead), b=ahead(f->edge,s+lead+.035f);
-    Point tangent=diff(b,a);
-    if(length(tangent)<.001f) tangent=diff(path[samples-1].p,path[samples-2].p);
-    tangent=unit(tangent);
-    float heading_error=atan2f(si*tangent.x-co*tangent.y,co*tangent.x+si*tangent.y);
-    Point error=diff(on_path,here);
-    float lateral=tangent.y*error.x-tangent.x*error.y;
-    Point pre=diff(ahead(f->edge,s+lead),ahead(f->edge,s+lead-.022f));
-    float curve=0;
-    if(length(pre)>.002f)
-        curve=atan2f(pre.y*tangent.x-pre.x*tangent.y,dot(pre,tangent))/.0285f;
-    float omega=4.0f*heading_error+clip(7.f*lateral,-1.4f,1.4f)+speed*curve;
-    /* A confident narrow stripe refines the steering on a through leg.
-     * The map chooses the exit at a branch, where either stripe may be seen. */
-    if(!edge.turning && to_bend>.24f && fresh_line && v.valid==1 && v.support>=38 &&
+    float preview=clip(.004f*actual,.001f,.022f);
+    float at=fmaxf(s+1000*preview,4);
+    Reference ref=reference(f->edge,at);
+    Reference next=reference(f->edge,at+15);
+    ref.speed*=f->pace;
+    next.speed*=f->pace;
+    float error=remainderf(angle-ref.heading,2*3.14159265f);
+    float lateral=sinf(here.heading)*dx-cosf(here.heading)*dy;
+    float steer=9.f*error+clip(22.f*lateral,-1.6f,1.6f);
+    if(phase==STRAIGHT && fresh_line && v.valid==1 && v.support>=38 &&
        abs(v.near_x-45)<14 && abs(v.far_x-45)<18)
-        omega+=clip((45-v.near_x)*.028f+(45-v.far_x)*.016f,-.45f,.45f);
-    omega=clip(omega,-6.0f,6.0f);
+        steer+=clip((45-v.near_x)*.021f+(45-v.far_x)*.014f,-.34f,.34f);
+    float omega=clip(ref.speed*ref.curvature+steer,-24.f,24.f);
     r->yaw_goal=(int)(omega*5729.58f);
-    float feedback=clip(omega-yaw_cdps/5729.58f,-2.0f,2.0f);
-    float diff_mps=(omega+feedback)*track*.5f;
-    goal[0]=(int)(1000*clip((speed-diff_mps)/circumference,0,MAX_WHEEL_SPEED*.001f));
-    goal[1]=(int)(1000*clip((speed+diff_mps)/circumference,0,MAX_WHEEL_SPEED*.001f));
+    float diff_mps=(omega+clip(.65f*(omega-yaw_cdps/5729.58f),-1.5f,1.5f))*half_track;
+    for(int i=0;i<2;++i) {
+        float speed=ref.speed+(i?diff_mps:-diff_mps);
+        goal[i]=(int)(1000*clip(speed/circumference,0,NUMBERED_WHEEL_LIMIT_MRPS*.001f));
+        f->acceleration[i]=clip((wheel_velocity(next,i)-wheel_velocity(ref,i))*
+                               fmaxf(actual,.15f)/(.015f*circumference),-420.f,620.f);
+    }
     r->left_command=goal[0]; r->right_command=goal[1];
+}
+
+/* Static and dynamic feedforward in permille, added to the encoder PI.
+ * Nominal wheel gains (rps / unit duty), time constants and dead bands
+ * come from this car's calibrated straight/turn fits at 8.3 V. */
+int course_wheel_trim(const CourseFollower *f,int side,int pivot,int goal,int cv) {
+    const float gain=pivot?(side?146.44f:240.f):(side?212.02f:234.32f);
+    const float tau=pivot?(side?.11f:.12f):(side?.21f:.23f);
+    float dead=pivot && !side?84.f:51.f;
+    float effort=dead+(goal+1000*tau*f->acceleration[side])*830.f/(gain*fmaxf(cv,720));
+    return (int)clip(effort,-300,750)-(52+goal/215);
 }
 #endif

@@ -220,7 +220,6 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     RouteControl *route = &v->route;
 #if MYGO_NUMBERED_COURSE
     int goal[2] = {0};
-    (void)cv;
     if (active) {
         int speeds[2] = {v->wheel[0].speed, v->wheel[1].speed};
         int line = v->view.valid && now - v->last_decision <= 35u;
@@ -319,6 +318,10 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
             shape.accel_rps2 = MYGO_NUMBERED_COURSE ? 57 : 65;
         if (MYGO_HIGH_SPEED_MODE && route->phase == PIVOT)
             shape.decel_rps2 = 130;
+#if MYGO_NUMBERED_COURSE
+        shape.accel_rps2 = 580;
+        shape.decel_rps2 = 480;
+#endif
         shape_wheel_targets_profiled(goal, v->target, dt,
 #if MYGO_NUMBERED_COURSE
                                      0, /* the selected course already budgets braking distance */
@@ -334,13 +337,20 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal != 0;
     const bool turn_left = route->turn_dir >= 0;
     const int cpr[2] = {LEFT_COUNTS_PER_REV, RIGHT_COUNTS_PER_REV};
+#if MYGO_NUMBERED_COURSE
+    int previous_total = v->duty[0] + v->duty[1];
+#endif
     for (int i = 0; i < 2; ++i) {
         WheelLoop *wheel = &v->wheel[i];
         int requested;
         int breakaway = line_load ? (i ? RIGHT_BREAKAWAY : LEFT_BREAKAWAY) : 0;
         if (corner_load) breakaway = ((i == 1) == turn_left) ? OUTER_BREAKAWAY : 90;
-        v->duty[i] = speed_update(wheel, goal[i], delta[i], cpr[i], dt,
-                                  i ? -balance : balance, breakaway, &requested);
+        int trim = i ? -balance : balance;
+#if MYGO_NUMBERED_COURSE
+        trim += course_wheel_trim(&v->course, i, route->phase == PIVOT, goal[i], cv);
+        if (v->course.acceleration[i] < 0) breakaway = 0;
+#endif
+        v->duty[i] = speed_update(wheel, goal[i], delta[i], cpr[i], dt, trim, breakaway, &requested);
         v->target[i] = requested;
         if (wheel->stall_ms > 700) { stop(v, NO_PROGRESS); return; }
         if (goal[i] && wheel->speed * wheel->sign < -1600 && wheel->sign_ms > 220) {
@@ -350,6 +360,19 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     }
     if (!active) return;
 
+#if MYGO_NUMBERED_COURSE
+    /* Allow for the incremental load before crossing the 7.20 V trip.
+     * The field model loses about 0.8 V per unit of summed wheel duty.
+     * Retain the independent measured undervoltage trip in control_tick. */
+    int budget = clamp_int(previous_total + (cv - 738) * 12, 0, 2 * RUN_DUTY_LIMIT);
+    int demand = v->duty[0] + v->duty[1];
+    if (demand > budget) {
+        for (int i = 0; i < 2; ++i) {
+            v->duty[i] = v->duty[i] * budget / demand;
+            v->wheel[i].duty = v->duty[i];
+        }
+    }
+#endif
     v->fan_ramp_ms = clamp_int(v->fan_ramp_ms + dt, 0, FAN_LEAD_MS);
     v->fan_duty = v->fan_ramp_ms * FAN_RUN_PERMILLE / FAN_LEAD_MS;
     if (!board_drive_apply(v->duty[0], v->duty[1], v->fan_duty))

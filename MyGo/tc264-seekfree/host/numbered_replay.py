@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -109,10 +110,57 @@ def draw_track(lab,dest,run):
     pen.ellipse((490,32,500,42),fill='#6ddfff',outline='#121c23')
     image.save(dest/'trajectory.png')
 
+def driving_metrics(run):
+    frames=run['frames']
+    start=run['summary']['first_wheel_ms']
+    if start is None: return {}
+    start/=1000
+    phases={name:0. for name in ('straight','approach','turn','return')}
+    names={1:'straight',2:'approach',3:'turn',4:'return'}
+    ay_max=0.
+    corner_offset=0.
+    vertices=[ground(*p) for p in [(495,37),*CORNERS,(495,37)]]
+    for prev,f in zip(frames,frames[1:]):
+        dt=f['t']-max(prev['t'],start)
+        if dt<=0: continue
+        if prev['phase'] in names: phases[names[prev['phase']]]+=dt
+        speed=.5*(f['r']+f['l'])*math.pi*run['calibration']['diameter_m']
+        ay_max=max(ay_max,abs(speed*math.radians(f['yaw'])))
+        if f['phase']==3:
+            i=f['corners']
+            def offset(a,b):
+                dx,dy=b[0]-a[0],b[1]-a[1]
+                u=max(0,min(1,((f['x']-a[0])*dx+(f['y']-a[1])*dy)/(dx*dx+dy*dy)))
+                return math.hypot(f['x']-a[0]-u*dx,f['y']-a[1]-u*dy)
+            corner_offset=max(corner_offset,min(offset(vertices[i],vertices[i+1]),
+                                                  offset(vertices[i+1],vertices[i+2])))
+    return dict(driving_s=round(frames[-1]['t']-start,4),phase_s={k:round(v,4) for k,v in phases.items()},
+                peak_lateral_mps2=round(ay_max,3),peak_bend_offset_m=round(corner_offset,4),
+                min_voltage=min(f['volts'] for f in frames if f['t']>=start))
+
+def ideal_travel_floor(profile, cruise_rps, diameter, track, lateral_limit):
+    """Optimistic fixed-path bound, ignoring start, braking and motor lag.
+    Use the smaller absolute curvature at the ends of each linear interval."""
+    src=profile.read_text(encoding='ascii')
+    max_wheel=int(re.search(r'NUMBERED_WHEEL_LIMIT_MRPS = (\d+)',src)[1])*.001
+    knots=[tuple(map(int,line.strip(' {},\n').split(','))) for line in src.splitlines()
+           if line.lstrip().startswith('{')]
+    floor=0.
+    for a,b in zip(knots,knots[1:]):
+        k=min(abs(a[4]),abs(b[4]))*.001 if a[4]*b[4]>0 else 0.
+        vmax=min(cruise_rps,max_wheel/(1+track*k*.5))*math.pi*diameter
+        if k: vmax=min(vmax,math.sqrt(lateral_limit/k))
+        floor+=(b[0]-a[0])*.001/vmax
+    return round(floor,3)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--lab',type=Path,required=True)
     p.add_argument('--scratch',type=Path,help='Run once, write an unpublished diagnostic to this directory')
+    p.add_argument('--profile',choices=['balanced40','sprint40','probe50'],default='balanced40')
+    p.add_argument('--lateral-limit',type=float,help='Optional plant body lateral acceleration cap in m/s²')
+    p.add_argument('--voltage',type=float)
+    p.add_argument('--yaw-response',type=float)
     args=p.parse_args()
     lab=args.lab.resolve()
     sys.path.insert(0,str(lab))
@@ -121,21 +169,36 @@ def main():
     from mygo_vision import compile_probe
     cfg=json.loads((lab/'ground-model.json').read_bytes())
     cfg.update(camera_period_ms=15,capture_age_ms=15,field_gap_ms=10)
+    if args.lateral_limit is not None:cfg['lateral_accel_limit_mps2']=args.lateral_limit
+    if args.voltage is not None:cfg['open_voltage']=args.voltage
+    if args.yaw_response is not None:cfg['grip']=args.yaw_response
     stamp=datetime.now().astimezone()
     rev=subprocess.check_output(['git','rev-parse','HEAD'],cwd=PROJECT,text=True).strip()
-    if not args.scratch and subprocess.check_output(['git','status','--porcelain','--','app','control','host/numbered_replay.py'],cwd=PROJECT).strip():
+    if not args.scratch and subprocess.check_output(['git','status','--porcelain','--','app','control','host/numbered_replay.py','host/plan_numbered_speed.py'],cwd=PROJECT).strip():
         raise RuntimeError('Commit the local route before publishing a revision-labelled replay')
     batch=lab/'output/mygo-runs'/(stamp.strftime('%Y%m%d-%H%M%S')+'-'+rev[:7]+'-numbered-'+uuid4().hex[:6])
     with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory(dir=lab/'output') as staging:
         tree,_,_,guard=mygo.sources(Path(tmp),rev,PROJECT)
+        if args.profile!='balanced40':
+            from plan_numbered_speed import generate,PROFILES
+            params=PROFILES[args.profile]
+            generate(*params[:6],tree/'control/numbered_speed.inc',params[6])
         exe=mygo.build(Path(tmp),tree,1,guard,True,numbered_course=True)
         stage=Path(staging)/'batch'
         dest=args.scratch or stage/'run-01'
         dest.mkdir(parents=True,exist_ok=True)
-        scenario=dict(label=f'MyGo {rev[:7]} · 红线 1–24 · 40 圈/秒',version=rev,enabled=1,
+        label={'balanced40':'40 圈/秒 · 15 秒目标','sprint40':'40 圈/秒 · 冲刺对照','probe50':'50 圈/秒 · 10 秒探索'}[args.profile]
+        if args.lateral_limit:label+=f' · 侧向上限 {args.lateral_limit:g} m/s²'
+        if args.voltage: label+=f' · {args.voltage:g} V'
+        if args.yaw_response: label+=f' · 偏航响应 {args.yaw_response:.0%}'
+        scenario=dict(label=f'MyGo {rev[:7]} · 红线 1–24 · {label}',version=rev,enabled=1,
                       press_s3=True,limit_ms=100000,high_speed=True,clock_step_ms=1)
-        run=mygo.simulate(exe,cfg,dest,'mygo-numbered-40',scenario,None if args.scratch else compile_probe(Path(tmp),tree))
+        case='mygo-numbered-50' if args.profile=='probe50' else 'mygo-numbered-40'
+        run=mygo.simulate(exe,cfg,dest,case,scenario,None if args.scratch else compile_probe(Path(tmp),tree))
         result=audit(run)
+        result.update(driving_metrics(run))
+        result['ideal_fixed_path_floor_at_1g_s']=ideal_travel_floor(tree/'control/numbered_speed.inc',
+                    50 if args.profile=='probe50' else 40,cfg['diameter_m'],cfg['effective_track_m'],9.81)
         times={g['marker']:g['t'] for g in result['gates']}
         markers=[dict(x=ground(x,y)[0],y=ground(x,y)[1],t=times.get(n)) for n,(x,y,_) in enumerate(GATES,1)]
         run['numbered_course']=dict(gates=result['gates'],markers=markers,turns=TURNS,
@@ -154,6 +217,8 @@ def main():
             assert len(run['vision']) and all((dest/(run['atlas']+f'-{i}.jpg')).is_file()
                        for i in {f['tile']//128 for f in run['frames'] if 'tile' in f})
             metadata=dict(batch_time=stamp.strftime('%Y-%m-%d %H:%M:%S'),ordinal=1,started_at=stamp.isoformat(),
+                          speed_profile=args.profile,profile_sha256=sha(tree/'control/numbered_speed.inc'),
+                          plant_sha256=sha(lab/'plant.py'),
                           host_executable_sha256=sha(exe),model_sha256=sha(lab/'ground-model.json'),
                           texture_sha256=sha(lab/'track.jpg'),clock_step_ms=1,
                           revision_time=int(subprocess.check_output(['git','show','-s','--format=%ct',rev],cwd=PROJECT)))
