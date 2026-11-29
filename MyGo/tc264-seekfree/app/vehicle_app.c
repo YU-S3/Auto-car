@@ -230,7 +230,10 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         if ((route->phase == STRAIGHT || route->phase == FINAL_LINE) && !route->misses) {
             /* 减去上一可用图像以来已经转过的角度，防止同一份老误差被反复执行一整个帧周期 */
             int rotated = clamp_int(route->heading_mdeg - route->guide_heading, -20000, 20000);
-            correction = clamp_int((route->yaw_goal - v->filtered_yaw) / 20 - rotated / (route->exit_lock_ms > 0 ? 12 : 18), -1200, 1200);
+            if (MYGO_HIGH_SPEED_MODE && goal[0] + goal[1] > 30000)
+                correction = clamp_int((route->yaw_goal - v->filtered_yaw) / 5 - rotated / 12, -3000, 3000);
+            else
+                correction = clamp_int((route->yaw_goal - v->filtered_yaw) / 20 - rotated / (route->exit_lock_ms > 0 ? 12 : 18), -1200, 1200);
         } else {
             int dir = route->turn_dir < 0 ? -1 : 1;
             int turned = (route->heading_mdeg - route->pivot_start_mdeg) * dir;
@@ -280,9 +283,15 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     if (goal[0] || goal[1]) {
         RouteView recent = v->view;
         if (!sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) recent.valid = 0;
-        shape_wheel_targets(goal, v->target, dt,
-                            route->phase == STRAIGHT || route->phase == FINAL_LINE,
-                            recent, v->filtered_yaw, &v->settle_ms);
+        SpeedProfile shape = mygo_active_speed_profile();
+        if (MYGO_HIGH_SPEED_MODE && (route->phase == STRAIGHT || route->phase == FINAL_LINE)
+                && goal[0] + goal[1] > 30000 && cruise_stripe(recent))
+            shape.accel_rps2 = 65;
+        if (MYGO_HIGH_SPEED_MODE && route->phase == PIVOT)
+            shape.decel_rps2 = 130;
+        shape_wheel_targets_profiled(goal, v->target, dt,
+                                     route->phase == STRAIGHT || route->phase == FINAL_LINE,
+                                     recent, v->filtered_yaw, &shape, &v->settle_ms);
     }
 
     /* 双轮独立 PI 闭环 + 轮间小幅平衡微调 + 堵转/反转保护 */

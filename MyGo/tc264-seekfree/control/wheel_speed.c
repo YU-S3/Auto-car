@@ -53,6 +53,11 @@ static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
     int floor=rolling_floor(goal,actual,load);
 
     int step=error*dt;
+    /* 从 15 到 25 圈/秒逐步降低积分增量，避免加速积累的扭矩造成超调。 */
+    if(MYGO_HIGH_SPEED_MODE && target>15000){
+        int fraction=bound(target-15000,0,10000);
+        step-=(int)((long long)step*fraction*30/1000000);
+    }
     if(actual>2*target+500 && w->integral>0)step*=4;
     int candidate=bound(w->integral+step,-22*12000,RUN_DUTY_LIMIT*12000);
     int sum=feed+proportional+trim+candidate/12000;

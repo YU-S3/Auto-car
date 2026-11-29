@@ -66,6 +66,16 @@ enum {
  * 真正进入弯道仍必须等待视觉检测到有效拐角。 */
 enum { SECOND_BEND_MIN_REV = 18, SECOND_BEND_MAX_REV = 26 };
 
+/* 外圈高速档 PC 标定。距离以车轴中心和校正后的相机地面投影为准。 */
+enum {
+    OUTER_APPROACH_CAP_MRPS = 6500,
+    OUTER_TURN_LEAD_MM = 115,
+    OUTER_BRAKING_RPS2 = 32,
+    OUTER_FAST_FRAME_MS = 25,
+    OUTER_FRAME_TRAVEL_MM = 35,
+    OUTER_CLEAR_FRAME_TRAVEL_MM = 65
+};
+
 /* ==================== 入弯逼近距离标定 ==================== */
 /* 根据检测到直角拐角时的行号 elbow_y 计算仍需直行逼近的编码器计数（左右均值）。
  * 基准点为第 66 行：cruise-8-1 在旧版 11991-3200 基础上缩短为 6391-600-2053（减半圈）。 */
