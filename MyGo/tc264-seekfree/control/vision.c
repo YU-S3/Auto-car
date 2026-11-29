@@ -1,37 +1,78 @@
 #include "vision.h"
 #include "control_math.h"
 
-static int adaptive_cut(const Pixel *im){
+int cruise_stripe(RouteView v){
+    return v.elbow_y<0 && ((v.valid==1 && v.support>=35) || v.valid==3 ||
+           v.valid==4 || v.valid==PAIRED_GAP || v.valid==COMPONENT_STEM) &&
+           magnitude_i(v.near_x-v.far_x)<=8;
+}
+int vision_adaptive_cut(const Pixel *im){
     int hist[32]={0}, total=0;
     for(int y=16;y<116;y+=3) for(int x=4;x<92;x+=2){hist[im[y*WIDTH+x]>>3]++;total++;}
     int bg=0,ink=31,sum=0;
     for(int i=0;i<32;i++){sum+=hist[i];if(sum*2<total)bg=i;if(sum*100>=total*98){ink=i;break;}}
     return (ink-bg<4)?256:((bg+ink)*4+4);
 }
-static int stripe(const Pixel *row,int x,int t){return x>=0 && x<WIDTH && row[x]>=t;}
-static int width_at(const Pixel *im,int y,int x,int t,int *left,int *right){
+int vision_stripe(const Pixel *row,int x,int t){return x>=0 && x<WIDTH && row[x]>=t;}
+int vision_width_at(const Pixel *im,int y,int x,int t,int *left,int *right){
     const Pixel *row=im+y*WIDTH;
-    if(!stripe(row,x,t)){*left=*right=0;return 0;}
+    if(!vision_stripe(row,x,t)){*left=*right=0;return 0;}
     int l=x,r=x;
-    while(l>0 && stripe(row,l-1,t))l--;
-    while(r+1<WIDTH && stripe(row,r+1,t))r++;
+    while(l>0 && vision_stripe(row,l-1,t))l--;
+    while(r+1<WIDTH && vision_stripe(row,r+1,t))r++;
     *left=x-l;*right=r-x;return r-l+1;
 }
-RouteView route_view(const Pixel *im){
+/* Two flanks of a hollow printed symbol can each look like a narrow guide.
+   Accept their common axis only when a narrow stem meets it further ahead. */
+static int stem_ahead(const Pixel *im,int y,int x,int t){
+    for(int yy=y-12;yy>=0 && yy>=y-52;yy-=8){
+        int l,r,w=vision_width_at(im,yy,x,t,&l,&r);
+        if(w>=3 && w<=12 && magnitude_i(l-r)<=4){
+            int l2,r2,w2;
+            if(yy<4)continue;
+            w2=vision_width_at(im,yy-4,x,t,&l2,&r2);
+            if(w2>=3 && w2<=12 && magnitude_i(l2-r2)<=4)return 1;
+        }
+    }
+    return 0;
+}
+/* 0 = clear, 1 = one complete guide stripe, -1 = clipped or ambiguous. */
+static int box_edge(const Pixel *p,int step,int span,int t){
+    int runs=0,width=0;
+    if(*p>=t || p[(span-1)*step]>=t)return -1;
+    for(int i=1;i<span;i++){
+        if(p[i*step]>=t)width++;
+        else if(width){
+            if(++runs>1 || width<2 || width>17)return -1;
+            width=0;
+        }
+    }
+    return runs;
+}
+RouteView route_view_serviced(const Pixel *im,void (*service)(void)){
     RouteView v={0,48,48,-1,-1,-1,0,0};
-    int t=adaptive_cut(im);v.threshold=t;
+    int t=vision_adaptive_cut(im);v.threshold=t;
     int x=48, nx=0,nn=0,fx=0,fn=0,upper_x=0,upper_n=0;
     int centre[HEIGHT];
     for(int y=119;y>=0;y--){
+        if(service && (y&7)==0)service();
         const Pixel *row=im+y*WIDTH;
-        int best=-1,cost=999;
+        int best=-1,cost=999,first=WIDTH,last=-1,runs=0,first_width=0,last_width=0;
         for(int j=1;j<WIDTH-1;){
-            if(!stripe(row,j,t)){j++;continue;}
-            int left=j;while(j<WIDTH && stripe(row,j,t))j++;
+            if(!vision_stripe(row,j,t)){j++;continue;}
+            int left=j;while(j<WIDTH && vision_stripe(row,j,t))j++;
             int width=j-left, c=(left+j-1)/2, delta=magnitude_i(x-c);
+            if(width>=2){
+                if(!runs){first=left;first_width=width;}
+                runs++;last=j-1;last_width=width;
+            }
             if(left<=1 || j>=WIDTH-1 || width<2 || width>17 || delta>(nn?12:32))continue;
             if(delta<cost){cost=delta;best=c;}
         }
+        int span=last-first+1,axis=(first+last)/2;
+        if(runs>=2 && runs<=3 && first>1 && last<WIDTH-2 && span>=20 && span<=55 &&
+           magnitude_i(first_width-last_width)<=6 &&
+           magnitude_i(axis-x)<=11 && stem_ahead(im,y,axis,t))best=axis;
         if(best>=0){
             x=best;
             if(y>=88 && y<=109){nx+=x;nn++;}
@@ -51,10 +92,10 @@ RouteView route_view(const Pixel *im){
                leaves the image. Keep valid=0: this is only supporting evidence. */
             for(int y=100;y<=116;y+=4){
                 int l,r;
-                width_at(im,y,32,t,&l,&r);
+                vision_width_at(im,y,32,t,&l,&r);
                 const Pixel *next=im+(y+2)*WIDTH;
-                if(l>=30 && r>=6 && r<=32 && !stripe(im+(y-16)*WIDTH,32,t) &&
-                   stripe(next,8,t) && stripe(next,40,t) && !stripe(next,70,t)){
+                if(l>=30 && r>=6 && r<=32 && !vision_stripe(im+(y-16)*WIDTH,32,t) &&
+                   vision_stripe(next,8,t) && vision_stripe(next,40,t) && !vision_stripe(next,70,t)){
                     v.elbow_y=y;break;
                 }
             }
@@ -67,32 +108,59 @@ RouteView route_view(const Pixel *im){
         v.near_x=v.far_x=upper_x/upper_n;v.valid=2;
     }
     for(int y=109;y>=16;y--){
-        int l,r;int w=width_at(im,y,centre[y],t,&l,&r);
+        if(service && (y&7)==0)service();
+        int l,r;int w=vision_width_at(im,y,centre[y],t,&l,&r);
         if(v.side_y<0 && l>20 && r<13){
             v.side_y=y;
-            int ahead=0;
+            int ahead=0,beyond_box=0;
             for(int dy=7;dy<60;dy+=3){
                 int yy=y-dy;if(yy<1)continue;
                 /* Follow the tracked stripe above the junction. An oblique
                    through-line need not cross the junction's exact column. */
                 int probe=centre[yy],ll,rr;
                 if(magnitude_i(probe-centre[y])<=14){
-                    int ww=width_at(im,yy,probe,t,&ll,&rr);
-                    if(ww>=2 && ww<=16)ahead++;
+                    int ww=vision_width_at(im,yy,probe,t,&ll,&rr);
+                    if(ww>=2 && ww<=16){ahead++;if(dy>=19)beyond_box++;}
                 }
             }
-            if(ahead<=1)v.elbow_y=y;
+            int elbow=ahead<=1;
+            int cx=centre[y];
+            if(y>=62 && y<=96 && cx>=19 && cx<WIDTH-19 && ahead<=3){
+                const Pixel *top=im+(y-13)*WIDTH+cx-19;
+                if(box_edge(top+26*WIDTH,1,39,t)==1 && box_edge(top,WIDTH,27,t)==1){
+                    int up=box_edge(top,1,39,t),right=box_edge(top+38,WIDTH,27,t);
+                    if(up==1 || right==1)elbow=0;
+                    else if(up==0 && right==0 && !beyond_box)elbow=1;
+                }
+            }
+            /* SoberUp's top-exit veto on this board's tracked stripe: check
+               both bright/dark edges above the arm all the way to the far ROI.
+               Keep genuine disconnected straight segments out of this veto. */
+            if(elbow && y>=36){
+                int tx=cx,top_exit=1;
+                for(int yy=y-8;yy>=8;yy-=4){
+                    int c=centre[yy],wl,wr;
+                    int ww=vision_width_at(im,yy,c,t,&wl,&wr);
+                    if(ww<2 || ww>13 || c-wl<1 || c+wr>=WIDTH-1 || magnitude_i(c-tx)>4){
+                        top_exit=0;break;
+                    }
+                    tx=c;
+                }
+                if(top_exit)elbow=0;
+            }
+            if(elbow)v.elbow_y=y;
         }
         if(w<12 || l<5 || r<5 || w>60 || v.diode_y>=0)continue;
         /* Crossbar below a filled triangle. At increasing distance above the
            tip the triangle must widen on both sides; a single T has no pair. */
         for(int gap=5;gap<=27 && y-gap>=2;gap++){
             int l2,r2,l3,r3;
-            int broad=width_at(im,y-gap,centre[y],t,&l2,&r2);
-            int neck=width_at(im,y-gap/2,centre[y],t,&l3,&r3);
+            int broad=vision_width_at(im,y-gap,centre[y],t,&l2,&r2);
+            int neck=vision_width_at(im,y-gap/2,centre[y],t,&l3,&r3);
             if(l2>=4 && r2>=4 && broad>=12 && broad<60 && neck>=2 &&
                neck*3<broad*2 && neck*3<w*2){v.diode_y=y;break;}
         }
     }
     return v;
 }
+RouteView route_view(const Pixel *im){return route_view_serviced(im,0);}

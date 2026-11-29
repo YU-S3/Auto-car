@@ -13,12 +13,16 @@ from zipfile import ZipFile
 
 HOST = Path(__file__).resolve().parent
 CONTROL = HOST.parent / "control"
-BASELINE = HOST.parents[2] / "field-tests" / "tc264-outer-lap-20261125"
+BASELINE = HOST.parents[2] / "field-tests" / "tc264-outer-lap-cruise-8-1"
 LEGACY = BASELINE / "hardware-diagnostics" / "route"
 FIXTURE = (
-    BASELINE / "docs" / "diagnostics" / "route-trial" / "node-box-replay" / "fields.npz"
+    HOST.parents[2] / "field-tests" / "tc264-outer-lap-20261125"
+    / "docs" / "diagnostics" / "route-trial" / "node-box-replay" / "fields.npz"
 )
-SOURCES = [CONTROL / name for name in ("vision.c", "outer_lap.c", "wheel_speed.c")]
+SOURCES = [
+    CONTROL / name
+    for name in ("vision.c", "vision_features.c", "outer_lap.c", "wheel_speed.c")
+]
 
 
 def load_fields(fixture):

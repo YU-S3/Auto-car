@@ -254,6 +254,19 @@ static bool unpack_frame(const volatile uint8_t *start, const volatile uint8_t *
                 }
             }
         }
+        /* Some complete fields contain a single stretched row. Use a more
+         * distant blank only if there is exactly one plausible delimiter;
+         * the entire interval must still decode to exactly 120 rows. */
+        if (best == 0) {
+            for (int n = nominal + 5; n <= nominal + 8 && end - p > n; ++n) {
+                if (p[n] == 0 && p[n - 1] != 0) {
+                    if (best != 0) {
+                        return false;
+                    }
+                    best = n;
+                }
+            }
+        }
         if (best == 0) {
             return false;
         }
@@ -312,9 +325,22 @@ bool board_camera_init(void)
     return true;
 }
 
-bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES], uint32_t *sequence,
-                       uint32_t *completed_ms)
+static bool read_interval(const volatile uint8_t *raw, uint32_t base, unsigned index,
+                          uint8_t *out)
 {
+    uint32_t first = markers[index];
+    uint32_t last = markers[index + 1];
+    return base < first && first < last && last < base + RAW_BYTES &&
+           unpack_frame(raw + (first - base), raw + (last - base), out);
+}
+
+bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES],
+                       uint8_t next_frame[BOARD_FRAME_BYTES], bool *has_next,
+                       uint32_t *sequence, uint32_t *completed_ms)
+{
+    if (has_next != NULL) {
+        *has_next = false;
+    }
     if (camera_state == CAMERA_CAPTURING &&
         board_now_ms() - capture_started_ms >= CAPTURE_TIMEOUT_MS) {
         bool interrupts = IfxCpu_disableInterrupts();
@@ -332,15 +358,32 @@ bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES], uint32_t *sequence,
         uint32_t base = dma_address(raw_words);
         const volatile uint8_t *raw = (const volatile uint8_t *)raw_words;
         __dsync();
-        for (unsigned end = marker_count - 1; end > 0; --end) {
-            uint32_t first = markers[end - 1];
-            uint32_t last = markers[end];
-            if (base < first && first < last && last < base + RAW_BYTES &&
-                unpack_frame(raw + (first - base), raw + (last - base), frame)) {
+        int last = -1;
+        for (unsigned i = 0; i + 1 < marker_count; ++i) {
+            uint32_t first = markers[i];
+            uint32_t end = markers[i + 1];
+            if (base < first && first < end && end < base + RAW_BYTES) {
+                last = (int)i;
+            }
+        }
+        if (last >= 0) {
+            for (int i = last - 1; i >= 0; --i) {
+                if (read_interval(raw, base, (unsigned)i, frame)) {
+                    bool paired = next_frame != NULL && has_next != NULL &&
+                                  read_interval(raw, base, (unsigned)(i + 1), next_frame);
+                    if (has_next != NULL) {
+                        *has_next = paired;
+                    }
+                    *sequence = ++frame_sequence;
+                    *completed_ms = marker_ms[paired ? i + 2 : i + 1];
+                    ready = true;
+                    break;
+                }
+            }
+            if (!ready && read_interval(raw, base, (unsigned)last, frame)) {
                 *sequence = ++frame_sequence;
-                *completed_ms = marker_ms[end];
+                *completed_ms = marker_ms[last + 1];
                 ready = true;
-                break;
             }
         }
     }

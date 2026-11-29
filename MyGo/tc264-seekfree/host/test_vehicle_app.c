@@ -7,13 +7,18 @@
 static uint32_t fake_ms;
 static bool fake_expired, fake_key, cut;
 static uint32_t fake_frame, fake_completed;
+static int fake_delta[2];
 static int output[3];
 
 bool board_io_init(void) { return true; }
 uint32_t board_now_ms(void) { return fake_ms; }
 bool board_key_pressed(void) { return fake_key; }
 int board_battery_cv(void) { return 810; }
-void board_encoder_delta(int delta[2]) { delta[0] = delta[1] = 0; }
+void board_encoder_delta(int delta[2])
+{
+    delta[0] = fake_delta[0];
+    delta[1] = fake_delta[1];
+}
 bool board_imu_sample(int accel[3], int gyro[3])
 {
     accel[0] = accel[1] = 0;
@@ -22,12 +27,16 @@ bool board_imu_sample(int accel[3], int gyro[3])
     return true;
 }
 bool board_camera_init(void) { return true; }
-bool board_camera_take(uint8_t pixels[BOARD_FRAME_BYTES], uint32_t *sequence, uint32_t *completed)
+bool board_camera_take(uint8_t pixels[BOARD_FRAME_BYTES],
+                       uint8_t next_pixels[BOARD_FRAME_BYTES], bool *has_next,
+                       uint32_t *sequence, uint32_t *completed)
 {
+    if (has_next) *has_next = false;
+    (void)next_pixels;
     if (!fake_frame) return false;
     for (int y = 0; y < BOARD_FRAME_HEIGHT; ++y) {
         for (int x = 0; x < BOARD_FRAME_WIDTH; ++x)
-            pixels[y * BOARD_FRAME_WIDTH + x] = (x >= 45 && x <= 51) ? 220 : 40;
+            pixels[y * BOARD_FRAME_WIDTH + x] = (x >= 42 && x <= 48) ? 220 : 40;
     }
     *sequence = fake_frame;
     *completed = fake_completed;
@@ -76,6 +85,44 @@ int main(void)
     assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
     assert(test.route.phase == FAULT && test.route.fault == DRIVE_EXPIRED);
 
+    /* Verify shape_wheel_targets slew limit (+6 rev/s^2 -> +29 mrps for 0->8000 over 5 ms). */
+    int shaped[2] = {8000, 8000}, last_target[2] = {0, 0}, settle = 0;
+    RouteView clean_view = {1, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 160, 60};
+    shape_wheel_targets(shaped, last_target, 5, 1, clean_view, 0, &settle);
+    assert(settle == 0 && shaped[0] == 29 && shaped[1] == 29);
+
+    /* Verify 5 ms APPROACH -> PIVOT transition and guide_limit heading-hold bridge. */
+    cut = false;
+    fake_expired = false;
+    Vehicle bridge = {0};
+    bridge.camera_ready = bridge.imu_seen = true;
+    bridge.bias_samples = 32;
+    bridge.imu_ms = fake_ms;
+    bridge.last_tick = fake_ms;
+    bridge.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    bridge.fan_ramp_ms = FAN_LEAD_MS;
+    bridge.fan_duty = FAN_RUN_PERMILLE;
+    bridge.view = clean_view;
+    enter_phase(&bridge.route, STRAIGHT, 0, 0);
+    remember_heading(&bridge.route, clean_view, 0);
+    bridge.route.left_command = bridge.route.right_command = GAP_SPEED;
+    bridge.route.misses = 1;
+    bridge.fresh_view_ms = fake_ms;
+    tick(&bridge);
+    assert(bridge.guide_cut == 0 && output[0] > 0 && output[1] > 0);
+    fake_ms += BRIDGE_MS;
+    bridge.imu_ms = fake_ms;
+    tick(&bridge);
+    assert(bridge.guide_cut == 2 && bridge.target[0] == 0 && bridge.target[1] == 0);
+
+    enter_phase(&bridge.route, APPROACH, 0, 0);
+    bridge.route.approach_count = 100;
+    bridge.fresh_view_ms = fake_ms;
+    fake_delta[0] = fake_delta[1] = 100;
+    tick(&bridge);
+    assert(bridge.route.phase == PIVOT);
+    fake_delta[0] = fake_delta[1] = 0;
+
     Vehicle waiting = {0};
     waiting.camera_ready = waiting.imu_seen = true;
     waiting.bias_samples = 32;
@@ -94,6 +141,6 @@ int main(void)
     vision_tick(&waiting, fake_ms);
     assert(waiting.route.fresh == 0 && waiting.frame_sequence == 1);
 
-    puts("PASS: 5 ms scheduler, stationary calibration, fan lead, expiry cut, stale and duplicate frames");
+    puts("PASS: 5 ms scheduler, stationary calibration, fan lead, expiry cut, target shaping, guide bridge, approach pivot, stale and duplicate frames");
     return 0;
 }

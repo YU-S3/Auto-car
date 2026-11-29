@@ -17,8 +17,9 @@ void board_encoder_delta(int delta[2]);
 bool board_imu_sample(int accel_mg[3], int gyro_cdps[3]);
 
 bool board_camera_init(void);
-bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES], uint32_t *sequence,
-                       uint32_t *completed_ms);
+bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES],
+                       uint8_t next_frame[BOARD_FRAME_BYTES], bool *has_next,
+                       uint32_t *sequence, uint32_t *completed_ms);
 
 bool board_drive_init(void);
 void board_drive_cut(void);

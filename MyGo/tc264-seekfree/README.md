@@ -3,9 +3,9 @@
 > [!IMPORTANT]
 > **MyGo 重构版暂不能直接烧录上车。** 已通过 PC 回归和 ADS 配置静态检查。ADS/TASKING 目标编译与链接尚未验证，当前没有新版 HEX 或链接 `.map`，也尚未完成台架和实车验收。
 
-仓库记录的板上版本是 `outer-lap-8-entry-1`，启动扇区已烧录并读回校验。继续跑车可沿用板上旧版，整圈实跑仍待验证。[旧版烧录说明](../../field-tests/tc264-outer-lap-20261125/README.md) · [启动扇区读回记录](../../field-tests/tc264-outer-lap-20261125/docs/diagnostics/route-trial/outer-lap-8-entry-1/verified.json)
+仓库记录的最新版实车快照是 `outer-lap-cruise-8-1`（2026-11-27，基于 `outer-lap-8-entry-1` 演进）。继续跑车或对照实测现象可参考对应实车说明。[新版实车说明](../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [旧版烧录说明](../../field-tests/tc264-outer-lap-20261125/README.md) · [启动扇区读回记录](../../field-tests/tc264-outer-lap-cruise-8-1/evidence/boot-readback.json)
 
-MyGo 使用 `../libraries/` 中的逐飞库和英飞凌 iLLD，巡线、转弯和轮速算法沿用旧版。实测参数及适用条件见 [calibration.md](calibration.md)。
+MyGo 使用 `../libraries/` 中的逐飞库和英飞凌 iLLD，巡线、转弯、双场视觉恢复与轮速算法已同步至 `outer-lap-cruise-8-1`。实测参数及适用条件见 [calibration.md](calibration.md)。
 
 ## ADS 构建和首次上板
 
@@ -31,7 +31,7 @@ MyGo 使用 `../libraries/` 中的逐飞库和英飞凌 iLLD，巡线、转弯�
 ## 内存与外设选择
 
 - 实车 MT9V034 的 SCCB 为 SDA P32.4 / SCL P33.13，PCLK P14.3 / VSYNC P33.7，灰度数据 P00.0–P00.7。该裸传感器模式带行消隐，首版保留原采集边沿、行解包和图像方向，未采用逐飞模块特有的 packed 采集方式。
-- 相机在 CPU1 DSPR 段使用约 **48,160 B** 原始区、描述符及标记。CPU0 应用使用 **11,520 B** 视觉工作帧和 **3,328 B** 诊断环，三项命名缓冲合计 **63,008 B**，对齐、模块状态、逐飞库、栈和 CSA 另外以 `.map` 为准。旧版 PSPR 的 16 KiB 与启动扇区的 16 KiB 各自核算。新版使用常规 PFlash 布局。
+- 相机在 CPU1 DSPR 段使用约 **48,160 B** 原始区、描述符及标记，CPU0 应用使用 **11,520 B** 主帧 `frame` 与 **3,328 B** 诊断环，并在 CPU1 DSPR 额外分配 **11,520 B** 次场缓冲 `next_frame` 用于双场匹配。对齐、模块状态、逐飞库、栈和 CSA 另外以 `.map` 为准。旧版 PSPR 的 16 KiB 与启动扇区的 16 KiB 各自核算。新版使用常规 PFlash 布局。
 - 保留 TOM PWM 的实车引脚与输出切断顺序。IMU 用逐飞 RB 初始化和 SPI，编码器和 ADC 使用 iLLD 保留现场计数模式及非阻塞采样。用硬件确认采图方向、编码器倍率、ADC 定标和输出电平后再改变驱动后端。
 
 | 资源 | 当前实车映射 |
@@ -52,8 +52,9 @@ python -E -B "$project/host/check_replay.py" --cc gcc
 if ($LASTEXITCODE -ne 0) { throw 'replay failed' }
 $appTest = Join-Path $env:TEMP 'mygo-test-vehicle-app.exe'
 gcc -std=c11 -O2 -Wall -Wextra -Werror "$project/host/test_vehicle_app.c" `
-    "$project/control/vision.c" "$project/control/outer_lap.c" `
-    "$project/control/wheel_speed.c" "$project/board/board_display.c" -o $appTest
+    "$project/control/vision.c" "$project/control/vision_features.c" `
+    "$project/control/outer_lap.c" "$project/control/wheel_speed.c" `
+    "$project/board/board_display.c" -o $appTest
 if ($LASTEXITCODE -ne 0) { throw 'app test build failed' }
 & $appTest
 if ($LASTEXITCODE -ne 0) { throw 'app test failed' }
