@@ -3,9 +3,16 @@
 __pycache__/
 *.py[cod]
 
-# Local build output
+# Local build and analysis output
 /build/
 /host/build/
+/output/
+
+# Local route-planning experiments
+/lineprogram/
+
+# Debug layout inherited from the Soberup reference project
+/MyGo/libraries/Soberup_2026_N30pro.OneEye
 
 # Local credentials
 /.env

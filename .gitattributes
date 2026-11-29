@@ -1,5 +1,6 @@
 # Preserve source encodings and explicit line endings in the embedded project.
 soberup/upstream/** -text
+MyGo/libraries/** -text
 
 *.pptx binary
 *.png binary

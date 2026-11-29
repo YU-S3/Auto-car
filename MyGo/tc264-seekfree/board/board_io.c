@@ -1,0 +1,216 @@
+#include "board.h"
+
+#include "IfxCpu.h"
+#include "IfxGpt12.h"
+#include "IfxPort.h"
+#include "IfxPort_reg.h"
+#include "IfxScuCcu.h"
+#include "IfxStm.h"
+#include "IfxVadc.h"
+#include "IfxVadc_reg.h"
+#include "zf_device_imu660rb.h"
+#include "zf_driver_gpio.h"
+#include "zf_driver_spi.h"
+
+#if IMU660RB_USE_SOFT_IIC
+#error MyGo requires the IMU660RB wired to QSPI0
+#endif
+
+enum {
+    START_KEY_PIN = 7,
+    IMU_STATUS = 0x1e,
+    IMU_DATA_READY = 0x03,
+    IMU_ID = 0x6b,
+    IMU_CTRL3 = 0x44, /* Block data update and register auto-increment. */
+    IMU_ACC_CONFIG = 0x40, /* 104 Hz, +/-2 g. */
+    IMU_GYR_CONFIG = 0x40  /* 104 Hz, +/-250 degrees/s. */
+};
+
+static uint32_t ticks_per_ms;
+static uint16_t position[2];
+static bool encoder_ready;
+static bool battery_ready;
+static bool imu_ready;
+
+static void init_encoders(void)
+{
+    IfxGpt12_enableModule(&MODULE_GPT120);
+    if (GPT120_CLC.B.DISS != 0u) {
+        return;
+    }
+
+    /* Select A on each T4/T6 input. A rising edge counts in the direction
+       selected by EUD. These are the original calibrated encoder modes. */
+    IfxPort_setPinModeInput(&MODULE_P02, 8, IfxPort_InputMode_noPullDevice);
+    IfxPort_setPinModeInput(&MODULE_P00, 9, IfxPort_InputMode_noPullDevice);
+    IfxPort_setPinModeInput(&MODULE_P20, 3, IfxPort_InputMode_noPullDevice);
+    IfxPort_setPinModeInput(&MODULE_P20, 0, IfxPort_InputMode_noPullDevice);
+    GPT120_T4CON.U = 0;
+    GPT120_T6CON.U = 0;
+    GPT120_PISEL.U &= ~0x33c0u;
+    GPT120_T4.U = 32768u;
+    GPT120_T6.U = 32768u;
+    GPT120_T4CON.U = 0x1149u;
+    GPT120_T6CON.U = 0x0149u;
+    position[0] = (uint16_t)GPT120_T4.U;
+    position[1] = (uint16_t)GPT120_T6.U;
+    encoder_ready = true;
+}
+
+static bool init_battery(void)
+{
+    uint32_t hz = (uint32_t)IfxScuCcu_getSpbFrequency();
+    uint32_t divider = (hz + 19999999u) / 20000000u;
+    if (divider == 0u || divider > 32u) {
+        return false;
+    }
+
+    IfxVadc_enableModule(&MODULE_VADC);
+    if (VADC_CLC.B.DISS != 0u) {
+        return false;
+    }
+
+    /* Free-running background scan on G0 AN11, with no wait in the loop. */
+    VADC_GLOBCFG.U = 0x8000u | (divider - 1u);
+    VADC_G0_ARBCFG.U = 3u;
+    IfxStm_waitTicks(&MODULE_STM0, 2u * ticks_per_ms);
+    VADC_GLOBCFG.U |= 1u << 31;
+    IfxStm_waitTicks(&MODULE_STM0, 5u * ticks_per_ms);
+    VADC_G0_CHCTR11.U = 11u << 16;
+    VADC_G0_ARBPR.U = 0x04000100u;
+    VADC_BRSSEL0.U = 1u << 11;
+    VADC_BRSMR.U = 0x211u;
+    return true;
+}
+
+static void imu_read(uint8_t reg, uint8_t *data, uint32_t size)
+{
+    IMU660RB_CS(0);
+    spi_read_8bit_registers(IMU660RB_SPI, reg | IMU660RB_SPI_R, data, size);
+    IMU660RB_CS(1);
+}
+
+static void imu_write(uint8_t reg, uint8_t value)
+{
+    IMU660RB_CS(0);
+    spi_write_8bit_register(IMU660RB_SPI, reg | IMU660RB_SPI_W, value);
+    IMU660RB_CS(1);
+}
+
+static bool init_imu(void)
+{
+    uint8_t id = 0;
+    uint8_t config[3] = {0};
+    if (imu660rb_init() != 0u) {
+        return false;
+    }
+
+    imu_write(IMU660RB_CTRL3_C, IMU_CTRL3);
+    imu_write(IMU660RB_CTRL1_XL, IMU_ACC_CONFIG);
+    imu_write(IMU660RB_CTRL2_G, IMU_GYR_CONFIG);
+    imu_read(IMU660RB_WHO_AM_I, &id, 1u);
+    imu_read(IMU660RB_CTRL1_XL, config, sizeof(config));
+    return id == IMU_ID && config[0] == IMU_ACC_CONFIG
+        && config[1] == IMU_GYR_CONFIG && config[2] == IMU_CTRL3;
+}
+
+bool board_io_init(void)
+{
+    float frequency = IfxStm_getFrequency(&MODULE_STM0);
+    if (!(frequency >= 10000000.0f && frequency <= 200000000.0f)) {
+        return false;
+    }
+    ticks_per_ms = (uint32_t)frequency / 1000u;
+    IfxPort_setPinModeInput(&MODULE_P20, START_KEY_PIN, IfxPort_InputMode_pullUp);
+    init_encoders();
+    battery_ready = init_battery();
+    imu_ready = init_imu();
+    return encoder_ready && battery_ready && imu_ready;
+}
+
+uint32_t board_now_ms(void)
+{
+    uint64_t ticks;
+    boolean interrupts;
+    if (ticks_per_ms == 0u) {
+        return 0u;
+    }
+    /* TIM0 latches CAP. Keep another CPU0 interrupt from latching it again
+       between the two reads. Core 1 has its own STM. */
+    interrupts = IfxCpu_disableInterrupts();
+    ticks = IfxStm_get(&MODULE_STM0);
+    IfxCpu_restoreInterrupts(interrupts);
+    return (uint32_t)(ticks / ticks_per_ms);
+}
+
+bool board_key_pressed(void)
+{
+    return !IfxPort_getPinState(&MODULE_P20, START_KEY_PIN);
+}
+
+int board_battery_cv(void)
+{
+    uint32_t raw;
+    if (!battery_ready) {
+        return 0;
+    }
+    raw = VADC_G0_RESD11.U;
+    if ((raw & 0x81f00000u) != 0x80b00000u) {
+        return 0;
+    }
+    return (int)(((raw & 4095u) * 3630u + 2047u) / 4095u);
+}
+
+static int encoder_displacement(uint16_t current, uint16_t previous)
+{
+    uint16_t difference = (uint16_t)(current - previous);
+    return difference < 32768u ? (int)difference : (int)difference - 65536;
+}
+
+void board_encoder_delta(int delta[2])
+{
+    uint16_t left;
+    uint16_t right;
+    if (!encoder_ready) {
+        delta[0] = 0;
+        delta[1] = 0;
+        return;
+    }
+    left = (uint16_t)GPT120_T4.U;
+    right = (uint16_t)GPT120_T6.U;
+    delta[0] = -encoder_displacement(left, position[0]);
+    delta[1] = encoder_displacement(right, position[1]);
+    position[0] = left;
+    position[1] = right;
+}
+
+bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
+{
+    uint8_t status = 0;
+    uint8_t raw[12] = {0};
+    unsigned i;
+    bool nonzero = false;
+    bool non_ff = false;
+    if (!imu_ready) {
+        return false;
+    }
+    imu_read(IMU_STATUS, &status, 1u);
+    if (status == 0xff || (status & IMU_DATA_READY) != IMU_DATA_READY) {
+        return false;
+    }
+    imu_read(IMU660RB_OUTX_L_G, raw, sizeof(raw));
+    for (i = 0; i < sizeof(raw); ++i) {
+        nonzero |= raw[i] != 0u;
+        non_ff |= raw[i] != 0xffu;
+    }
+    if (!nonzero || !non_ff) {
+        return false;
+    }
+    for (i = 0; i < 3u; ++i) {
+        uint16_t gyro = (uint16_t)(raw[2u * i] | (raw[2u * i + 1u] << 8));
+        uint16_t accel = (uint16_t)(raw[6u + 2u * i] | (raw[7u + 2u * i] << 8));
+        accel_mg[i] = encoder_displacement(accel, 0u) * 61 / 1000;
+        gyro_cdps[i] = encoder_displacement(gyro, 0u) * 875 / 1000;
+    }
+    return true;
+}
