@@ -1,3 +1,16 @@
+/**
+ * @file board_drive.c
+ * @brief 双轮与负压风机 GTM TOM0 PWM 驱动、安全断电及 STM0 CMP1 110 ms 独立硬件看门狗。
+ *
+ * 引脚与定时器映射：
+ *   - 左轮：PWM P11.11 / TOUT100 (GTM TOM0 CH14, ALT1)、方向 P11.12
+ *   - 右轮：PWM P11.9  / TOUT98  (GTM TOM0 CH12, ALT1)、方向 P11.10
+ *   - 风机：PWM P21.2  / TOUT53  (GTM TOM0 CH0,  ALT1)
+ *   - 看门狗中断：STM0 CMP1 -> SRC_STM0SR1 -> CPU0 优先级 230（高于 DMA4 与逐飞延时 CMP0）
+ *
+ * 安全出厂默认值：MYGO_ENABLE_DRIVE 默认为 0（仅做引脚拉低检查并拒绝非零出力），
+ * 仅在台架波形验收和跑车构建时显式定义 MYGO_ENABLE_DRIVE=1。
+ */
 #include "board.h"
 
 #include "IfxCpu.h"
@@ -17,16 +30,17 @@
 #error MYGO_ENABLE_DRIVE must be 0 or 1
 #endif
 
-/* CPU0 vector above DMA4 (60) and the Seekfree delay compare (220). */
+/* CPU0 中断优先级 230：必须严格高于相机 DMA4 (60) 与逐飞延时比较器 CMP0 (220) */
 #define DRIVE_GUARD_PRIORITY 230
 #if DRIVE_GUARD_PRIORITY <= DMA_INT_PRIO || DRIVE_GUARD_PRIORITY <= 220
 #error Drive guard must have a distinct vector above camera DMA and STM0 delay
 #endif
 
+/* ==================== 引脚位掩码与 GTM TOM 通道定义 ==================== */
 enum {
-    DRIVE_GUARD_MS = 110,
-    PWM_HZ = 1000,
-    PWM_CLOCK_DIVIDER = 16,
+    DRIVE_GUARD_MS = 110,        /* 驱动刷新看门狗超时 (ms) */
+    PWM_HZ = 1000,               /* 轮驱与风机 PWM 载波频率 1 kHz */
+    PWM_CLOCK_DIVIDER = 16,      /* 使用 FXCLK1 = GTM 全局时钟 / 16 */
     LEFT_PWM_PIN = 1u << 11,
     LEFT_DIR_PIN = 1u << 12,
     RIGHT_PWM_PIN = 1u << 9,
@@ -40,7 +54,6 @@ enum {
     STM_CMP1_CLEAR = 1u << 2
 };
 
-/* P11.11/TOUT100, P11.9/TOUT98 and P21.2/TOUT53, all ALT1. */
 #define LEFT_TOM (MODULE_GTM.TOM[0].CH14)
 #define RIGHT_TOM (MODULE_GTM.TOM[0].CH12)
 #define FAN_TOM (MODULE_GTM.TOM[0].CH0)
@@ -56,6 +69,8 @@ static volatile uint32_t fan_compare;
 static volatile uint32_t fan_checked_at;
 static volatile bool fan_checked;
 
+/* ==================== 硬件切断与 STM0 CMP1 看门狗保护 ==================== */
+
 static uint32_t timer_now(void)
 {
     return IfxStm_getLower(&MODULE_STM0);
@@ -63,14 +78,14 @@ static uint32_t timer_now(void)
 
 static bool deadline_reached(void)
 {
-    /* The armed interval is far below half a TIM0 wrap. */
+    /* 看门狗窗口 (110 ms) 远小于 32 位 STM0 低字半周期 */
     return guard_armed && (timer_now() - deadline < UINT32_C(0x80000000)
                             || STM0_ICR.B.CMP1IR != 0u);
 }
 
 static void wheels_off(void)
 {
-    /* Preload GPIO low, disconnect PWM and then clear the TOM shadow. */
+    /* 先预置 GPIO 输出低电平，再切回 GPIO 复用（断开 TOM 输出），最后清零影子比较寄存器 */
     P11_OMR.U = (uint32_t)WHEEL_PINS << 16;
     P11_IOCR8.U = (P11_IOCR8.U & ~0xf8f8f800u) | 0x80808000u;
     P11_IOCR12.U = (P11_IOCR12.U & ~0xf8u) | 0x80u;
@@ -99,7 +114,7 @@ static void clear_guard_request(void)
 
 static void cut_power(void)
 {
-    /* Called only by CPU0, either with interrupts masked or by the guard. */
+    /* 仅由 CPU0 在关中断上下文或高优先级看门狗 ISR 内调用 */
     wheels_off();
     fan_off();
     STM0_ICR.B.CMP1EN = 0;
@@ -139,9 +154,11 @@ IFX_INTERRUPT(mygo_drive_guard_irq, 0, DRIVE_GUARD_PRIORITY)
     board_drive_guard_isr();
 }
 
+/* ==================== GTM TOM0 PWM 初始化与上电自检 ==================== */
+
 static void setup_tom_channel(volatile Ifx_GTM_TOM_CH *channel)
 {
-    /* Active high PWM, FXCLK1 (global GTM clock divided by 16). */
+    /* 高电平有效 PWM，时钟源选择 FXCLK1 (GTM 全局时钟 / 16) */
     channel->CTRL.U = 0x1800u;
     channel->CN0.U = 0u;
     channel->CM0.U = pwm_period;
@@ -157,7 +174,7 @@ static bool check_tom_outputs(void)
     uint32_t left = 0;
     uint32_t right = 0;
     uint32_t fan = 0;
-    /* Exercise the internal TOM status with pads still driven as GPIO low. */
+    /* 在外部引脚保持 GPIO 低电平的前提下，通过 TOM 内部 STAT 位验证 50% 占空比波形 */
     IfxStm_waitTicks(&MODULE_STM0, 2u * ticks_per_ms);
     start = timer_now();
     while (timer_now() - start < 8u * ticks_per_ms) {
@@ -222,7 +239,7 @@ static bool test_guard(void)
     STM0_ICR.B.CMP1EN = 1;
     IfxCpu_restoreInterrupts(interrupts);
     IfxStm_waitTicks(&MODULE_STM0, 6u * ticks_per_ms);
-    /* Inspect the ISR result before any foreground timeout check can set it. */
+    /* 必须确认是硬件中断 ISR（而非前台轮询）置位了 expired 标志 */
     if (!expired) {
         return false;
     }
@@ -252,7 +269,7 @@ bool board_drive_init(void)
         return false;
     }
     board_drive_cut();
-    /* Allow the zero shadows to become active before enabling pin muxes. */
+    /* 等待零比较影子值在下一 PWM 周期生效后再允许开放引脚复用 */
     IfxStm_waitTicks(&MODULE_STM0, 2u * ticks_per_ms);
     ready = LEFT_TOM.CM1.U == 0u && RIGHT_TOM.CM1.U == 0u && FAN_TOM.CM1.U == 0u;
     return ready;
@@ -268,6 +285,8 @@ bool board_drive_expired(void)
     IfxCpu_restoreInterrupts(interrupts);
     return expired;
 }
+
+/* ==================== 实时占空比下发与风机电气检测 ==================== */
 
 bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
 {
@@ -307,7 +326,7 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
     old_deadline = deadline;
     deadline = timer_now() + DRIVE_GUARD_MS * ticks_per_ms;
     STM0_CMP1.U = deadline;
-    /* Catch the previous deadline if it passed during the refresh writes. */
+    /* 若在刷新比较寄存器的间隙恰巧越过上一超时点，立即切断输出 */
     if (was_armed && (timer_now() - old_deadline < UINT32_C(0x80000000)
                       || STM0_ICR.B.CMP1IR != 0u)) {
         expired = true;
@@ -333,7 +352,7 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
         P11_OMR.U = direction | (((LEFT_DIR_PIN | RIGHT_DIR_PIN) & ~direction) << 16);
         LEFT_TOM.SR1.U = pwm_period * (uint32_t)left_permille / 1000u;
         RIGHT_TOM.SR1.U = pwm_period * (uint32_t)right_permille / 1000u;
-        /* Each zero-command wheel goes immediately to GPIO low. */
+        /* 任意单轮目标为 0 时立即将该轮 PWM 脚拉回 GPIO 低电平 */
         P11_IOCR8.U = (P11_IOCR8.U & ~(uint32_t)WHEEL_PWM_ALT)
                         | (left_permille ? LEFT_PWM_ALT : 0u)
                         | (right_permille ? RIGHT_PWM_ALT : 0u);
@@ -356,7 +375,7 @@ bool board_fan_signal_ok(void)
     if (fan_checked && start - fan_checked_at < 250u * ticks_per_ms) {
         return true;
     }
-    /* Fan RPM is not measured. Require both electrical levels on the PWM pad. */
+    /* 无风机转速反馈线：每 250 ms 在最长 2 ms 内确认 P21.2 引脚实际观测到高低两种电平 */
     do {
         seen |= (P21_IN.U & FAN_PIN) != 0u ? 2u : 1u;
     } while (seen != 3u && timer_now() - start < 2u * ticks_per_ms);

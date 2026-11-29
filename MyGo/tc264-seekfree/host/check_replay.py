@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare archived route-control tests and camera replay with the portable build."""
+"""主机回归对拍脚本：对照实车版 cruise-8-1 与 MyGo 便携控制层的测试与 186 帧实采回放结果。"""
 
 import argparse
 import ast
@@ -26,7 +26,7 @@ SOURCES = [
 
 
 def load_fields(fixture):
-    # The bundled NPZ stores the grayscale frames as an unpickled NumPy v1 array.
+    # 直接从 NPZ 压缩包读取未经 pickle 的 NumPy v1 灰度图像数组
     with ZipFile(fixture) as archive:
         image = archive.read("images.npy")
     if image[:8] != b"\x93NUMPY\x01\x00":
@@ -73,6 +73,7 @@ def main():
     count, frames = load_fields(args.fixture)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        # 1. 对比实车 test_control.c 单元测试输出
         legacy_test = LEGACY / "test_control.c"
         portable_test = work / "test_control.c"
         portable_test.write_text(
@@ -86,6 +87,7 @@ def main():
             raise SystemExit(f"control-test output differs\nLegacy:\n{previous}\nPortable:\n{current}")
         print(current, end="")
 
+        # 2. 逐帧对比 186 张归档图像的视觉输出、路径指令与轮速闭环状态
         pixels = work / "fields.raw"
         pixels.write_bytes(frames)
         replay = HOST / "replay_fields.c"

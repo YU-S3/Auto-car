@@ -1,4 +1,7 @@
-/* Replay each archived frame independently, with simulated encoder feedback. */
+/**
+ * @file replay_fields.c
+ * @brief 主机离线对拍工具：逐帧回放实采 96×120 灰度图，并输出视觉、路径控制与轮速环的逐字段结果。
+ */
 #include <stdio.h>
 
 #include "vision.h"

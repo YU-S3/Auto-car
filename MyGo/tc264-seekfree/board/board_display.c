@@ -1,7 +1,11 @@
+/**
+ * @file board_display.c
+ * @brief IPS114 屏幕状态显示适配（仅在上电或停车后刷新，避免 SPI 刷屏阻塞轮速闭环）。
+ *
+ * 启用前须核对 P15.4 背光接线并定义 MYGO_ENABLE_IPS=1。
+ */
 #include "board.h"
 
-/* Opt in on a bench after confirming P15.4 backlight wiring. Draw only
-   while the drive is off so SPI transactions cannot delay wheel control. */
 #ifndef MYGO_ENABLE_IPS
 #define MYGO_ENABLE_IPS 0
 #endif

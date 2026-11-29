@@ -1,9 +1,13 @@
-/* Exercise the scheduler and interlocks with deterministic board inputs. */
+/**
+ * @file test_vehicle_app.c
+ * @brief 主机调度与安全互锁单元测试：使用模拟板级输入验证 vehicle_app.c 行为。
+ */
 #include <assert.h>
 #include <stdio.h>
 
 #include "../app/vehicle_app.c"
 
+/* ==================== 模拟板级驱动桩 ==================== */
 static uint32_t fake_ms;
 static bool fake_expired, fake_key, cut;
 static uint32_t fake_frame, fake_completed;
@@ -63,6 +67,7 @@ static void tick(Vehicle *v)
 
 int main(void)
 {
+    /* 1. 验证 5 ms 周期计数、静置零偏标定与 450 ms 风机先起后再允许轮组出力 */
     Vehicle test = {0};
     test.next_tick = WHEEL_PERIOD_MS;
     for (int n = 0; n < 32; ++n) tick(&test);
@@ -85,13 +90,17 @@ int main(void)
     assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
     assert(test.route.phase == FAULT && test.route.fault == DRIVE_EXPIRED);
 
-    /* Verify shape_wheel_targets slew limit (+6 rev/s^2 -> +29 mrps for 0->8000 over 5 ms). */
+    /* 2. 验证目标转速斜率限制（低速 +6 rev/s^2 -> 29 mrps；高速 +35 rev/s^2 -> 174 mrps） */
     int shaped[2] = {8000, 8000}, last_target[2] = {0, 0}, settle = 0;
     RouteView clean_view = {1, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 160, 60};
     shape_wheel_targets(shaped, last_target, 5, 1, clean_view, 0, &settle);
+#if MYGO_HIGH_SPEED_MODE
+    assert(settle == 0 && shaped[0] == 174 && shaped[1] == 174);
+#else
     assert(settle == 0 && shaped[0] == 29 && shaped[1] == 29);
+#endif
 
-    /* Verify 5 ms APPROACH -> PIVOT transition and guide_limit heading-hold bridge. */
+    /* 3. 验证丢线 guide_limit 航向保持桥接与 5 ms 提前进弯 (APPROACH -> PIVOT) */
     cut = false;
     fake_expired = false;
     Vehicle bridge = {0};
@@ -123,6 +132,7 @@ int main(void)
     assert(bridge.route.phase == PIVOT);
     fake_delta[0] = fake_delta[1] = 0;
 
+    /* 4. 验证重复帧与过期帧拒收逻辑 */
     Vehicle waiting = {0};
     waiting.camera_ready = waiting.imu_seen = true;
     waiting.bias_samples = 32;

@@ -1,3 +1,13 @@
+/**
+ * @file vehicle_app.c
+ * @brief 整车应用调度器：5 ms 高频惯导/轮速闭环 + 55 ms 双场视觉决策与诊断追踪。
+ *
+ * 模块数据流：board_camera -> vision / vision_features -> outer_lap -> wheel_speed -> board_drive。
+ * 并发与安全：
+ *   - 单线程协同调度，vehicle.route 仅由此模块串行写入；
+ *   - 任意执行器异常、视觉过期(>450ms)、IMU 失联(>220ms)或压差故障立即调用 stop() 锁死停机；
+ *   - trace[64] 环形诊断缓冲保留在 cpu0_dsram 中，可通过调试器在停机后直接导出分析。
+ */
 #include "vehicle_app.h"
 
 #include "../board/board.h"
@@ -8,31 +18,39 @@
 #include "../control/vision_features.h"
 #include "../control/wheel_speed.h"
 
+/* ==================== 调度周期与安全超时常量 ==================== */
 enum {
-    VISION_INTERVAL_MS = 55, CAMERA_WAIT_MS = 100,
-    IMU_MAX_AGE_MS = 220, VIEW_MAX_AGE_MS = 450, LOST_LINE_COAST_MS = 180,
-    FAN_RUN_PERMILLE = 350, FAN_LEAD_MS = 450,
-    MIN_BATTERY_CV = 720, MAX_BATTERY_CV = 1260,
-    TRACE_CAPACITY = 64
+    VISION_INTERVAL_MS = MYGO_VISION_INTERVAL_MS, /* 视觉决策最小间隔 (ms)：低速 55ms / 高速 12ms */
+    CAMERA_WAIT_MS = 100,       /* 等待单次采图完成的超时容限 (ms) */
+    IMU_MAX_AGE_MS = 220,       /* IMU 新鲜度上限 (ms) */
+    VIEW_MAX_AGE_MS = 450,      /* 轮组驱动期间允许的最长视觉滞后 (ms)，超时触发 DRIVE_EXPIRED */
+    LOST_LINE_COAST_MS = 180,   /* 逼近阶段丢失视野的短时滑行容限 (ms) */
+    FAN_RUN_PERMILLE = 350,     /* 负压风机目标占空比 (35%) */
+    FAN_LEAD_MS = 450,          /* 发车时风机先行爬坡时间 (ms)，未满前禁止轮组出力 */
+    MIN_BATTERY_CV = 720,       /* 最低允许电池电压 7.20 V */
+    MAX_BATTERY_CV = 1260,      /* 最高允许电池电压 12.60 V */
+    TRACE_CAPACITY = 64         /* 调试诊断环形缓冲深度 */
 };
 
 _Static_assert((int)BOARD_FRAME_WIDTH == (int)WIDTH &&
                (int)BOARD_FRAME_HEIGHT == (int)HEIGHT, "Camera grid mismatch");
 
+/* ==================== 整车运行时状态与 RAM 分配 ==================== */
+
 typedef struct {
     RouteControl route;
     RouteView view;
     WheelLoop wheel[2];
-    int count[2];
-    int duty[2];
-    int target[2];
-    int gravity_mg[3];
+    int count[2];              /* 左右轮累计编码器里程（前进为正） */
+    int duty[2];               /* 左右轮当前输出占空比 (‰) */
+    int target[2];             /* 上一 5 ms 周期经整形后的轮速目标 (mrps) */
+    int gravity_mg[3];         /* 静置阶段标定的三轴重力投影向量 (mg) */
     int bias_samples, quiet_samples, bias_sum, bias, yaw_cdps, filtered_yaw;
     int fan_ramp_ms, fan_duty;
-    int settle_ms;
-    unsigned guide_cut;
-    UpperHistory upper;
-    IconLog icon_log;
+    int settle_ms;             /* 直道稳态降速保持剩余时间 (ms) */
+    unsigned guide_cut;        /* 非零表示本周期因 guide_limit() 超限切断轮速（对应原因码 1..4） */
+    UpperHistory upper;        /* 双场上沿拟合连续性历史 */
+    IconLog icon_log;          /* 印刷元件里程去重日志（不参与控制） */
     uint32_t last_tick, next_tick, last_decision, imu_ms, fresh_view_ms, frame_sequence, frames;
     uint32_t guide_tick, gap_tick;
     int guide_odo, guide_near, guide_far, gap_odo;
@@ -50,15 +68,15 @@ typedef struct {
 #pragma section all "cpu0_dsram"
 #endif
 static Vehicle vehicle;
-static Pixel frame[BOARD_FRAME_BYTES];
-/* Inspect via debugger. Emit one record after each decision and on a terminal fault. */
+static Pixel frame[BOARD_FRAME_BYTES]; /* 11,520 B 主帧图像缓冲 */
+/* 供调试器在故障/停车后回读：每次视觉决策后及触发停机时写入一条记录 */
 static volatile VehicleTrace trace[TRACE_CAPACITY];
 static volatile uint32_t trace_count;
 #ifdef __TASKING__
 #pragma section all restore
 #pragma section all "cpu1_dsram"
 #endif
-static Pixel next_frame[BOARD_FRAME_BYTES];
+static Pixel next_frame[BOARD_FRAME_BYTES]; /* 11,520 B 次场图像缓冲，借用空闲 CPU1 DSPR 控制 CPU0 内存 */
 #ifdef __TASKING__
 #pragma section all restore
 #endif
@@ -85,6 +103,7 @@ static void record_trace(const Vehicle *v, uint32_t now, int battery_cv)
     trace_count = slot + 1;
 }
 
+/* 紧急/终态停机：锁存故障码、硬件切断 PWM 与风机、复位局部出力状态并记录最后一条诊断帧 */
 static void stop(Vehicle *v, enum Fault fault)
 {
     trip(&v->route, fault);
@@ -95,6 +114,9 @@ static void stop(Vehicle *v, enum Fault fault)
     record_trace(v, board_now_ms(), board_battery_cv());
 }
 
+/* ==================== 5 ms 惯导采样与航向积分 ==================== */
+
+/* 读取 IMU 六轴数据：WAIT 静置期自适应标定重力矢量与竖直轴陀螺零偏；运行期积分更新航向角 */
 static void update_inertial(Vehicle *v, bool active)
 {
     int accel_mg[3], gyro_cdps[3];
@@ -141,9 +163,13 @@ static bool imu_ready(const Vehicle *v, uint32_t now)
            sample_is_fresh(v->imu_ms, now, IMU_MAX_AGE_MS);
 }
 
+/* ==================== 5 ms 轮速闭环、陀螺阻尼与目标整形 ==================== */
+
 static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv, uint32_t now)
 {
     RouteControl *route = &v->route;
+
+    /* 在 5 ms 编码器周期内提前判断 APPROACH 达标并切入 PIVOT，消除视觉 55 ms 节拍滞后 */
     if (route->phase == APPROACH && !route->misses && route->age_ms <= 26000 &&
         sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) {
         int dl = v->count[0] - route->left0;
@@ -151,15 +177,19 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         if ((dl + dr) / 2 >= route->approach_count && abs_int(dl - dr) <= 4000)
             begin_left(route, v->count[0], v->count[1], cv);
     }
+
+    /* 弯内按 5 ms 高频刷新滚动左转角速度与内外轮差速 */
     if (route->phase == PIVOT && (!route->misses || route->left_command || route->right_command))
         rolling_left(route, v->filtered_yaw, dt);
 
+    /* 叠加陀螺仪阻尼与帧间已转航向补偿 */
     int goal[2] = {route->left_command, route->right_command};
     if (goal[0] || goal[1]) {
         const int damping = route->phase == PIVOT &&
                             route->heading_mdeg - route->pivot_start_mdeg > 50000 ? 6 : 2;
         int correction;
         if ((route->phase == STRAIGHT || route->phase == FINAL_LINE) && !route->misses) {
+            /* 减去上一可用图像以来已经转过的角度，防止同一份老误差被反复执行一整个帧周期 */
             int rotated = clamp_int(route->heading_mdeg - route->guide_heading, -20000, 20000);
             correction = clamp_int((route->yaw_goal - v->filtered_yaw) / 20 - rotated / 18, -1000, 1000);
         } else {
@@ -169,6 +199,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         goal[1] = clamp_int(goal[1] + correction, 0, MAX_WHEEL_SPEED);
     }
 
+    /* 丢线桥接超限切断，以及图像老化期间的直道线性降速保护 */
     int age = (int)(now - v->fresh_view_ms);
     if (active) v->guide_cut = 0;
     if (active && route->misses) {
@@ -182,13 +213,18 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     int fresh_ms = !route->misses && cruise_stripe(v->view) && !route->preview_row &&
                    abs_int(route->heading_mdeg - route->guide_heading) <= 7000 ? 165 : 125;
     if ((route->phase == STRAIGHT || route->phase == FINAL_LINE) && age > fresh_ms) {
-        int cap = clamp_int(8000 - 40 * clamp_int(age - fresh_ms, 0, 200), 1600, 8000);
+        int cap_top = STRAIGHT_SPEED;
+        int cap_floor = STRAIGHT_SPEED > 15000 ? 6000 : 1600;
+        int slope_per_ms = STRAIGHT_SPEED > 15000 ? 150 : 40;
+        int cap = clamp_int(cap_top - slope_per_ms * clamp_int(age - fresh_ms, 0, 200),
+                            cap_floor, cap_top);
         if (goal[0] + goal[1] > 2 * cap) {
             goal[0] = clamp_int(cap + (goal[0] - goal[1]) / 2, 1, 2 * cap - 1);
             goal[1] = 2 * cap - goal[0];
         }
     }
 
+    /* 发车前 450 ms 仅风机爬坡；风机满额后每次控制周期校验电气脉冲反馈 */
     if (!active || v->fan_duty < FAN_RUN_PERMILLE)
         goal[0] = goal[1] = 0;
     else if (!board_fan_signal_ok()) {
@@ -196,6 +232,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         return;
     }
 
+    /* 对非零目标进行稳态和速限幅与对称加减速斜率限制 */
     if (goal[0] || goal[1]) {
         RouteView recent = v->view;
         if (!sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) recent.valid = 0;
@@ -204,6 +241,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
                             recent, v->filtered_yaw, &v->settle_ms);
     }
 
+    /* 双轮独立 PI 闭环 + 轮间小幅平衡微调 + 堵转/反转保护 */
     const int balance = wheel_balance(v->wheel, goal);
     const bool line_load = !route->misses && (v->view.valid || route->phase == APPROACH) && route->phase != PIVOT;
     const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal > 0;
@@ -230,6 +268,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         stop(v, board_drive_expired() ? DRIVE_EXPIRED : MOTOR_CLOCK);
 }
 
+/* 5 ms 周期控制节拍：更新统计间隔、惯导、安全互锁、编码器累计与轮速输出 */
 static void control_tick(Vehicle *v, uint32_t now)
 {
     uint32_t elapsed = now - v->last_tick;
@@ -260,6 +299,8 @@ static void control_tick(Vehicle *v, uint32_t now)
     update_wheels(v, active, delta, dt, cv, checked);
 }
 
+/* ==================== 55 ms 视觉采集、双场恢复与状态决策 ==================== */
+
 static void vision_tick(Vehicle *v, uint32_t now)
 {
     uint32_t dt = now - v->last_decision;
@@ -272,10 +313,11 @@ static void vision_tick(Vehicle *v, uint32_t now)
                     sample_is_fresh(completed, board_now_ms(), CAMERA_WAIT_MS);
     if (!captured && dt < VISION_INTERVAL_MS + CAMERA_WAIT_MS) return;
 
-    int sampled_heading = v->route.heading_mdeg;
+    int sampled_heading = v->route.heading_mdeg; /* 锁存与图像采样时刻对应的车体航向 */
     v->last_decision = now;
     v->view = (RouteView){0, 48, 48, -1, -1, -1, 0, 0};
     v->route.paired_edges = 0;
+
     if (captured) {
         v->frame_sequence = sequence;
         RouteControl *s = &v->route;
@@ -287,7 +329,11 @@ static void vision_tick(Vehicle *v, uint32_t now)
         int follow = s->phase == STRAIGHT || s->phase == FINAL_LINE;
         int mode = ((s->phase == PIVOT || near_exit) ? FIND_EXIT : 0) |
                    ((late || follow) ? FIND_COMPONENT : 0);
+
+        /* 1. 主场基础巡线 + 轮廓/图标/出弯/遮挡分析 */
         s->paired_edges = vision_analyse(frame, &view, mode, s->phase != WAIT ? &icon : 0, 0);
+
+        /* 2. 弯道末段发现元件包络时，必须由紧邻下一场图像交叉验证才可晋升为 MATCHING_FIELDS */
         if (s->paired_edges == OBJECT_GUIDE && late && has_next) {
             RouteView other = {0};
             other.threshold = vision_adaptive_cut(next_frame);
@@ -299,6 +345,8 @@ static void vision_tick(Vehicle *v, uint32_t now)
                 s->paired_edges = 0;
             }
         }
+
+        /* 3. 直道丢失常规线时，先尝试基于 650ms / 8500 计数内历史锚点的双场断线/偏边恢复 */
         int odo = lap_odo(v->count[0], v->count[1]);
         int advance = odo - v->guide_odo;
         if (follow && !s->paired_edges &&
@@ -325,6 +373,8 @@ static void vision_tick(Vehicle *v, uint32_t now)
                 }
             }
         }
+
+        /* 4. 仍不足以全速直行时，尝试相邻两场无先验配对（贯通茎/断线/上沿列/上沿拟合） */
         if (follow && view.valid != PAIRED_GAP &&
             (view.valid == 2 || !view.valid || view.support < 35) &&
             !s->preview_row && !s->paired_edges && view.elbow_y < 0 && has_next) {
@@ -345,6 +395,8 @@ static void vision_tick(Vehicle *v, uint32_t now)
                 v->gap_odo = odo;
             }
         }
+
+        /* 5. 更新直道锚点历史；对称元件远端窄茎在直道无横臂时提升为 COMPONENT_STEM */
         if (!follow && s->phase != WAIT) {
             v->guide_tick = 0;
             v->gap_tick = 0;
@@ -357,8 +409,6 @@ static void vision_tick(Vehicle *v, uint32_t now)
             v->upper.samples = 0;
             v->gap_tick = 0;
         }
-        /* A symmetric component narrowing into a measured far stripe has a
-           centre even when the ordinary narrow-stripe tracker has few rows. */
         if (follow && s->paired_edges == OBJECT_GUIDE && view.side_y < 0 && view.support < 35)
             view.valid = COMPONENT_STEM;
         v->frames++;
@@ -391,6 +441,8 @@ static void vision_tick(Vehicle *v, uint32_t now)
     record_trace(v, board_now_ms(), cv);
 }
 
+/* ==================== 应用初始化与主循环 ==================== */
+
 void vehicle_app_run(void)
 {
     Vehicle *v = &vehicle;
@@ -417,5 +469,5 @@ void vehicle_app_run(void)
     board_drive_cut();
     board_display_status(v->route.phase == PARKED ? "Parked          " : "Fault           ",
                          (unsigned)v->route.fault);
-    for (;;) { /* Terminal state remains latched until reset. */ }
+    for (;;) { /* 终态保持锁死直至系统复位 */ }
 }

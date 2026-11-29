@@ -1,21 +1,87 @@
+/**
+ * @file vision.h
+ * @brief 单帧灰度图巡线、三带抗反光分割、抗元器件中线拟合与通用四方向路口识别接口（96×120 网格）。
+ *
+ * 图像坐标系约定：行 y=0 为图像顶部（远端），y=119 为图像底部（靠近车头）；
+ * 列 x=0..95 从左到右，直道巡航参考中心为 STRAIGHT_CENTRE_X (45)。
+ */
 #ifndef MYGO_ROUTE_VISION_H
 #define MYGO_ROUTE_VISION_H
 
 #include "control_math.h"
 
-/* The image is oriented with the vehicle at the bottom. */
-enum { WIDTH=96, HEIGHT=120, STRAIGHT_CENTRE_X=45 };
-enum { OBJECT_GUIDE=2, MATCHING_FIELDS=3 };
-typedef unsigned char Pixel;
-typedef struct { int valid, near_x, far_x, elbow_y, side_y, diode_y, threshold, support; } RouteView;
-enum { PAIRED_GAP=5, COMPONENT_STEM=6 };
-enum { FIND_EXIT=1, FIND_COMPONENT=2 };
+/* ==================== 图像网格与视觉标志枚举 ==================== */
+enum { WIDTH=96, HEIGHT=120, STRAIGHT_CENTRE_X=45 }; /* 图像尺寸及实测直道中心列 */
+enum { OBJECT_GUIDE=2, MATCHING_FIELDS=3 };          /* paired_edges 标志：单场元件包络/双场匹配出弯 */
 
+typedef unsigned char Pixel;
+
+/* 单帧视觉提取结果 */
+typedef struct {
+    int valid;      /* 有效等级：0 无效，1 常规连续白线，2 局部/恢复引导，3 双场贯通茎，4 双场上沿拟合，5 断线恢复，6 元件窄茎 */
+    int near_x;     /* 近端中心列 (y=88..109) */
+    int far_x;      /* 远端中心列 (y=48..70) 或拟合参考列 */
+    int elbow_y;    /* 检测到的左拐角行号；<0 表示未检测到 */
+    int side_y;     /* 首次检测到左横臂/岔口的行号；<0 表示无 */
+    int diode_y;    /* 检测到的二极管三角形底边行号；<0 表示无 */
+    int threshold;  /* 本帧自适应二值化阈值 (256 表示对比度不足) */
+    int support;    /* 中远近有效跟踪行数 (y=50..110) */
+} RouteView;
+
+enum { PAIRED_GAP=5, COMPONENT_STEM=6 };  /* RouteView.valid 扩展取值：双场断线间隙 / 元件窄茎 */
+enum { FIND_EXIT=1, FIND_COMPONENT=2 };   /* vision_analyse 的边缘/特征搜索模式位掩码 */
+
+/* 通用四方向路口端口位掩码（视角约定：车辆自下向上行驶） */
+enum {
+    PORT_DOWN  = 1, /* 下方来路端口 */
+    PORT_LEFT  = 2, /* 左侧出线端口 */
+    PORT_UP    = 4, /* 上方直行端口 */
+    PORT_RIGHT = 8  /* 右侧出线端口 */
+};
+
+/* 通用路口/拐点检测视图 */
+typedef struct {
+    int detected;    /* 1=检出有效路口/直角拐点；0=无有效路口或已被元器件规则否决 */
+    int cx, cy;      /* 候选拐点图像坐标 (x=0..95, y=0..119) */
+    int ports;       /* 四边出线端口掩码 (PORT_DOWN | PORT_LEFT | PORT_UP | PORT_RIGHT) */
+    int arm_left;    /* 候选行处向左延伸白臂像素宽 */
+    int arm_right;   /* 候选行处向右延伸白臂像素宽 */
+    int confidence;  /* 置信度评分 (0..100) */
+} JunctionView;
+
+/* ==================== 公共视觉原语与单帧入口 ==================== */
+
+/* 判断当前视图是否为满足全速直道巡航条件的可靠引导线 */
 int cruise_stripe(RouteView v);
+
+/* 基于图像直方图计算自适应黑白分割阈值（返回 256 表示对比度不足） */
 int vision_adaptive_cut(const Pixel *im);
+
+/* 计算远/中/近三带自适应二值化阈值（抑制近端反光与大元件拉偏远端阈值） */
+void vision_band_thresholds(const Pixel *im, int thresh[3]);
+
+/* 查询第 y 行对应的自适应分割阈值 */
+int vision_row_threshold(const int thresh[3], int y);
+
+/* 结合行宽先验与局部对比度过滤，使用确定性整数 RANSAC + 加权最小二乘拟合主轴中线 */
+int vision_fit_centerline(const Pixel *im, const int thresh[3],
+                          int *near_x, int *far_x, int *support_out,
+                          void (*service)(void));
+
+/* 通用四方向路口/拐点检测（含自适应矩形框、框外臂延伸验证及二极管否决） */
+JunctionView vision_detect_junction(const Pixel *im, const RouteView *v,
+                                    void (*service)(void));
+
+/* 判断行内指定列是否亮于阈值 */
 int vision_stripe(const Pixel *row, int x, int t);
+
+/* 计算 (x, y) 处亮条纹的总宽度及左右延伸长度 */
 int vision_width_at(const Pixel *im, int y, int x, int t, int *left, int *right);
+
+/* 带轮速服务回调的单帧视觉分析（耗时扫描期间可传入调度回调） */
 RouteView route_view_serviced(const Pixel *im, void (*service)(void));
+
+/* 标准单帧视觉分析入口（无回调） */
 RouteView route_view(const Pixel *im);
 
 #endif

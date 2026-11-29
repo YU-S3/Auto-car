@@ -1,36 +1,76 @@
+/**
+ * @file board.h
+ * @brief TC264D 板级硬件抽象接口（将 iLLD 与逐飞底层驱动隔离在 board/ 目录内）。
+ */
 #ifndef MYGO_BOARD_H
 #define MYGO_BOARD_H
 
 #include <stdbool.h>
 #include <stdint.h>
 
+/* 相机解包输出分辨率（96×120 灰度图） */
 enum { BOARD_FRAME_WIDTH = 96, BOARD_FRAME_HEIGHT = 120,
        BOARD_FRAME_BYTES = BOARD_FRAME_WIDTH * BOARD_FRAME_HEIGHT };
 
+/* ==================== IO、编码器、电压与 IMU ==================== */
+
+/* 初始化 STM0 计时基准、S3 按键、GPT120 正交编码器、VADC 电压采集与 QSPI0 IMU */
 bool board_io_init(void);
+
+/* 返回上电以来的单调毫秒计数 */
 uint32_t board_now_ms(void);
+
+/* 读取 S3 按键状态（低电平有效，按下返回 true） */
 bool board_key_pressed(void);
+
+/* 读取电池电压（单位：cV，如 810 表示 8.10 V；采样未就绪返回 0） */
 int board_battery_cv(void);
-/* The forward direction is positive on both wheels. */
+
+/* 读取自上次调用以来的左右轮编码器增量（前进方向均为正值） */
 void board_encoder_delta(int delta[2]);
-/* Returns true only for a complete new sample. */
+
+/* 读取 IMU660RB 三轴加速度 (mg) 与角速度 (cdps)；仅当有新数据就绪时返回 true */
 bool board_imu_sample(int accel_mg[3], int gyro_cdps[3]);
 
+/* ==================== 相机采集 ==================== */
+
+/* 通过软件 SCCB 校验并配置裸 MT9V034 为含行消隐模式，并配置 ERU/DMA4/5 链路 */
 bool board_camera_init(void);
+
+/* 非阻塞检查 DMA 采集状态：成功时输出主场图像及可选下一场图像 (has_next)、帧序号和完成时刻 */
 bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES],
                        uint8_t next_frame[BOARD_FRAME_BYTES], bool *has_next,
                        uint32_t *sequence, uint32_t *completed_ms);
 
+/* ==================== 电机/风机驱动与独立超时看门狗 ==================== */
+
+/* 初始化 GTM TOM0 PWM 通道、内部校验 50% 占空比输出并自检 STM0 CMP1 110 ms 硬件看门狗 */
 bool board_drive_init(void);
+
+/* 立即硬件切断左右轮与风机输出并撤除驱动看门狗 */
 void board_drive_cut(void);
+
+/* 仅关闭左右轮 PWM 输出并拉低控制脚（保留风机运行） */
 void board_wheels_off(void);
-/* Forward wheel and fan commands in permille. */
+
+/* 下发左右轮与负压风机占空比（单位：‰，0..1000）并喂狗刷新 110 ms 硬件看门狗 */
 bool board_drive_apply(int left_permille, int right_permille, int fan_permille);
+
+/* 验证风机 TOM 比较值、引脚复用及 P21.2 电气高低电平翻转是否正常 */
 bool board_fan_signal_ok(void);
+
+/* 查询 STM0 CMP1 硬件驱动看门狗是否曾超时触发 */
 bool board_drive_expired(void);
+
+/* STM0 CMP1 看门狗中断处理函数（由硬件中断向量调用） */
 void board_drive_guard_isr(void);
 
+/* ==================== IPS 调试显示 ==================== */
+
+/* 初始化 IPS114 屏幕（仅在 MYGO_ENABLE_IPS=1 时生效） */
 void board_display_init(void);
+
+/* 在驱动关闭状态下显示状态文本与故障码 */
 void board_display_status(const char *status, unsigned fault);
 
 #endif

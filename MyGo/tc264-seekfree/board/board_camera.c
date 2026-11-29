@@ -1,3 +1,12 @@
+/**
+ * @file board_camera.c
+ * @brief MT9V034 裸传感器 SCCB 配置、ERU/DMA 双通道无阻塞采图与双场行解包。
+ *
+ * 硬件映射（沿用实车接线，不走逐飞 packed 模块驱动）：
+ *   - SCCB：SDA P32.4 / SCL P33.13（软件模拟，写模式寄存器 13 = 0x030a 保留行消隐字节）
+ *   - 并口像素：P00.0..P00.7 -> PCLK (P14.3 下降沿 -> ERU OGU1 -> DMA5 链表写入 48 KB cpu1_dsram)
+ *   - 场同步：VSYNC / FRAME_VALID (P33.7 上升沿 -> ERU OGU0 -> DMA4 抓取 DMA5 当前写指针到 markers[])
+ */
 #include "board.h"
 #include "board_camera_config.h"
 
@@ -10,9 +19,6 @@
 #include "zf_driver_delay.h"
 #include "zf_driver_gpio.h"
 
-/* Keep the field-tested bare MT9V034 wiring and register mode. The Seekfree
- * module driver configures a packed image through its module-specific API.
- * Our sensor exposes the blanking bytes and uses different SCCB pins. */
 #define CAMERA_SDA P32_4
 #define CAMERA_SCL P33_13
 #define CAMERA_VSYNC_SRC SRC_SCU_SCU_ERU0
@@ -20,16 +26,17 @@
 #define CAMERA_VSYNC_DMA IfxDma_ChannelId_4
 #define CAMERA_PCLK_DMA  IfxDma_ChannelId_5
 
+/* ==================== DMA 缓冲规格与寄存器常量 ==================== */
 enum {
     SENSOR_WRITE = 0xb8,
     SENSOR_READ = 0xb9,
-    SENSOR_READ_MODE = 13,
-    RAW_BLOCK_BYTES = 16000,
+    SENSOR_READ_MODE = 13,       /* MT9V034 读出模式寄存器（0x030a 为实车核定格式） */
+    RAW_BLOCK_BYTES = 16000,     /* 单条 DMA 链表块长度：3 × 16000 = 48000 B */
     RAW_BLOCKS = 3,
     RAW_BYTES = RAW_BLOCK_BYTES * RAW_BLOCKS,
-    MARKERS = 4,
+    MARKERS = 4,                 /* 每次采样最多记录 4 个 VSYNC 边沿（即最多 3 个连续场间隔） */
     MARKER_CAPACITY = 16,
-    CAPTURE_TIMEOUT_MS = 100,
+    CAPTURE_TIMEOUT_MS = 100,    /* 单次采集允许的最长等待时间 (ms) */
     DMA_SHUTDOWN = (1u << 17) | (1u << 18) | 1u,
     DMA_ENABLE = 1u << 16,
     DMA_CLEAR_FLAGS = (1u << 26) | (1u << 25),
@@ -40,8 +47,8 @@ enum {
 
 #define DMA_HIGH_PRIORITY (2u << 30)
 
-/* A single 48,000-byte raw buffer, three 32-byte descriptors and 16 markers.
- * Use the CPU1 DSPR global alias from CPU0 and from both DMA channels. */
+/* 借用空闲 CPU1 DSPR 存放 48 KB 原始 DMA 缓冲、3 个 32 B 链表描述符及 16 个场指针标记，
+ * 由 CPU0 和两个 DMA 通道通过全局总线地址访问。 */
 #pragma section all "cpu1_dsram"
 IFX_ALIGN(8) static volatile uint64_t raw_words[RAW_BYTES / sizeof(uint64_t)];
 IFX_ALIGN(32) static Ifx_DMA_CH descriptors[RAW_BLOCKS];
@@ -58,6 +65,7 @@ static uint32_t frame_sequence;
 static volatile unsigned marker_count;
 static volatile uint32_t marker_ms[MARKERS];
 
+/* ==================== 软件 SCCB 时序与传感器寄存器读写 ==================== */
 
 static void sccb_pin(gpio_pin_enum pin, bool high)
 {
@@ -137,6 +145,8 @@ static bool sensor_write(uint8_t reg, uint16_t value)
     return ok;
 }
 
+/* ==================== DMA 采集启停与 VSYNC 边沿中断 ==================== */
+
 static uint32_t dma_address(const volatile void *address)
 {
     return IFXCPU_GLB_ADDR_DSPR(0, (uint32_t)(uintptr_t)address);
@@ -147,7 +157,7 @@ static void stop_capture(void)
     IfxSrc_disable(&CAMERA_VSYNC_SRC);
     IfxSrc_disable(&CAMERA_PCLK_SRC);
     IfxSrc_disable(&SRC_DMA_DMA0_CH4);
-    /* Wait for both resets in foreground before reading or reusing storage. */
+    /* 软复位 DMA4/5；前台在读取或复写缓冲区前会等待 RST 位清零 */
     DMA_TSR4.U = DMA_SHUTDOWN;
     DMA_TSR5.U = DMA_SHUTDOWN;
     camera_state = CAMERA_RESETTING;
@@ -184,9 +194,8 @@ static void start_capture(void)
     pixels->SHADR.U = descriptors[0].SHADR.U;
     pixels->CHCSR.U = DMA_CLEAR_FLAGS;
 
-    /* FRAME_VALID goes to DMA4. At each edge it snapshots DMA5's write
-     * pointer, independent of CPU interrupt response time. DMA4 has no
-     * shadow-address register on this part. */
+    /* FRAME_VALID 经 ERU0 触发 DMA4：每个场边沿自动锁存 DMA5 当前目的写指针，
+     * 写指针精度不受 CPU 中断延迟影响；注意 TC26x 上 DMA4 无影子寄存器。 */
     timestamps->SADR.U = (uint32_t)(uintptr_t)&pixels->DADR;
     timestamps->DADR.U = dma_address(markers);
     timestamps->ADICR.U = DMA_INCREMENT |
@@ -202,7 +211,7 @@ static void start_capture(void)
     IfxSrc_enable(&SRC_DMA_DMA0_CH4);
     DMA_TSR4.U = DMA_ENABLE;
     DMA_TSR5.U = DMA_ENABLE;
-    /* Clear stale ERU requests and overflow before each capture. */
+    /* 每次启动采图前先清除 ERU 陈旧请求与溢出标志 */
     SCU_FMR.U = 0x12u << 16;
     CAMERA_PCLK_SRC.U = 0x1c05u | (1u << 25) | (1u << 28);
     CAMERA_VSYNC_SRC.U = 0x1c04u | (1u << 25) | (1u << 28);
@@ -216,8 +225,7 @@ void board_camera_marker_isr(void)
     }
     unsigned index = marker_count;
     __dsync();
-    /* A coalesced marker interrupt would give the earlier edge a wrong
-     * timestamp. Retain only the earlier, confirmed boundaries. */
+    /* 若发生中断合并或事务丢失导致后续标记提前写入，立即停止采图并仅保留已确认的前序边界 */
     if (index >= MARKERS || markers[index] == 0 || markers[index + 1] != 0 ||
         DMA_TSR4.B.TRL || DMA_TSR5.B.TRL) {
         stop_capture();
@@ -230,6 +238,9 @@ void board_camera_marker_isr(void)
     }
 }
 
+/* ==================== 行消隐定界解包与双场提取 ==================== */
+
+/* 将原始字节流中的 120 行按行尾 0x00 消隐分隔符解包，同时沿两个坐标轴翻转使车头位于图像底部 */
 static bool unpack_frame(const volatile uint8_t *start, const volatile uint8_t *end, uint8_t *frame)
 {
     const volatile uint8_t *p = start;
@@ -254,9 +265,8 @@ static bool unpack_frame(const volatile uint8_t *start, const volatile uint8_t *
                 }
             }
         }
-        /* Some complete fields contain a single stretched row. Use a more
-         * distant blank only if there is exactly one plausible delimiter;
-         * the entire interval must still decode to exactly 120 rows. */
+        /* 部分完整场内存在个别被拉长的行：仅当 [nominal+5, nominal+8] 区间内
+         * 存在唯一合理的非零->零分隔符且整场仍严格解包为 120 行时予以放行。 */
         if (best == 0) {
             for (int n = nominal + 5; n <= nominal + 8 && end - p > n; ++n) {
                 if (p[n] == 0 && p[n - 1] != 0) {
@@ -280,9 +290,7 @@ static bool unpack_frame(const volatile uint8_t *start, const volatile uint8_t *
     if (p != end) {
         return false;
     }
-    /* 0x030a reproduces the field-tested sensor mode. The old field
-     * unpacker additionally reversed both output axes. Verify orientation
-     * with an asymmetric target on the car before driving. */
+    /* 0x030a 复现实车标定模式，同时对行、列取反（实车上电前请先用非对称靶标核对左右方向） */
     for (unsigned row = 0; row < BOARD_FRAME_HEIGHT; ++row) {
         p = start + offsets[row];
         unsigned width = widths[row];
@@ -315,9 +323,8 @@ bool board_camera_init(void)
     gpio_init(P33_7, GPI, GPIO_LOW, GPI_FLOATING_IN);
     gpio_init(P14_3, GPI, GPIO_LOW, GPI_FLOATING_IN);
     stop_capture();
-    /* EICR0 high half routes falling P14.3 PCLK to OGU1. EICR2 low
-     * half routes rising P33.7 FRAME_VALID to OGU0. Preserve the field-tested edge
-     * and gating settings while leaving other ERU channels alone. */
+    /* EICR0 高半字配置 P14.3 PCLK 下降沿路由至 OGU1；
+     * EICR2 低半字配置 P33.7 FRAME_VALID 上升沿路由至 OGU0。 */
     SCU_EICR0.U = (SCU_EICR0.U & 0xffffu) | (1u << 24) | (1u << 27) | (1u << 28);
     SCU_EICR2.U = (SCU_EICR2.U & 0xffff0000u) | (1u << 9) | (1u << 10) | (1u << 11);
     SCU_IGCR0.U = (1u << 14) | (2u << 30) | (1u << 20);
@@ -366,6 +373,7 @@ bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES],
                 last = (int)i;
             }
         }
+        /* 优先选取最近一对完整相邻场 (i 与 i+1) 供双场恢复使用；若无配对则退回最后一个有效单场 */
         if (last >= 0) {
             for (int i = last - 1; i >= 0; --i) {
                 if (read_interval(raw, base, (unsigned)i, frame)) {

@@ -1,3 +1,14 @@
+/**
+ * @file board_io.c
+ * @brief 板级基础传感与 IO 驱动：STM0 毫秒时钟、S3 按键、GPT120 双轮编码器、VADC 电压与 IMU660RB。
+ *
+ * 硬件映射（均按实车标定保留）：
+ *   - 左轮编码器：GPT120 T4，计数 P02.8、方向 P00.9（取反使前进为正）
+ *   - 右轮编码器：GPT120 T6，计数 P20.3、方向 P20.0
+ *   - 电池电压：VADC G0 AN11 背景连续扫描，换算 0..4095 -> 0..3630 cV
+ *   - IMU660RB：QSPI0 (P20.11~P20.14)，104 Hz、±2 g、±250 °/s
+ *   - 发车/急停按键 S3：P20.7（上拉输入，低电平有效）
+ */
 #include "board.h"
 
 #include "IfxCpu.h"
@@ -16,14 +27,15 @@
 #error MyGo requires the IMU660RB wired to QSPI0
 #endif
 
+/* ==================== 传感器寄存器与常量 ==================== */
 enum {
     START_KEY_PIN = 7,
     IMU_STATUS = 0x1e,
     IMU_DATA_READY = 0x03,
     IMU_ID = 0x6b,
-    IMU_CTRL3 = 0x44, /* Block data update and register auto-increment. */
-    IMU_ACC_CONFIG = 0x40, /* 104 Hz, +/-2 g. */
-    IMU_GYR_CONFIG = 0x40  /* 104 Hz, +/-250 degrees/s. */
+    IMU_CTRL3 = 0x44,       /* 开启 BDU 块数据更新保护与寄存器地址自增 */
+    IMU_ACC_CONFIG = 0x40,  /* 加速度计 104 Hz, ±2 g (61 ug/LSB -> *61/1000 mg) */
+    IMU_GYR_CONFIG = 0x40   /* 陀螺仪 104 Hz, ±250 dps (8.75 mdps/LSB -> *875/1000 cdps) */
 };
 
 static uint32_t ticks_per_ms;
@@ -32,6 +44,8 @@ static bool encoder_ready;
 static bool battery_ready;
 static bool imu_ready;
 
+/* ==================== 编码器、ADC 与 IMU 初始化 ==================== */
+
 static void init_encoders(void)
 {
     IfxGpt12_enableModule(&MODULE_GPT120);
@@ -39,8 +53,7 @@ static void init_encoders(void)
         return;
     }
 
-    /* Select A on each T4/T6 input. A rising edge counts in the direction
-       selected by EUD. These are the original calibrated encoder modes. */
+    /* T4/T6 均配置为 A 引脚上升沿计数、EUD 引脚控制增减方向的原车标定模式 */
     IfxPort_setPinModeInput(&MODULE_P02, 8, IfxPort_InputMode_noPullDevice);
     IfxPort_setPinModeInput(&MODULE_P00, 9, IfxPort_InputMode_noPullDevice);
     IfxPort_setPinModeInput(&MODULE_P20, 3, IfxPort_InputMode_noPullDevice);
@@ -70,7 +83,7 @@ static bool init_battery(void)
         return false;
     }
 
-    /* Free-running background scan on G0 AN11, with no wait in the loop. */
+    /* 配置 G0 AN11 为连续背景自动扫描模式，读取时直接取结果寄存器，无等待阻塞 */
     VADC_GLOBCFG.U = 0x8000u | (divider - 1u);
     VADC_G0_ARBCFG.U = 3u;
     IfxStm_waitTicks(&MODULE_STM0, 2u * ticks_per_ms);
@@ -128,6 +141,8 @@ bool board_io_init(void)
     return encoder_ready && battery_ready && imu_ready;
 }
 
+/* ==================== 实时采样读取接口 ==================== */
+
 uint32_t board_now_ms(void)
 {
     uint64_t ticks;
@@ -135,8 +150,7 @@ uint32_t board_now_ms(void)
     if (ticks_per_ms == 0u) {
         return 0u;
     }
-    /* TIM0 latches CAP. Keep another CPU0 interrupt from latching it again
-       between the two reads. Core 1 has its own STM. */
+    /* 读取 STM0 TIM0 会硬件锁存高字 CAP 寄存器，须关中断保护防止被 CPU0 其它 ISR 打断 */
     interrupts = IfxCpu_disableInterrupts();
     ticks = IfxStm_get(&MODULE_STM0);
     IfxCpu_restoreInterrupts(interrupts);
@@ -161,6 +175,7 @@ int board_battery_cv(void)
     return (int)(((raw & 4095u) * 3630u + 2047u) / 4095u);
 }
 
+/* 有符号 16 位回卷差值换算 */
 static int encoder_displacement(uint16_t current, uint16_t previous)
 {
     uint16_t difference = (uint16_t)(current - previous);
