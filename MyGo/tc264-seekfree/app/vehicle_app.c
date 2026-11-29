@@ -17,6 +17,7 @@
 #include "../control/icon_log.h"
 #include "../control/outer_lap.h"
 #include "../control/outer_lap_params.h"
+#include "../control/numbered_course.h"
 #include "../control/vision.h"
 #include "../control/vision_features.h"
 #include "../control/wheel_speed.h"
@@ -42,6 +43,10 @@ _Static_assert((int)BOARD_FRAME_WIDTH == (int)WIDTH &&
 
 typedef struct {
     RouteControl route;
+#if MYGO_NUMBERED_COURSE
+    CourseFollower course;
+    int heading_remainder;
+#endif
     RouteView view;
     WheelLoop wheel[2];
     int count[2];              /* 左右轮累计编码器里程（前进为正） */
@@ -188,8 +193,15 @@ static void update_inertial(Vehicle *v, bool active)
     }
     int yaw = vertical - v->bias;
     uint32_t elapsed = now - v->imu_ms;
-    if (active && v->imu_seen && elapsed <= IMU_MAX_AGE_MS)
+    if (active && v->imu_seen && elapsed <= IMU_MAX_AGE_MS) {
+#if MYGO_NUMBERED_COURSE
+        int numerator = yaw * (int)elapsed + v->heading_remainder;
+        v->route.heading_mdeg += numerator / 100;
+        v->heading_remainder = numerator % 100;
+#else
         v->route.heading_mdeg += yaw * (int)elapsed / 100;
+#endif
+    }
     v->imu_seen = true;
     v->imu_ms = now;
     v->yaw_cdps = yaw;
@@ -206,6 +218,23 @@ static bool imu_ready(const Vehicle *v, uint32_t now)
 static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv, uint32_t now)
 {
     RouteControl *route = &v->route;
+#if MYGO_NUMBERED_COURSE
+    int goal[2] = {0};
+    (void)cv;
+    if (active) {
+        int speeds[2] = {v->wheel[0].speed, v->wheel[1].speed};
+        int line = v->view.valid && now - v->last_decision <= 35u;
+        course_control(&v->course, route, v->view, delta, speeds, v->filtered_yaw,
+                       now, dt, line, goal);
+        if (route->phase >= PARKED) {
+            board_drive_cut();
+            v->duty[0] = v->duty[1] = v->fan_duty = 0;
+            v->target[0] = v->target[1] = 0;
+            record_trace(v, now, cv);
+            return;
+        }
+    }
+#else
 
     /* 在 5 ms 编码器周期内提前判断 APPROACH 达标并切入 PIVOT，消除视觉 55 ms 节拍滞后 */
     if (route->phase == APPROACH && !route->misses && route->age_ms <= 26000 &&
@@ -271,6 +300,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         }
     }
 
+#endif
     /* 发车前 450 ms 仅风机爬坡；风机满额后每次控制周期校验电气脉冲反馈 */
     if (!active || v->fan_duty < FAN_RUN_PERMILLE)
         goal[0] = goal[1] = 0;
@@ -286,11 +316,15 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         SpeedProfile shape = mygo_active_speed_profile();
         if (MYGO_HIGH_SPEED_MODE && (route->phase == STRAIGHT || route->phase == FINAL_LINE)
                 && goal[0] + goal[1] > 30000 && cruise_stripe(recent))
-            shape.accel_rps2 = 65;
+            shape.accel_rps2 = MYGO_NUMBERED_COURSE ? 57 : 65;
         if (MYGO_HIGH_SPEED_MODE && route->phase == PIVOT)
             shape.decel_rps2 = 130;
         shape_wheel_targets_profiled(goal, v->target, dt,
+#if MYGO_NUMBERED_COURSE
+                                     0, /* the selected course already budgets braking distance */
+#else
                                      route->phase == STRAIGHT || route->phase == FINAL_LINE,
+#endif
                                      recent, v->filtered_yaw, &shape, &v->settle_ms);
     }
 
@@ -540,14 +574,17 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     int cv = board_battery_cv();
     uint32_t decide_now = board_now_ms();
     bool usable = pkt.captured && (v->route.phase != WAIT || imu_ready(v, decide_now));
-    route_decide_timed(&v->route, v->view, usable, board_key_pressed(), cv,
+#if MYGO_NUMBERED_COURSE
+    if (v->route.phase == WAIT)
+#endif
+        route_decide_timed(&v->route, v->view, usable, board_key_pressed(), cv,
                        dt > 10000 ? 10000 : (int)dt, v->count[0], v->count[1],
                        v->duty[0] >= 140 || v->duty[1] >= 140,
                        (int)(decide_now - v->fresh_view_ms));
     if (usable && v->view.valid && !v->route.misses &&
         (v->route.phase == STRAIGHT || v->route.phase == FINAL_LINE))
         v->route.guide_heading = pkt.sampled_heading;
-    if (pkt.captured && (v->view.valid || v->route.phase == APPROACH || v->route.phase == PIVOT))
+    if (pkt.captured && (MYGO_NUMBERED_COURSE || v->view.valid || v->route.phase == APPROACH || v->route.phase == PIVOT))
         v->fresh_view_ms = pkt.completed_ms;
 
     if (v->route.phase >= PARKED) {
