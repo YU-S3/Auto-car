@@ -126,8 +126,31 @@ static int line_yaw(int near_x,int far_x){
     return bound((48-near_x)*80+(48-far_x)*210,-10000,10000);
 }
 
-/* 直道 / 逼近 / 末段差速转向控制：融合平滑微分、出弯远端寻线加权与 IMU ±15° 正交航向护栏 */
-static void steering(RouteControl *s,RouteView v){
+/* 此外圈从上边向左起步。里程用于预减速和排除过早的路口候选，起转仍需视觉确认。 */
+static int remaining_straight_counts(const RouteControl *s,int odo){
+    /* Start-to-first corner, then the next three outer legs, in mm. */
+    static const int leg_mm[]={1850,1880,5200,1880};
+    int exit_allowance_mm=s->corners?90:0;
+    int traveled=odo-lap_odo(s->left0,s->right0);
+    return mygo_mm_to_counts(leg_mm[s->corners]-exit_allowance_mm)-traveled;
+}
+
+static int corner_speed_cap(const RouteControl *s, int odo){
+    if(s->phase==FINAL_LINE || s->corners<0 || s->corners>=4)return MAX_WHEEL_SPEED;
+    if(s->phase==APPROACH)return OUTER_APPROACH_CAP_MRPS;
+    int remaining=remaining_straight_counts(s,odo)-mygo_mm_to_counts(400);
+    if(remaining<=0)return OUTER_APPROACH_CAP_MRPS;
+    int lo=OUTER_APPROACH_CAP_MRPS, hi=STRAIGHT_SPEED;
+    if(mygo_braking_counts(hi,OUTER_APPROACH_CAP_MRPS,OUTER_BRAKING_RPS2)<=remaining)return hi;
+    while(hi-lo>250){
+        int mid=lo+(hi-lo)/2;
+        if(mygo_braking_counts(mid,OUTER_APPROACH_CAP_MRPS,OUTER_BRAKING_RPS2)<=remaining)lo=mid;
+        else hi=mid;
+    }
+    return lo;
+}
+
+static void steering(RouteControl *s,RouteView v,int frame_interval_ms){
     SpeedProfile prof=mygo_active_speed_profile();
     int desired=line_yaw(v.near_x,v.far_x);
     if(s->phase==STRAIGHT || s->phase==FINAL_LINE){
@@ -138,6 +161,9 @@ static void steering(RouteControl *s,RouteView v){
         int lateral=offset-bound(offset,-2,2);
         int nonlinear=lateral*magnitude_i(lateral)*prof.kp2_gain;
         desired=bound(225*lateral+420*tangent-40*err_rate+nonlinear+s->trim_cdps,-10000,10000);
+        /* 新鲜的直线观测同时给出横偏和切线方向，提前纠正高速横漂。 */
+        if(MYGO_HIGH_SPEED_MODE && frame_interval_ms<=OUTER_FAST_FRAME_MS && s->exit_lock_ms==0 && cruise_stripe(v))
+            desired=bound(340*lateral+1050*tangent+s->trim_cdps,-10000,10000);
 
         int head_err=s->std_heading_mdeg-s->heading_mdeg;
         int imu_yaw=bound(head_err/3,-6000,6000);
@@ -161,6 +187,9 @@ static void steering(RouteControl *s,RouteView v){
     int measured=cruise_stripe(v);
     if(s->phase==APPROACH || v.elbow_y>=55 || (v.valid>1 && !measured) ||
        (s->phase==STRAIGHT && (s->preview_ms<=350 || second_bend_zone(s,odo))))base=APPROACH_SPEED;
+    if (MYGO_HIGH_SPEED_MODE && (s->phase==APPROACH ||
+        (s->phase==STRAIGHT && (s->preview_row || v.elbow_y>=36))))
+        base=bound(base,1,OUTER_APPROACH_CAP_MRPS);
     if(s->corners){
         /* 刚出弯时由基准起步速平滑加速，并根据横向误差动态限速 */
         int since_exit=odo-lap_odo(s->left0,s->right0);
@@ -181,6 +210,24 @@ static void steering(RouteControl *s,RouteView v){
         base-=bound((lateral>ahead?lateral:ahead)-12,0,16)*(STRAIGHT_SPEED>15000?900:320);
     }else base=bound(base-magnitude_i(s->yaw_goal)/4,1250,base);
 
+    if(MYGO_HIGH_SPEED_MODE)base=bound(base,1,corner_speed_cap(s,odo));
+    if(MYGO_HIGH_SPEED_MODE && s->corners && s->exit_lock_ms>0){
+        /* Progressively reopen the speed range on a newly captured exit stripe. */
+        int advance=odo-s->exit_lock_odo;
+        int limit=5200+bound(advance,0,25000)/2;
+        if(!measured || magnitude_i(v.far_x-STRAIGHT_CENTRE_X)>12)limit=5200;
+        base=bound(base,1,limit);
+    }
+    /* Limit travel per visual update, including the final straight. */
+    if(MYGO_HIGH_SPEED_MODE && (s->phase==STRAIGHT || s->phase==FINAL_LINE)){
+        int period_ms=bound(frame_interval_ms,1,500);
+        int travel_mm=OUTER_FRAME_TRAVEL_MM;
+        if(period_ms<=OUTER_FAST_FRAME_MS && measured && !s->preview_row && v.elbow_y<0 &&
+           magnitude_i(v.near_x-STRAIGHT_CENTRE_X)<=14 && magnitude_i(v.far_x-STRAIGHT_CENTRE_X)<=14)
+            travel_mm=OUTER_CLEAR_FRAME_TRAVEL_MM;
+        int observable_speed=bound(travel_mm*1000000/(72*period_ms),3000,STRAIGHT_SPEED);
+        base=bound(base,1,observable_speed);
+    }
     int diff=s->yaw_goal*144/1000;
     s->left_command=bound(base-diff,250,MAX_WHEEL_SPEED);
     s->right_command=bound(base+diff,250,MAX_WHEEL_SPEED);
@@ -204,14 +251,22 @@ void rolling_turn(RouteControl *s,int yaw_cdps,int dt){
     }else{
         int mag=(rem<12000)?bound(projected_rem*3/10,0,6000)
                             :bound(projected_rem*3/10,3200,MYGO_PIVOT_MAX_YAW_CDPS+3*s->arc_margin);
+        if(MYGO_HIGH_SPEED_MODE)
+            mag=bound(projected_rem*9/10,rem<12000?0:3200,MYGO_PIVOT_MAX_YAW_CDPS);
         desired=dir*mag;
     }
     int step=(MYGO_HIGH_SPEED_MODE?220:140)*(dt>12?12:dt); /* 角速度目标斜率限制 (cdps/ms) */
     s->yaw_goal+=bound(desired-s->yaw_goal,-step,step);
 
-    int difference=s->yaw_goal*288/1000;
+    int difference=s->yaw_goal*(MYGO_HIGH_SPEED_MODE ? 380 : 288)/1000;
+    /* Keep the wheel separation up until the heading approaches the exit. */
+    if (MYGO_HIGH_SPEED_MODE)
+        difference += difference * bound(projected_rem - 8000,0,32000) / 64000;
     int base=MYGO_DEFAULT_TURN_BASE_MRPS+s->arc_margin-bound(angle-10000,0,70000)/45;
     int inner=bound(base-(magnitude_i(difference)*5>>3),MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+    /* A forward-only inner wheel keeps the rolling radius small while yaw demand fades. */
+    if(MYGO_HIGH_SPEED_MODE)
+        inner=bound(magnitude_i(difference)*15/100,MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
     if(difference>=0){
         s->left_command=inner;
         s->right_command=bound(inner+difference,MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
@@ -337,7 +392,13 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
     if(s->phase==STRAIGHT && mean>600000){trip(s,DISTANCE);return;}
 
     /* 3. STRAIGHT 阶段拐角预检与两帧递进确认：防止单帧反光或出弯瞬间误判 */
-    if(s->phase==STRAIGHT && (!s->corners || mean>8000)){
+    /* Use the surveyed leg as a veto for early symbols. Trigger still
+     * requires the existing two-observation visual corner confirmation. */
+    int arm_corner=1;
+    if(MYGO_HIGH_SPEED_MODE && s->corners>=0 && s->corners<4){
+        arm_corner=remaining_straight_counts(s,odo)<=mygo_mm_to_counts(280);
+    }
+    if(s->phase==STRAIGHT && arm_corner && (!s->corners || mean>8000)){
         int advance=odo-s->preview_odo;
         s->preview_ms+=dt;
         if(s->preview_ms>350 || advance<0 || advance>5000 ||
@@ -354,9 +415,16 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
             int min_brake=mygo_braking_counts(STRAIGHT_SPEED,APPROACH_SPEED,prof.decel_rps2);
             s->approach_count=bound(previous-APPROACH_HALF_REV_COUNTS,0,previous);
             if(min_brake>s->approach_count && min_brake<=APPROACH_MAX_COUNTS)s->approach_count=min_brake;
+            if(MYGO_HIGH_SPEED_MODE){
+                /* Row-to-ground lookup in mm from the PC pinhole calibration. */
+                static const int range_mm[]={550,428,342,278,228,189,156,129,107,87,70,56,44};
+                int row=bound(v.elbow_y,0,119), bin=row/10;
+                int range=range_mm[bin]+(range_mm[bin+1]-range_mm[bin])*(row%10)/(bin==11?9:10);
+                s->approach_count=mygo_mm_to_counts(bound(range-OUTER_TURN_LEAD_MM,0,450));
+            }
             enter_phase(s,APPROACH,left,right);
             if(!s->approach_count){begin_left(s,left,right,cv);return;}
-            if(line)steering(s,v);else s->left_command=s->right_command=GAP_SPEED;
+            if(line)steering(s,v,dt);else s->left_command=s->right_command=GAP_SPEED;
             return;
         }
         if(eligible && line && ((v.valid==1 && v.elbow_y>=36 && v.elbow_y<=96) ||
@@ -436,12 +504,12 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
     switch(s->phase){
     case STRAIGHT:
         if(v.side_y>=0 && v.elbow_y<0)s->seen_branch=1;
-        steering(s,v);
+        steering(s,v,dt);
         break;
     case APPROACH:
         if(magnitude_i(dl-dr)>4000 || s->age_ms>26000){trip(s,DISTANCE);return;}
         if(mean>=s->approach_count){begin_left(s,left,right,cv);return;}
-        if(line)steering(s,v);else{s->yaw_goal=0;s->left_command=s->right_command=GAP_SPEED;}
+        if(line)steering(s,v,dt);else{s->yaw_goal=0;s->left_command=s->right_command=GAP_SPEED;}
         break;
     case PIVOT:{
         s->guide_heading=s->heading_mdeg;s->guide_distance=odo;
@@ -455,7 +523,7 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
         if(pivot_imu_exit_check(s,0,left,right)){
             if(line && v.elbow_y<0){
                 remember_heading(s,v,odo);
-                steering(s,v);
+                steering(s,v,dt);
             }
             return;
         }
@@ -483,7 +551,7 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
                 s->yaw_goal=0; /* 禁止将弯内角速度目标带入直道 */
                 s->exit_lock_ms=MYGO_EXIT_FAR_LOCK_MS;
                 s->exit_lock_odo=odo;
-                steering(s,v);
+                steering(s,v,dt);
             }else if(!s->confirmations || turn<=MYGO_PIVOT_TURN_DIFF_LIMIT){
                 s->confirmations=1;s->exit_near=v.near_x;s->exit_far=v.far_x;
                 rolling_turn(s,0,0);
@@ -494,7 +562,7 @@ void route_decide_timed(RouteControl *s,RouteView v,int captured,int pressed,int
         s->confirmations=0;rolling_turn(s,0,0);
         break;}
     case FINAL_LINE:
-        steering(s,v);break;
+        steering(s,v,dt);break;
     }
 }
 
