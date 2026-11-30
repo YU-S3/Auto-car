@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "C:\Users\LOCAL_USER\AppData\Local\Temp\wenjie-tas-host-build\single-motor-test.py", line 156, in <module>
+    check(counters()==baseline,'wheels moved just enabling the driver')
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\LOCAL_USER\AppData\Local\Temp\wenjie-tas-host-build\gpt-wheel-clock.py", line 24, in require
+    raise RuntimeError(message)
+RuntimeError: wheels moved just enabling the driver

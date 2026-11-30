@@ -1,0 +1,18 @@
+components PASS: through branch, left elbow, interrupted forward stem, paired component flanks, separate stripes, black and white frames
+control PASS four left corners, nonterminal diodes, far-edge width, rolling exit and finish: first=39899 return=90665 stop=407360 counts
+PASS: boot key, straight-through branch, steering sign, camera loss, voltage, wrong turn distance and load limits
+motion PASS: rolling compensation on both corner wheels; missed field and blocked wheels
+PASS: pre-turn rolling history retains chronological samples after wrap and freezes at pivot
+PASS: stationary-only gyro bias calibration, clock wrap, missed slots do not cause duplicate wheel samples
+PASS: no fixed-duty pulse with simulated wheels tracking the requested speed
+PASS: fan ramp alone for 450 ms, full command 35%, active compare 1093/3125
+PASS: moving under target after launch reaches 750/1000, both TOM compares 2343/3125; load release reduces torque and stop cuts all outputs
+PASS: forward-only rolling corner, camera expiry, key stop, voltage and fan signal faults
+far-crossing real frame: side=27, near/far=22/32, angle=90.830 deg, delta=13565: STRAIGHT, wheels 877/2575 mrps
+PASS: distant cue alone, early heading, near branch, elbow, diode, outward motion, stripe jump, low support and hard limits rejected
+exit PASS: last image near=21 far=32 support=61; 20 two-field replays exit at 84.587 deg and delta=13441; nine negative cases held
+stop stop frame valid=0 support=2 close_arm_row=112; confirmed with a fresh cue; all five negative cases held
+first-entry real calls 41-72; 2 rev/s odometry input: first approach call 69, zero faults
+real calls 41-72; 5 rev/s odometry input: first approach call 69, zero faults
+real calls 41-72; 8 rev/s odometry input: first approach call 69, zero faults
+PASS: original stop image confirms only with a recent strong first elbow; eight negative cases, four-field stop and cruise recovery

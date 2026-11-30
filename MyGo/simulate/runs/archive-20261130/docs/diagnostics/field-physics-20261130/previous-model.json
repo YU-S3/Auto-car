@@ -1,0 +1,46 @@
+{
+  "span_x_m": 5.2,
+  "span_y_m": 1.88,
+  "start_fraction": 0.356,
+  "diameter_m": 0.023,
+  "left_counts_per_rev": 4002,
+  "right_counts_per_rev": 4209,
+  "effective_track_m": 0.142,
+  "motor_tau_s": [
+    0.23,
+    0.21000000000000002
+  ],
+  "motor_rps_per_duty": [
+    234.32104486682374,
+    212.0243972667634
+  ],
+  "rolling_dead_duty": [
+    0.051000000000000004,
+    0.051000000000000004
+  ],
+  "camera_period_ms": 85,
+  "capture_age_ms": 60,
+  "field_gap_ms": 10,
+  "camera_near_m": 0.044,
+  "camera_far_m": 0.55,
+  "camera_half_fov_tan": 0.86,
+  "camera_centre": 45,
+  "camera_height_m": 0.16,
+  "open_voltage": 8.55,
+  "sag_v_per_duty": 0.8,
+  "grip": 1.0,
+  "corner_motor": {
+    "motor_rps_per_duty": [
+      240.0,
+      146.4355261426443
+    ],
+    "rolling_dead_duty": [
+      0.084,
+      0.051000000000000004
+    ],
+    "motor_tau_s": [
+      0.12,
+      0.11000000000000001
+    ]
+  }
+}

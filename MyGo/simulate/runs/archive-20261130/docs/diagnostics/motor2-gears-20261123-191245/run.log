@@ -1,0 +1,51 @@
+space 0 Code and Data
+CPU Registers PSW 0 f881fe04
+CPU Registers PC 0 f881fe08
+CPU Registers ICR 0 f881fe2c
+CPU Registers D0 0 f881ff00
+CPU Registers D1 0 f881ff04
+CPU Registers D2 0 f881ff08
+CPU Registers D3 0 f881ff0c
+CPU Registers D4 0 f881ff10
+CPU Registers D5 0 f881ff14
+CPU Registers D6 0 f881ff18
+CPU Registers D7 0 f881ff1c
+CPU Registers D8 0 f881ff20
+CPU Registers D9 0 f881ff24
+CPU Registers D10 0 f881ff28
+CPU Registers D11 0 f881ff2c
+CPU Registers D12 0 f881ff30
+CPU Registers D13 0 f881ff34
+CPU Registers D14 0 f881ff38
+CPU Registers D15 0 f881ff3c
+CPU Registers A0 0 f881ff80
+CPU Registers A1 0 f881ff84
+CPU Registers A2 0 f881ff88
+CPU Registers A3 0 f881ff8c
+CPU Registers A4 0 f881ff90
+CPU Registers A5 0 f881ff94
+CPU Registers A6 0 f881ff98
+CPU Registers A7 0 f881ff9c
+CPU Registers A8 0 f881ffa0
+CPU Registers A9 0 f881ffa4
+CPU Registers A10 0 f881ffa8
+CPU Registers A11 0 f881ffac
+CPU Registers A12 0 f881ffb0
+CPU Registers A13 0 f881ffb4
+CPU Registers A14 0 f881ffb8
+CPU Registers A15 0 f881ffbc
+Initial supply range 7.4461538461538455 7.667765567765567
+enable stop PC=70103e96 ENDINIT/LCK 3 CLC 0x0
+enable CPU context and PSPR verified; both cores running
+READY_ENABLE zero output on all four lines; left/right GPT counters [32768, 32768]
+SWITCH_WINDOW previous [32768, 32768] last [32768, 32768] changed False
+WATCH_CUE about 2.5 s before guarded pulse
+ENABLE_FINAL baseline [32768, 32768] final [32768, 32768] changed False electrical_ok True
+RESULT {"weak": 0, "cross": 0, "pulses": 45, "max_high_ticks": 8044, "high_ok": 45, "left_edges": 961, "right_edges": 0, "min_adc": 835, "reason": 5, "final_input": 0, "pin": "P11.11", "supply_lower_V": 7.402}
+GPT trial P11.11 [32768, 32768] [33429, 32768] [33428, 32768] signed [660, 0]
+TEST_FINISHED live final outputs (0, 0)
+WAIT_SWITCH_OFF: local diagnostic holds all four outputs low
+RESTORED both CPUs running, RAM and P4 verified, reset status unchanged.
+restore stop PC=70103e96 ENDINIT/LCK 3 CLC 0x3
+restore CPU context and PSPR verified; both cores running
+VERIFIED GPT12 clock and controls restored; both cores running; encoder inputs retained; P4 low.

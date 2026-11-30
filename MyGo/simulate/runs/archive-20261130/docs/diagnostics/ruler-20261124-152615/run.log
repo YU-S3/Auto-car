@@ -1,0 +1,14 @@
+monitor and stationary outputs verified [1, 3] [0, 0] monitor frames 6030
+cores unchanged 1 3
+RAM backup verified 0x60004000 96576 24ee24bfb906993f77f1c3bca94470f09231c22a1b706b5e30bdc85a1ebee510
+capture diagnostics 0x12 0x211c04 0x2a1c05 0x2 0x4 0x6001b92c 0x6001b701 0x53e7f 0x0 0x0
+stop status 0x0 0x4 0x6001b940 0x6001b701 0x53e7f DMA errors 0x0 0x0
+capture offsets [0, 12175, 24348, 36520, 48699, 60873, 73036, 85209, '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701'] end 0x6001b701
+stored camera stream 96000 bytes D:\ÎÄ½Ü±­\docs\diagnostics\ruler-20261124-152615
+Selected VSYNC interval for offline row verification 0x60006f8f 0x60009f1c offsets 12175 24348
+independent DAP frame read verified 983ada905b7807a5f26ec679bdac945c72f8ef7a691e00e1f3f5932b09f0de5a
+DMA and ERU released
+RAM restored and byte-verified
+Original sensor read mode restored 0x300
+motor and fan input levels 0 0 monitor frames 6089
+final core states 1 3

@@ -1,0 +1,23 @@
+{
+  "previous": "e0f69ecd3c16ed0bdfec212116c3d50edf0c16fc573cdb0439c3740bea8224fe",
+  "program": "b2975b5d11743ea2b8dc53f5330a3257ec866dd4ee8267780ca39c4268ff9156",
+  "image": "bf48e050663fcf352a4f9a438f9490e7a891658c881af2c994414f111710a6ad",
+  "volts": [
+    8.829010989010987,
+    8.864468864468865
+  ],
+  "bytes": 16384,
+  "mode": "single-corner-35-40",
+  "fan_permille": 350,
+  "speed_rps": 40,
+  "exit_drive_ms": 500,
+  "readback": "bf48e050663fcf352a4f9a438f9490e7a891658c881af2c994414f111710a6ad",
+  "outputs": [
+    0,
+    0
+  ],
+  "cores": [
+    1,
+    3
+  ]
+}

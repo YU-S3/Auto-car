@@ -1,0 +1,187 @@
+source,scene,index,icon,paired,near_x,far_x,support
+camera,branch,1,none,0,47,46,51
+camera,branch,2,none,0,47,46,51
+camera,branch,3,none,0,47,46,51
+camera,branch,4,none,0,46,46,51
+camera,branch,5,none,0,47,46,51
+camera,branch,6,none,0,47,47,51
+camera,branch,7,none,0,47,47,51
+camera,turn,1,none,0,45,45,45
+camera,turn,3,none,0,45,45,45
+camera,turn,4,none,0,45,45,45
+camera,turn,5,none,0,45,45,45
+camera,turn,6,none,0,45,45,45
+camera,diode,1,diode,0,46,45,58
+camera,diode,2,diode,0,46,45,58
+camera,diode,3,diode,0,46,45,58
+camera,diode,4,diode,0,46,45,58
+camera,diode,5,diode,0,46,45,58
+camera,diode,6,diode,0,46,45,58
+stop,late_first,0,none,0,48,48,5
+stop,late_second,0,none,0,48,48,2
+stop,exit_second,0,none,1,21,32,61
+map,TL,36,none,1,46,46,61
+map,TL,44,none,1,46,46,61
+map,TL,52,none,0,46,46,55
+map,TL,60,none,0,46,46,47
+map,TL,68,none,0,46,46,39
+map,TL,76,none,0,46,46,31
+map,TL,84,none,0,46,46,23
+map,TL,92,none,0,46,46,15
+map,TL,100,none,0,48,48,7
+map,TL,108,none,0,48,48,0
+map,TL,116,none,0,48,48,6
+map,BL,36,unknown,0,46,45,56
+map,BL,44,none,0,46,45,61
+map,BL,52,none,0,46,45,55
+map,BL,60,none,0,46,44,49
+map,BL,68,none,0,46,46,41
+map,BL,76,none,0,45,45,33
+map,BL,84,none,0,45,45,25
+map,BL,92,none,0,45,45,17
+map,BL,100,none,0,44,44,8
+map,BL,108,none,0,48,48,2
+map,BL,116,none,0,48,48,1
+map,BR,36,unknown,1,46,44,61
+map,BR,44,none,1,45,44,61
+map,BR,52,none,0,45,44,57
+map,BR,60,none,0,45,43,51
+map,BR,68,none,0,45,45,43
+map,BR,76,none,0,44,44,35
+map,BR,84,none,0,44,44,27
+map,BR,92,none,0,44,44,19
+map,BR,100,none,0,43,43,11
+map,BR,108,none,0,48,48,3
+map,BR,116,none,0,48,48,2
+map,TR,36,none,0,46,49,48
+map,TR,44,none,0,49,48,56
+map,TR,52,none,0,49,47,58
+map,TR,60,none,0,49,47,50
+map,TR,68,none,0,49,49,42
+map,TR,76,none,0,48,48,34
+map,TR,84,none,0,48,48,26
+map,TR,92,none,0,47,47,18
+map,TR,100,none,0,47,47,10
+map,TR,108,none,0,48,48,2
+map,TR,116,none,0,48,48,0
+map,left lamp,36,diode,0,42,41,56
+map,left lamp,44,lamp,0,42,41,50
+map,left lamp,52,lamp,0,42,39,54
+map,left lamp,60,lamp,0,42,40,53
+map,left lamp,68,lamp,0,41,41,53
+map,left lamp,76,lamp,0,41,42,53
+map,left lamp,84,lamp,0,41,43,45
+map,left lamp,92,lamp,0,39,41,45
+map,left lamp,100,none,0,40,41,53
+map,left lamp,108,none,0,41,41,53
+map,left lamp,116,none,0,42,41,53
+map,left junction,36,diode,0,45,46,61
+map,left junction,44,diode,0,45,46,57
+map,left junction,52,diode,0,46,46,51
+map,left junction,60,diode,0,46,46,43
+map,left junction,68,diode,0,46,46,35
+map,left junction,76,diode,0,46,47,31
+map,left junction,84,diode,0,46,47,31
+map,left junction,92,unknown,0,46,47,31
+map,left junction,100,unknown,0,47,47,31
+map,left junction,108,unknown,0,48,48,3
+map,left junction,116,none,0,48,48,3
+map,bottom capacitor,36,capacitor,0,41,45,53
+map,bottom capacitor,44,capacitor,0,41,46,45
+map,bottom capacitor,52,capacitor,0,43,43,37
+map,bottom capacitor,60,capacitor,0,44,44,29
+map,bottom capacitor,68,capacitor,0,44,44,21
+map,bottom capacitor,76,capacitor,0,50,50,17
+map,bottom capacitor,84,capacitor,0,48,48,18
+map,bottom capacitor,92,none,0,26,28,27
+map,bottom capacitor,100,none,0,26,26,25
+map,bottom capacitor,108,none,0,27,27,17
+map,bottom capacitor,116,none,0,28,28,9
+map,bottom branch,36,unknown,1,47,47,61
+map,bottom branch,44,unknown,1,47,47,61
+map,bottom branch,52,none,1,47,48,61
+map,bottom branch,60,none,0,47,49,57
+map,bottom branch,68,none,0,47,49,53
+map,bottom branch,76,none,0,47,49,53
+map,bottom branch,84,none,0,47,49,53
+map,bottom branch,92,none,0,48,49,53
+map,bottom branch,100,none,0,49,48,53
+map,bottom branch,108,none,0,49,47,53
+map,bottom branch,116,none,0,49,47,53
+map,right switch,36,switch,0,52,48,61
+map,right switch,44,switch,0,52,46,61
+map,right switch,52,switch,0,52,45,61
+map,right switch,60,switch,0,53,49,61
+map,right switch,68,switch,0,52,51,61
+map,right switch,76,switch,0,48,52,61
+map,right switch,84,switch,0,45,52,61
+map,right switch,92,unknown,1,45,52,61
+map,right switch,100,unknown,1,49,52,61
+map,right switch,108,unknown,1,51,52,61
+map,right switch,116,unknown,1,52,52,61
+map,top branch,36,unknown,1,45,46,61
+map,top branch,44,none,1,45,45,61
+map,top branch,52,none,0,46,45,57
+map,top branch,60,none,0,46,45,57
+map,top branch,68,none,0,46,45,57
+map,top branch,76,none,0,46,45,57
+map,top branch,84,none,0,45,45,57
+map,top branch,92,none,0,45,45,57
+map,top branch,100,none,0,45,45,57
+map,top branch,108,none,0,45,45,57
+map,top branch,116,none,1,45,46,61
+map,top diode,36,diode,0,55,53,55
+map,top diode,44,diode,0,55,52,52
+map,top diode,52,diode,0,54,51,49
+map,top diode,60,diode,0,53,51,41
+map,top diode,68,diode,0,53,53,33
+map,top diode,76,diode,0,53,50,32
+map,top diode,84,diode,0,52,50,32
+map,top diode,92,diode,0,31,31,19
+map,top diode,100,none,0,31,31,14
+map,top diode,108,unknown,0,48,48,41
+map,top diode,116,none,0,50,48,47
+map,right battery,36,battery,0,49,48,54
+map,right battery,44,battery,0,48,49,48
+map,right battery,52,battery,0,48,48,41
+map,right battery,60,battery,0,48,48,34
+map,right battery,68,battery,0,48,40,28
+map,right battery,76,battery,0,48,44,28
+map,right battery,84,battery,0,49,46,28
+map,right battery,92,unknown,0,46,46,30
+map,right battery,100,unknown,0,46,46,38
+map,right battery,108,unknown,0,46,46,44
+map,right battery,116,none,0,44,46,51
+map,right lamp,36,lamp,0,50,51,50
+map,right lamp,44,lamp,0,50,53,54
+map,right lamp,52,lamp,0,50,52,54
+map,right lamp,60,lamp,0,50,50,54
+map,right lamp,68,lamp,0,50,49,52
+map,right lamp,76,lamp,0,51,49,45
+map,right lamp,84,lamp,0,53,51,45
+map,right lamp,92,none,0,52,50,51
+map,right lamp,100,none,0,50,51,51
+map,right lamp,108,none,0,49,51,51
+map,right lamp,116,none,0,49,51,51
+map,bottom diode,36,none,0,46,49,61
+map,bottom diode,44,diode,0,46,49,61
+map,bottom diode,52,diode,0,47,49,58
+map,bottom diode,60,diode,0,48,50,52
+map,bottom diode,68,diode,0,48,48,44
+map,bottom diode,76,diode,0,49,49,36
+map,bottom diode,84,diode,0,49,49,28
+map,bottom diode,92,diode,0,49,47,23
+map,bottom diode,100,none,0,50,46,23
+map,bottom diode,108,unknown,0,46,46,23
+map,bottom diode,116,none,0,46,46,29
+map,top resistor,36,resistor,0,39,43,59
+map,top resistor,44,resistor,0,40,44,51
+map,top resistor,52,resistor,0,40,40,43
+map,top resistor,60,resistor,0,41,41,35
+map,top resistor,68,resistor,0,42,42,27
+map,top resistor,76,resistor,0,43,48,27
+map,top resistor,84,resistor,0,45,47,26
+map,top resistor,92,resistor,0,46,46,26
+map,top resistor,100,resistor,0,46,46,31
+map,top resistor,108,none,0,46,46,39
+map,top resistor,116,none,0,47,46,47

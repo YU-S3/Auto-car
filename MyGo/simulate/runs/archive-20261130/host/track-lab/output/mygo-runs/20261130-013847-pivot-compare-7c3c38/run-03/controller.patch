@@ -1,0 +1,11 @@
+--- a/MyGo/tc264-seekfree/control/outer_lap.c
++++ b/MyGo/tc264-seekfree/control/outer_lap.c
+@@ -209,7 +209,7 @@
+     int step=(MYGO_HIGH_SPEED_MODE?220:140)*(dt>12?12:dt); /* 角速度目标斜率限制 (cdps/ms) */
+     s->yaw_goal+=bound(desired-s->yaw_goal,-step,step);
+ 
+-    int difference=s->yaw_goal*288/1000;
++    int difference=s->yaw_goal*(MYGO_HIGH_SPEED_MODE ? 576 : 288)/1000;
+     int base=MYGO_DEFAULT_TURN_BASE_MRPS+s->arc_margin-bound(angle-10000,0,70000)/45;
+     int inner=bound(base-(magnitude_i(difference)*5>>3),MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+     if(difference>=0){

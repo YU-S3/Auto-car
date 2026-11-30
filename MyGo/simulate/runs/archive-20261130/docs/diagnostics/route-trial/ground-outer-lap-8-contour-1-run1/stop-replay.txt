@@ -1,0 +1,1 @@
+proof=0 immediate_icon=7 near=31 far=44 support=52 side=22 resulting_phase=6 fault=6

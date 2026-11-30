@@ -1,0 +1,31 @@
+{
+  "commit": "c6ed7942deaa31944647da2f4a3a011d49365446",
+  "parent": "1cf0d7c10f667abf3af46e28264ea6149debd90c",
+  "compiler": "16.1.0",
+  "executable_sha256": "6c6997369899912f51469b48fd1adaa8487df3e980dcdcbc96531e58190f0799",
+  "model_sha256": "44581855b15385c4efe2c321d0acffd98cb0c146cf669c656824de696b28e293",
+  "track_sha256": "740082a0b32994e0fa07c405e31ea645cdba618b1326b6f2ef646a82a8169196",
+  "modules": {
+    "plant.py": "d8174a7e59f5e8df1a201b71f2c60c4973dd8835a6af0a1f9830c7ecf3dae8c1",
+    "mygo.py": "61e288e0b58879eae70b02630d952da469b0e1263056c56f141dc476caae0d1e",
+    "mygo_board.c": "747711e612bab0e0c616ccab5cb62fda67176fdb8d40a7326d80b13a2f5774e6",
+    "mygo_vision.py": "eb9ad1c1fc13bf70ccf037f6d529d36b9d242f7a15c8d70714b06c92e0f31b2e"
+  },
+  "flags": [
+    "-O2",
+    "-DMYGO_ENABLE_DRIVE=1",
+    "-DMYGO_HIGH_SPEED_MODE=1"
+  ],
+  "cold_start_pids": [
+    30888,
+    50516,
+    21556,
+    11400,
+    16352,
+    50676,
+    13332,
+    7748,
+    27836,
+    4596
+  ]
+}

@@ -1,0 +1,50 @@
+--- a/MyGo/tc264-seekfree/control/outer_lap.c
++++ b/MyGo/tc264-seekfree/control/outer_lap.c
+@@ -204,14 +204,19 @@
+     }else{
+         int mag=(rem<12000)?bound(projected_rem*3/10,0,6000)
+                             :bound(projected_rem*3/10,3200,MYGO_PIVOT_MAX_YAW_CDPS+3*s->arc_margin);
++        if(MYGO_HIGH_SPEED_MODE)
++            mag=bound(projected_rem*9/10,rem<12000?0:3200,MYGO_PIVOT_MAX_YAW_CDPS);
+         desired=dir*mag;
+     }
+     int step=(MYGO_HIGH_SPEED_MODE?220:140)*(dt>12?12:dt); /* 角速度目标斜率限制 (cdps/ms) */
+     s->yaw_goal+=bound(desired-s->yaw_goal,-step,step);
+ 
+-    int difference=s->yaw_goal*288/1000;
++    int difference=s->yaw_goal*(MYGO_HIGH_SPEED_MODE ? 380 : 288)/1000;
+     int base=MYGO_DEFAULT_TURN_BASE_MRPS+s->arc_margin-bound(angle-10000,0,70000)/45;
+     int inner=bound(base-(magnitude_i(difference)*5>>3),MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
++    /* A forward-only inner wheel keeps the rolling radius small while yaw demand fades. */
++    if(MYGO_HIGH_SPEED_MODE)
++        inner=bound(magnitude_i(difference)*15/100,MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+     if(difference>=0){
+         s->left_command=inner;
+         s->right_command=bound(inner+difference,MYGO_PIVOT_INNER_MIN_MRPS,MAX_WHEEL_SPEED);
+@@ -354,6 +359,8 @@
+             int min_brake=mygo_braking_counts(STRAIGHT_SPEED,APPROACH_SPEED,prof.decel_rps2);
+             s->approach_count=bound(previous-APPROACH_HALF_REV_COUNTS,0,previous);
+             if(min_brake>s->approach_count && min_brake<=APPROACH_MAX_COUNTS)s->approach_count=min_brake;
++            if(MYGO_HIGH_SPEED_MODE)
++                s->approach_count=0;
+             enter_phase(s,APPROACH,left,right);
+             if(!s->approach_count){begin_left(s,left,right,cv);return;}
+             if(line)steering(s,v);else s->left_command=s->right_command=GAP_SPEED;
+--- a/MyGo/tc264-seekfree/app/vehicle_app.c
++++ b/MyGo/tc264-seekfree/app/vehicle_app.c
+@@ -280,9 +280,12 @@
+     if (goal[0] || goal[1]) {
+         RouteView recent = v->view;
+         if (!sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) recent.valid = 0;
+-        shape_wheel_targets(goal, v->target, dt,
+-                            route->phase == STRAIGHT || route->phase == FINAL_LINE,
+-                            recent, v->filtered_yaw, &v->settle_ms);
++        SpeedProfile shape = mygo_active_speed_profile();
++        if (MYGO_HIGH_SPEED_MODE && route->phase == PIVOT)
++            shape.decel_rps2 = 130;
++        shape_wheel_targets_profiled(goal, v->target, dt,
++                                     route->phase == STRAIGHT || route->phase == FINAL_LINE,
++                                     recent, v->filtered_yaw, &shape, &v->settle_ms);
+     }
+ 
+     /* 双轮独立 PI 闭环 + 轮间小幅平衡微调 + 堵转/反转保护 */

@@ -1,0 +1,11 @@
+AURIX Flasher Software Tool 3.1.0.0, built on 2026/9/1 15:05:13
+::Connected to device... [TC2x] TC26x 
+::Loading  HEX file ..........(Pass)
+::Checking firmware and address map .......... (Pass)
+::Erasing Flash memory .......... (Pass)
+::Programming Flash memory ..........(Pass)
+::Verifying Flash memory ..........
+::Flash memory matches expected value (Pass)
+::Generating the log file: D:\文杰杯\docs\diagnostics\route-trial\fan35-ab\flasher.xml .......... (Pass)
+Overall time: 588 ms
+AURIXFlasher Exit Status: Pass

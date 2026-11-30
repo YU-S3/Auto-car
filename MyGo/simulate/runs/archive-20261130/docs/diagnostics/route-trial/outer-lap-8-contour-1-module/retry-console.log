@@ -1,0 +1,8 @@
+AURIX Flasher Software Tool 3.1.0.0, built on 2026/9/1 15:05:13
+::Connected to device... [TC2x] TC26x 
+::Loading  HEX file ..........(Pass)
+::Checking firmware and address map .......... (Pass)
+Flax : Not Responding
+::Generating the log file: D:\文杰杯\docs\diagnostics\route-trial\outer-lap-8-contour-1-module\retry.xml .......... (Pass)
+Overall time: 10182 ms
+AURIXFlasher Exit Status: Fail

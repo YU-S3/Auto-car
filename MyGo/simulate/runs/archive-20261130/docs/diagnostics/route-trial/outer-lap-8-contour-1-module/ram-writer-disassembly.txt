@@ -1,0 +1,292 @@
+
+w.elf:     file format elf32-tricore
+
+
+Disassembly of section .writer:
+
+70100000 <module_writer>:
+70100000:	0d 00 40 03 	disable 
+70100004:	91 10 00 27 	movh.a %a2,28673
+70100008:	82 12       	mov %d2,1
+7010000a:	91 10 00 37 	movh.a %a3,28673
+7010000e:	19 24 8c 0c 	ld.w %d4,[%a2]-14324 <7000c80c <module_writer-0xf37f4>>
+70100012:	59 32 80 0c 	st.w [%a3]-14336 <7000c800 <module_writer-0xf3800>>,%d2
+70100016:	1b 04 fe 3f 	addi %d3,%d4,-32
+7010001a:	3b 00 fe 23 	mov %d2,16352
+7010001e:	d9 22 8c 0c 	lea %a2,[%a2]-14324 <7000c80c <module_writer-0xf37f4>>
+70100022:	d9 33 80 0c 	lea %a3,[%a3]-14336 <7000c800 <module_writer-0xf3800>>
+70100026:	3f 32 86 80 	jlt.u %d2,%d3,70100132 <module_writer+0x132>
+7010002a:	8f f4 01 21 	and %d2,%d4,31
+7010002e:	df 02 82 80 	jne %d2,0,70100132 <module_writer+0x132>
+70100032:	91 30 00 2f 	movh.a %a2,61443
+70100036:	19 22 30 36 	ld.w %d2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+7010003a:	d9 22 30 36 	lea %a2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+7010003e:	8f 32 00 21 	and %d2,%d2,3
+70100042:	df 32 78 80 	jne %d2,3,70100132 <module_writer+0x132>
+70100046:	91 00 80 4f 	movh.a %a4,63488
+7010004a:	d9 44 24 02 	lea %a4,[%a4]8228 <f8002024 <module_writer_end+0x87f01c4c>>
+7010004e:	54 43       	ld.w %d3,[%a4]
+70100050:	91 00 80 4f 	movh.a %a4,63488
+70100054:	19 42 3c 02 	ld.w %d2,[%a4]8252 <f800203c <module_writer_end+0x87f01c64>>
+70100058:	d9 44 3c 02 	lea %a4,[%a4]8252 <f800203c <module_writer_end+0x87f01c64>>
+7010005c:	a6 32       	or %d2,%d3
+7010005e:	6f 72 6a 80 	jnz.t %d2,7,70100132 <module_writer+0x132>
+70100062:	82 22       	mov %d2,2
+70100064:	74 32       	st.w [%a3],%d2
+70100066:	54 23       	ld.w %d3,[%a2]
+70100068:	8f c3 8f 21 	xor %d2,%d3,252
+7010006c:	8f 32 c0 21 	andn %d2,%d2,3
+70100070:	6f 13 05 00 	jz.t %d3,1,7010007a <module_writer+0x7a>
+70100074:	8f 12 40 31 	or %d3,%d2,1
+70100078:	74 23       	st.w [%a2],%d3
+7010007a:	8f 22 40 21 	or %d2,%d2,2
+7010007e:	91 30 00 2f 	movh.a %a2,61443
+70100082:	d9 22 30 36 	lea %a2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+70100086:	74 22       	st.w [%a2],%d2
+70100088:	54 22       	ld.w %d2,[%a2]
+7010008a:	6f 02 ff ff 	jnz.t %d2,0,70100088 <module_writer+0x88>
+7010008e:	7b 20 01 2a 	movh %d2,40978
+70100092:	1b 02 00 2c 	addi %d2,%d2,-16384
+70100096:	91 10 f0 3a 	movh.a %a3,44801
+7010009a:	d9 33 90 9a 	lea %a3,[%a3]-21936 <af00aa50 <module_writer_end+0x3ef0a678>>
+7010009e:	74 32       	st.w [%a3],%d2
+701000a0:	82 12       	mov %d2,1
+701000a2:	91 10 f0 3a 	movh.a %a3,44801
+701000a6:	d9 33 98 9a 	lea %a3,[%a3]-21928 <af00aa58 <module_writer_end+0x3ef0a680>>
+701000aa:	74 32       	st.w [%a3],%d2
+701000ac:	3b 00 08 20 	mov %d2,128
+701000b0:	91 10 f0 3a 	movh.a %a3,44801
+701000b4:	d9 33 a8 aa 	lea %a3,[%a3]-21848 <af00aaa8 <module_writer_end+0x3ef0a6d0>>
+701000b8:	74 32       	st.w [%a3],%d2
+701000ba:	3b 00 05 20 	mov %d2,80
+701000be:	74 32       	st.w [%a3],%d2
+701000c0:	0d 00 80 04 	dsync 
+701000c4:	54 23       	ld.w %d3,[%a2]
+701000c6:	8f c3 8f 21 	xor %d2,%d3,252
+701000ca:	8f 32 c0 21 	andn %d2,%d2,3
+701000ce:	6f 13 05 00 	jz.t %d3,1,701000d8 <module_writer+0xd8>
+701000d2:	8f 12 40 31 	or %d3,%d2,1
+701000d6:	74 23       	st.w [%a2],%d3
+701000d8:	8f 32 40 21 	or %d2,%d2,3
+701000dc:	91 30 00 2f 	movh.a %a2,61443
+701000e0:	d9 22 30 36 	lea %a2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+701000e4:	74 22       	st.w [%a2],%d2
+701000e6:	54 22       	ld.w %d2,[%a2]
+701000e8:	6f 02 ff 7f 	jz.t %d2,0,701000e6 <module_writer+0xe6>
+701000ec:	91 00 80 2f 	movh.a %a2,63488
+701000f0:	91 10 00 37 	movh.a %a3,28673
+701000f4:	7b 00 68 60 	movh %d6,1664
+701000f8:	7b 60 5f 50 	movh %d5,1526
+701000fc:	85 f7 10 00 	ld.w %d7,f0000010 <module_writer_end+0x7feffc38>
+70100100:	d9 22 10 02 	lea %a2,[%a2]8208 <f8002010 <module_writer_end+0x87f01c38>>
+70100104:	d9 33 88 0c 	lea %a3,[%a3]-14328 <7000c808 <module_writer-0xf37f8>>
+70100108:	1b 06 80 6f 	addi %d6,%d6,-2048
+7010010c:	1b f5 0f 5e 	addi %d5,%d5,-7937
+70100110:	54 22       	ld.w %d2,[%a2]
+70100112:	74 32       	st.w [%a3],%d2
+70100114:	0f 62 80 30 	and %d3,%d2,%d6
+70100118:	df 03 0d 80 	jne %d3,0,70100132 <module_writer+0x132>
+7010011c:	6f 82 06 00 	jz.t %d2,8,70100128 <module_writer+0x128>
+70100120:	8f f2 01 21 	and %d2,%d2,31
+70100124:	df 02 15 00 	jeq %d2,0,7010014e <module_writer+0x14e>
+70100128:	85 f2 10 00 	ld.w %d2,f0000010 <module_writer_end+0x7feffc38>
+7010012c:	a2 72       	sub %d2,%d7
+7010012e:	7f 25 f1 ff 	jge.u %d5,%d2,70100110 <module_writer+0x110>
+70100132:	7b e0 54 24 	movh %d2,17742
+70100136:	1b 12 43 24 	addi %d2,%d2,17457
+7010013a:	91 10 00 27 	movh.a %a2,28673
+7010013e:	d9 22 90 0c 	lea %a2,[%a2]-14320 <7000c810 <module_writer-0xf37f0>>
+70100142:	74 22       	st.w [%a2],%d2
+70100144:	0d 00 80 04 	dsync 
+70100148:	00 00       	nop 
+7010014a:	1d ff ff ff 	j 70100148 <module_writer+0x148>
+7010014e:	3b a0 0f 20 	mov %d2,250
+70100152:	91 00 f0 2a 	movh.a %a2,44800
+70100156:	d9 22 54 55 	lea %a2,[%a2]21844 <af005554 <module_writer_end+0x3ef0517c>>
+7010015a:	74 22       	st.w [%a2],%d2
+7010015c:	0d 00 80 04 	dsync 
+70100160:	82 32       	mov %d2,3
+70100162:	91 10 00 27 	movh.a %a2,28673
+70100166:	d9 22 80 0c 	lea %a2,[%a2]-14336 <7000c800 <module_writer-0xf3800>>
+7010016a:	74 22       	st.w [%a2],%d2
+7010016c:	91 30 00 2f 	movh.a %a2,61443
+70100170:	19 23 30 36 	ld.w %d3,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+70100174:	d9 22 30 36 	lea %a2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+70100178:	8f c3 8f 21 	xor %d2,%d3,252
+7010017c:	8f 32 c0 21 	andn %d2,%d2,3
+70100180:	6f 13 05 00 	jz.t %d3,1,7010018a <module_writer+0x18a>
+70100184:	8f 12 40 31 	or %d3,%d2,1
+70100188:	74 23       	st.w [%a2],%d3
+7010018a:	8f 22 40 21 	or %d2,%d2,2
+7010018e:	74 22       	st.w [%a2],%d2
+70100190:	54 22       	ld.w %d2,[%a2]
+70100192:	6f 02 ff ff 	jnz.t %d2,0,70100190 <module_writer+0x190>
+70100196:	7b 20 01 2a 	movh %d2,40978
+7010019a:	1b 02 00 2c 	addi %d2,%d2,-16384
+7010019e:	91 10 f0 3a 	movh.a %a3,44801
+701001a2:	d9 33 90 9a 	lea %a3,[%a3]-21936 <af00aa50 <module_writer_end+0x3ef0a678>>
+701001a6:	74 32       	st.w [%a3],%d2
+701001a8:	82 12       	mov %d2,1
+701001aa:	91 10 f0 3a 	movh.a %a3,44801
+701001ae:	d9 33 98 9a 	lea %a3,[%a3]-21928 <af00aa58 <module_writer_end+0x3ef0a680>>
+701001b2:	74 32       	st.w [%a3],%d2
+701001b4:	3b 00 08 20 	mov %d2,128
+701001b8:	91 10 f0 3a 	movh.a %a3,44801
+701001bc:	d9 33 a8 aa 	lea %a3,[%a3]-21848 <af00aaa8 <module_writer_end+0x3ef0a6d0>>
+701001c0:	74 32       	st.w [%a3],%d2
+701001c2:	3b f0 05 20 	mov %d2,95
+701001c6:	74 32       	st.w [%a3],%d2
+701001c8:	0d 00 80 04 	dsync 
+701001cc:	54 23       	ld.w %d3,[%a2]
+701001ce:	8f c3 8f 21 	xor %d2,%d3,252
+701001d2:	8f 32 c0 21 	andn %d2,%d2,3
+701001d6:	6f 13 05 00 	jz.t %d3,1,701001e0 <module_writer+0x1e0>
+701001da:	8f 12 40 31 	or %d3,%d2,1
+701001de:	74 23       	st.w [%a2],%d3
+701001e0:	8f 32 40 21 	or %d2,%d2,3
+701001e4:	91 30 00 2f 	movh.a %a2,61443
+701001e8:	d9 22 30 36 	lea %a2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+701001ec:	74 22       	st.w [%a2],%d2
+701001ee:	54 22       	ld.w %d2,[%a2]
+701001f0:	6f 02 ff 7f 	jz.t %d2,0,701001ee <module_writer+0x1ee>
+701001f4:	91 00 80 2f 	movh.a %a2,63488
+701001f8:	91 10 00 37 	movh.a %a3,28673
+701001fc:	7b 00 68 60 	movh %d6,1664
+70100200:	7b 60 5f 50 	movh %d5,1526
+70100204:	85 f7 10 00 	ld.w %d7,f0000010 <module_writer_end+0x7feffc38>
+70100208:	d9 22 10 02 	lea %a2,[%a2]8208 <f8002010 <module_writer_end+0x87f01c38>>
+7010020c:	d9 33 88 0c 	lea %a3,[%a3]-14328 <7000c808 <module_writer-0xf37f8>>
+70100210:	1b 06 80 6f 	addi %d6,%d6,-2048
+70100214:	1b f5 0f 5e 	addi %d5,%d5,-7937
+70100218:	54 22       	ld.w %d2,[%a2]
+7010021a:	74 32       	st.w [%a3],%d2
+7010021c:	0f 62 80 30 	and %d3,%d2,%d6
+70100220:	df 03 89 ff 	jne %d3,0,70100132 <module_writer+0x132>
+70100224:	6f 82 06 00 	jz.t %d2,8,70100230 <module_writer+0x230>
+70100228:	8f f2 01 21 	and %d2,%d2,31
+7010022c:	df 02 09 00 	jeq %d2,0,7010023e <module_writer+0x23e>
+70100230:	85 f2 10 00 	ld.w %d2,f0000010 <module_writer_end+0x7feffc38>
+70100234:	a2 72       	sub %d2,%d7
+70100236:	7f 25 f1 ff 	jge.u %d5,%d2,70100218 <module_writer+0x218>
+7010023a:	1d ff 7c ff 	j 70100132 <module_writer+0x132>
+7010023e:	3b a0 0f 30 	mov %d3,250
+70100242:	91 00 f0 4a 	movh.a %a4,44800
+70100246:	d9 44 54 55 	lea %a4,[%a4]21844 <af005554 <module_writer_end+0x3ef0517c>>
+7010024a:	74 43       	st.w [%a4],%d3
+7010024c:	0d 00 80 04 	dsync 
+70100250:	91 10 00 57 	movh.a %a5,28673
+70100254:	7b 10 00 f7 	movh %d15,28673
+70100258:	91 00 80 6f 	movh.a %a6,63488
+7010025c:	91 10 00 77 	movh.a %a7,28673
+70100260:	7b 00 68 50 	movh %d5,1664
+70100264:	7b 60 5f 60 	movh %d6,1526
+70100268:	7b 00 00 c7 	movh %d12,28672
+7010026c:	7b 00 00 d7 	movh %d13,28672
+70100270:	91 00 f0 ea 	movh.a %a14,44800
+70100274:	91 00 f0 fa 	movh.a %a15,44800
+70100278:	7b 20 01 ea 	movh %d14,40978
+7010027c:	91 30 00 2f 	movh.a %a2,61443
+70100280:	7b 10 f0 0a 	movh %d0,44801
+70100284:	7b 10 f0 1a 	movh %d1,44801
+70100288:	91 10 f0 ca 	movh.a %a12,44801
+7010028c:	d9 55 80 0c 	lea %a5,[%a5]-14336 <7000c800 <module_writer-0xf3800>>
+70100290:	82 48       	mov %d8,4
+70100292:	1b 4f 80 fc 	addi %d15,%d15,-14332
+70100296:	3b 00 05 90 	mov %d9,80
+7010029a:	d9 66 10 02 	lea %a6,[%a6]8208 <f8002010 <module_writer_end+0x87f01c38>>
+7010029e:	d9 77 88 0c 	lea %a7,[%a7]-14328 <7000c808 <module_writer-0xf37f8>>
+701002a2:	1b 05 80 5f 	addi %d5,%d5,-2048
+701002a6:	1b f6 0f 6e 	addi %d6,%d6,-7937
+701002aa:	1b 0c 00 c6 	addi %d12,%d12,24576
+701002ae:	1b 0d 02 d6 	addi %d13,%d13,24608
+701002b2:	d9 ee 70 75 	lea %a14,[%a14]22000 <af0055f0 <module_writer_end+0x3ef05218>>
+701002b6:	d9 ff 74 75 	lea %a15,[%a15]22004 <af0055f4 <module_writer_end+0x3ef0521c>>
+701002ba:	82 5a       	mov %d10,5
+701002bc:	1b 0e 00 ec 	addi %d14,%d14,-16384
+701002c0:	d9 22 30 36 	lea %a2,[%a2]24816 <f00360f0 <module_writer_end+0x7ff35d18>>
+701002c4:	1b 00 a5 0a 	addi %d0,%d0,-21936
+701002c8:	1b 81 a5 1a 	addi %d1,%d1,-21928
+701002cc:	d9 cc a8 aa 	lea %a12,[%a12]-21848 <af00aaa8 <module_writer_end+0x3ef0a6d0>>
+701002d0:	60 fd       	mov.a %a13,%d15
+701002d2:	74 58       	st.w [%a5],%d8
+701002d4:	74 d2       	st.w [%a13],%d2
+701002d6:	74 49       	st.w [%a4],%d9
+701002d8:	0d 00 80 04 	dsync 
+701002dc:	85 fb 10 00 	ld.w %d11,f0000010 <module_writer_end+0x7feffc38>
+701002e0:	54 63       	ld.w %d3,[%a6]
+701002e2:	74 73       	st.w [%a7],%d3
+701002e4:	0f 53 80 70 	and %d7,%d3,%d5
+701002e8:	df 07 25 ff 	jne %d7,0,70100132 <module_writer+0x132>
+701002ec:	6f 93 06 00 	jz.t %d3,9,701002f8 <module_writer+0x2f8>
+701002f0:	8f f3 01 31 	and %d3,%d3,31
+701002f4:	df 03 09 00 	jeq %d3,0,70100306 <module_writer+0x306>
+701002f8:	85 f3 10 00 	ld.w %d3,f0000010 <module_writer_end+0x7feffc38>
+701002fc:	a2 b3       	sub %d3,%d11
+701002fe:	7f 36 f1 ff 	jge.u %d6,%d3,701002e0 <module_writer+0x2e0>
+70100302:	1d ff 18 ff 	j 70100132 <module_writer+0x132>
+70100306:	60 c3       	mov.a %a3,%d12
+70100308:	8f 32 c0 31 	andn %d3,%d2,3
+7010030c:	01 33 00 36 	addsc.a %a3,%a3,%d3,0
+70100310:	42 d3       	add %d3,%d13
+70100312:	54 37       	ld.w %d7,[%a3]
+70100314:	74 e7       	st.w [%a14],%d7
+70100316:	19 37 04 00 	ld.w %d7,[%a3]4
+7010031a:	68 07       	st.w [%a15]0,%d7
+7010031c:	0d 00 80 04 	dsync 
+70100320:	d9 33 08 00 	lea %a3,[%a3]8
+70100324:	80 37       	mov.d %d7,%a3
+70100326:	5f 37 f6 ff 	jne %d7,%d3,70100312 <module_writer+0x312>
+7010032a:	74 5a       	st.w [%a5],%d10
+7010032c:	54 27       	ld.w %d7,[%a2]
+7010032e:	0b e2 00 b0 	add %d11,%d2,%d14
+70100332:	8f c7 8f 31 	xor %d3,%d7,252
+70100336:	8f 33 c0 31 	andn %d3,%d3,3
+7010033a:	6f 17 05 00 	jz.t %d7,1,70100344 <module_writer+0x344>
+7010033e:	8f 13 40 71 	or %d7,%d3,1
+70100342:	74 27       	st.w [%a2],%d7
+70100344:	8f 23 40 31 	or %d3,%d3,2
+70100348:	74 23       	st.w [%a2],%d3
+7010034a:	54 23       	ld.w %d3,[%a2]
+7010034c:	8f 13 00 71 	and %d7,%d3,1
+70100350:	6f 03 fd ff 	jnz.t %d3,0,7010034a <module_writer+0x34a>
+70100354:	60 03       	mov.a %a3,%d0
+70100356:	3b 00 0a 30 	mov %d3,160
+7010035a:	74 3b       	st.w [%a3],%d11
+7010035c:	60 13       	mov.a %a3,%d1
+7010035e:	74 37       	st.w [%a3],%d7
+70100360:	74 c3       	st.w [%a12],%d3
+70100362:	3b a0 0a 30 	mov %d3,170
+70100366:	74 c3       	st.w [%a12],%d3
+70100368:	0d 00 80 04 	dsync 
+7010036c:	54 27       	ld.w %d7,[%a2]
+7010036e:	8f c7 8f 31 	xor %d3,%d7,252
+70100372:	8f 33 c0 31 	andn %d3,%d3,3
+70100376:	6f 17 05 00 	jz.t %d7,1,70100380 <module_writer+0x380>
+7010037a:	8f 13 40 71 	or %d7,%d3,1
+7010037e:	74 27       	st.w [%a2],%d7
+70100380:	8f 33 40 31 	or %d3,%d3,3
+70100384:	74 23       	st.w [%a2],%d3
+70100386:	54 23       	ld.w %d3,[%a2]
+70100388:	6f 03 ff 7f 	jz.t %d3,0,70100386 <module_writer+0x386>
+7010038c:	85 fb 10 00 	ld.w %d11,f0000010 <module_writer_end+0x7feffc38>
+70100390:	54 63       	ld.w %d3,[%a6]
+70100392:	74 73       	st.w [%a7],%d3
+70100394:	0f 53 80 70 	and %d7,%d3,%d5
+70100398:	df 07 cd fe 	jne %d7,0,70100132 <module_writer+0x132>
+7010039c:	6f 73 06 00 	jz.t %d3,7,701003a8 <module_writer+0x3a8>
+701003a0:	8f f3 01 31 	and %d3,%d3,31
+701003a4:	df 03 09 00 	jeq %d3,0,701003b6 <module_writer+0x3b6>
+701003a8:	85 f3 10 00 	ld.w %d3,f0000010 <module_writer_end+0x7feffc38>
+701003ac:	a2 b3       	sub %d3,%d11
+701003ae:	7f 36 f1 ff 	jge.u %d6,%d3,70100390 <module_writer+0x390>
+701003b2:	1d ff c0 fe 	j 70100132 <module_writer+0x132>
+701003b6:	3b a0 0f 30 	mov %d3,250
+701003ba:	74 43       	st.w [%a4],%d3
+701003bc:	0d 00 80 04 	dsync 
+701003c0:	1b 02 02 20 	addi %d2,%d2,32
+701003c4:	3f 42 86 ff 	jlt.u %d2,%d4,701002d0 <module_writer+0x2d0>
+701003c8:	82 62       	mov %d2,6
+701003ca:	91 10 00 27 	movh.a %a2,28673
+701003ce:	d9 22 80 0c 	lea %a2,[%a2]-14336 <7000c800 <module_writer-0xf3800>>
+701003d2:	74 22       	st.w [%a2],%d2
+701003d4:	1d ff af fe 	j 70100132 <module_writer+0x132>

@@ -1,0 +1,17 @@
+
+docs/diagnostics/route-trial/outer-lap-gap-smooth-1/route.elf:     file format elf32-tricore
+
+
+Disassembly of section .payload:
+
+70102ce0 <route_decide+0x40c>:
+70102ce0:	1b ed fb 2f 	addi %d2,%d13,-66
+70102ce4:	53 42 37 20 	mul %d2,%d2,-140
+70102ce8:	3b 80 57 30 	mov %d3,1400
+70102cec:	91 10 00 27 	movh.a %a2,28673
+70102cf0:	1b 72 8f 21 	addi %d2,%d2,6391
+70102cf4:	0b 32 a0 21 	max %d2,%d2,%d3
+70102cf8:	3b c0 bb 31 	mov %d3,7100
+70102cfc:	0b 32 90 21 	min.u %d2,%d2,%d3
+70102d00:	d9 22 00 1c 	lea %a2,[%a2]-16320 <7000c040 <packed0+0xa679>>
+70102d04:	59 c2 18 00 	st.w [%a12]24 <7000c040 <packed0+0xa679>>,%d2

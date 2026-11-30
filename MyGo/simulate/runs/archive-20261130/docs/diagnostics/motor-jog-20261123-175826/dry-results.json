@@ -1,0 +1,58 @@
+[
+  {
+    "weak": 0,
+    "cross": 0,
+    "pulses": 0,
+    "max_high_ticks": 0,
+    "high_ok": 0,
+    "left_edges": 0,
+    "right_edges": 0,
+    "min_adc": 868,
+    "reason": 3,
+    "final_input": 0,
+    "pin": "P11.9",
+    "supply_lower_V": 7.694
+  },
+  {
+    "weak": 0,
+    "cross": 0,
+    "pulses": 0,
+    "max_high_ticks": 0,
+    "high_ok": 0,
+    "left_edges": 0,
+    "right_edges": 0,
+    "min_adc": 862,
+    "reason": 3,
+    "final_input": 0,
+    "pin": "P11.10",
+    "supply_lower_V": 7.641
+  },
+  {
+    "weak": 0,
+    "cross": 0,
+    "pulses": 0,
+    "max_high_ticks": 0,
+    "high_ok": 0,
+    "left_edges": 0,
+    "right_edges": 0,
+    "min_adc": 855,
+    "reason": 3,
+    "final_input": 0,
+    "pin": "P11.11",
+    "supply_lower_V": 7.579
+  },
+  {
+    "weak": 0,
+    "cross": 0,
+    "pulses": 0,
+    "max_high_ticks": 0,
+    "high_ok": 0,
+    "left_edges": 0,
+    "right_edges": 0,
+    "min_adc": 857,
+    "reason": 3,
+    "final_input": 0,
+    "pin": "P11.12",
+    "supply_lower_V": 7.597
+  }
+]

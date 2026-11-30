@@ -1,0 +1,31 @@
+{
+  "rebuilt": true,
+  "sectors": [
+    {
+      "name": "route",
+      "address": "0xa0000000",
+      "length": 16109,
+      "pages": 512,
+      "sha256": "33cb5ca47fdfce9548fa6d4e4a44c65e1997381d29606a45e4a6f27e11d85289",
+      "payloadSha256": "559cb202205117e532ed2c33f4cb643eaa5334b68e97e39c8e002db5f045e9f5",
+      "boardMatch": true,
+      "virtualReadback": true
+    },
+    {
+      "name": "features",
+      "address": "0xa011c000",
+      "length": 14208,
+      "pages": 444,
+      "sha256": "61189a099a6ce17d861ac798345304b47cab665e3585e7f06ffab709360491f1",
+      "payloadSha256": "eae21937802c6640f22c4a383b8d671c42f70b0f7acd42d29910448cbc0f70ab",
+      "boardMatch": true,
+      "virtualReadback": true
+    }
+  ],
+  "rejections": [
+    "checksum",
+    "bounds",
+    "overlap",
+    "missing_eof"
+  ]
+}

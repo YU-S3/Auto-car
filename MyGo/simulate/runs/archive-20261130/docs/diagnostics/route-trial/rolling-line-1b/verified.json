@@ -1,0 +1,19 @@
+{
+  "previous": "b7b894a654b5b4c21f3e9c216baa0305a367a4ac0dfb9940305d782e9a16a669",
+  "program": "506d4d2d33fe9033495202a28ada67e13225f761bfe499781469145cb7189d6a",
+  "image": "4a5c3fd729fa13a5fa4bf174369ee31a3ef73e843c87104ebd92b73d8f39b3ae",
+  "volts": [
+    8.412380952380952,
+    8.589670329670328
+  ],
+  "bytes": 16384,
+  "readback": "4a5c3fd729fa13a5fa4bf174369ee31a3ef73e843c87104ebd92b73d8f39b3ae",
+  "outputs": [
+    0,
+    0
+  ],
+  "cores": [
+    1,
+    3
+  ]
+}

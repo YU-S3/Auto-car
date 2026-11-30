@@ -1,0 +1,35 @@
+turn trigger x=1325.6 y=-3.7 heading=0.50
+exit handoff x=1700.7 y=707.3 heading=88.03
+exit 503 ms, heading 90.13 deg, records 142
+fan 750 permille during 363 powered updates
+lag plant yaw=1.00 wheel_gain=1.00: entry 24.04 rps, turn 22.83 rps, turn 544 ms; entry max est. offset 7.5 mm, exit peak 90.62 deg
+coast pose 1719.1 2034.0 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+turn trigger x=1325.5 y=-3.8 heading=0.52
+exit handoff x=1734.3 y=800.4 heading=87.87
+exit 503 ms, heading 91.49 deg, records 148
+fan 750 permille during 375 powered updates
+lag plant yaw=0.85 wheel_gain=1.00: entry 24.03 rps, turn 22.95 rps, turn 605 ms; entry max est. offset 7.2 mm, exit peak 92.81 deg
+coast pose 1718.5 2126.3 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+turn trigger x=1325.5 y=-3.6 heading=0.50
+exit handoff x=1675.6 y=611.7 heading=87.69
+exit 503 ms, heading 89.30 deg, records 135
+fan 750 permille during 350 powered updates
+lag plant yaw=1.15 wheel_gain=1.00: entry 24.04 rps, turn 22.96 rps, turn 478 ms; entry max est. offset 7.5 mm, exit peak 89.29 deg
+coast pose 1719.6 1927.8 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+turn trigger x=1325.1 y=-4.4 heading=0.48
+exit handoff x=1703.8 y=710.1 heading=87.97
+exit 503 ms, heading 90.22 deg, records 144
+fan 750 permille during 367 powered updates
+lag plant yaw=1.00 wheel_gain=0.90: entry 24.25 rps, turn 22.66 rps, turn 554 ms; entry max est. offset 8.2 mm, exit peak 91.14 deg
+coast pose 1718.4 2039.7 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+turn trigger x=1331.5 y=-3.2 heading=0.46
+exit handoff x=1706.3 y=718.7 heading=88.17
+exit 503 ms, heading 90.53 deg, records 142
+fan 750 permille during 362 powered updates
+lag plant yaw=1.00 wheel_gain=1.10: entry 23.86 rps, turn 23.00 rps, turn 544 ms; entry max est. offset 6.9 mm, exit peak 90.78 deg
+coast pose 1719.6 2041.5 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults

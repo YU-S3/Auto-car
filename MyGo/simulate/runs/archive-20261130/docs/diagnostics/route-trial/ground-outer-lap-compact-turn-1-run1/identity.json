@@ -1,0 +1,51 @@
+{
+  "time": "2026-11-27T14:39:05.432111+08:00",
+  "chip": "0x5476852",
+  "latched": [
+    1381254460,
+    356,
+    356,
+    2016086454,
+    6,
+    4
+  ],
+  "raw": {
+    "last-capture": [
+      "0x60004000",
+      48000,
+      "ba6ce5a26bc1e2991dcdee8bcfa09be26d97d20a9cd5da9316b63ed2c1109cc3"
+    ],
+    "vsync": [
+      "0x60010100",
+      20,
+      "1b81b2a350459382d745d9de0bc580109afde918414fba568a0260abb49a8501"
+    ],
+    "state": [
+      "0x7000c000",
+      256,
+      "b17e9704e03ee8b8bd6b3bd06d5d08b9dc839b7179533a82913e7bc948deddc6"
+    ],
+    "decision-ring": [
+      "0x7000c400",
+      512,
+      "d3abba260a9d2fa1732852a2c058d268c2b5f7c64c01e2b44a409cd6568fa104"
+    ],
+    "motion-ring": [
+      "0x70006000",
+      16128,
+      "4dc9916426e2c01637e737bdd9f8107123a7cde7f12738e4136e72a6edd93500"
+    ],
+    "icon-ring": [
+      "0x7000c800",
+      444,
+      "b9b1cd1c8445aa5d5d5ed56a747fc70000d7d0c92c34adbc9e92aa00004f2ead"
+    ],
+    "last-frame": [
+      "0x70003000",
+      11520,
+      "80b2b5b63794a25babdf1916383070965d8d413c047f3c098ef894b437f2c8bf"
+    ]
+  },
+  "s0": "5a436a5a373f983ca9d55055b5e48e70612789f2443f2dd4839d5cfac905c1e2",
+  "s7": "f18669305684df115282a7c879bb78ae3f1158ada3df70c2ba61a393a77c02bc"
+}
