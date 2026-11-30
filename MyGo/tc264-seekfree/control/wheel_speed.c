@@ -45,6 +45,9 @@ static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
     int feed_div=prof->feed_div>0?prof->feed_div:115;
     int feed=52+target/feed_div;
     int prop_div=prof->cruise_mrps>15000?185:145;
+#if MYGO_NUMBERED_COURSE
+    prop_div=65;
+#endif
     int proportional=error/prop_div;
 
     /* 1/4 的起转底噪补偿需由持续欠速 (deficit_ms 0..100ms) 赚取，避免滚动中因单次编码器慢采样误触跳变 */
@@ -69,6 +72,9 @@ static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
     int max_step_per_ms=prof->cruise_mrps>15000?8:3;
     int rise_limit=w->duty+max_step_per_ms*bound(dt,1,12);
     int release=(actual>2*target+500 || target<500)?0:bound(w->duty-dt,0,RUN_DUTY_LIMIT);
+#if MYGO_NUMBERED_COURSE
+    release=0;
+#endif
     w->duty=bound(bound(duty,floor,RUN_DUTY_LIMIT),release,rise_limit);
 
     w->sign_ms=bound(w->sign_ms+dt,0,1000);
