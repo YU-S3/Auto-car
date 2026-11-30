@@ -15,6 +15,8 @@ typedef struct {
 #include "numbered_speed.inc"
 enum { LAST = sizeof path / sizeof path[0] - 1, BENDS = 22 };
 static const float circumference = .023f * 3.14159265f, half_track = .071f;
+/* Ground travel per mean wheel revolution, from the 1.70 m push and video fit. */
+static const float rolling_per_rev=1.0540771f*.5f*(.0000186383f*4002+.0000186040f*4209);
 static float clip(float v,float low,float high) { return fminf(high,fmaxf(low,v)); }
 
 typedef struct { float x, y, heading, curvature, speed; } Reference;
@@ -40,23 +42,33 @@ static float station(CourseFollower *f) {
         ++f->edge;
     }
 }
-static float wheel_velocity(Reference ref,int side) {
-    return ref.speed*(1+(side?1:-1)*half_track*ref.curvature);
-}
 
 void course_control(CourseFollower *f,RouteControl *r,RouteView v,
                     const int delta[2],const int wheel_mrps[2],int yaw_cdps,
-                    unsigned now,int dt,int fresh_line,int goal[2]) {
+                    unsigned now,int dt,int fresh_line,unsigned frame,int powered,int goal[2]) {
     goal[0]=goal[1]=0;
     if(!f->initialized) {
         f->x=.001f*path[0].x_mm; f->y=.001f*path[0].y_mm;
-        f->pace=f->pace_limit=1.f;
+        f->previous_heading=3.14159265f;
         f->initialized=1; f->start_ms=f->last_seen_ms=now;
     }
-    float ds=.5f*circumference*((float)delta[0]/LEFT_COUNTS_PER_REV+(float)delta[1]/RIGHT_COUNTS_PER_REV);
+    /* Manual 1.70 m push and overhead registration, separate left/right rolling distances.
+     * Estimate the direction of travel with the measured velocity response. */
+    float seconds=.001f*dt;
+    float ds=.5f*(delta[0]*.0000186383f+delta[1]*.0000186040f);
     float angle=3.14159265f-r->heading_mdeg*(3.14159265f/180000.f);
-    float co=cosf(angle),si=sinf(angle);
-    f->x+=ds*co; f->y+=ds*si; f->travel+=fabsf(ds);
+    float mid=.5f*(angle+f->previous_heading);
+    f->previous_heading=angle;
+    float rolling=ds/seconds;
+    float tau=.005f+.06443f*clip((fabsf(rolling)-.6f)/2.3f,0,1);
+    if(!powered) tau=.015f;
+    float decay=expf(-seconds/tau), lag=tau*(1-decay);
+    float vx=1.05408f*rolling*cosf(mid), vy=1.05408f*rolling*sinf(mid);
+    f->x+=vx*seconds+(f->vx-vx)*lag;
+    f->y+=vy*seconds+(f->vy-vy)*lag;
+    f->vx=vx+(f->vx-vx)*decay;
+    f->vy=vy+(f->vy-vy)*decay;
+    f->travel+=fabsf(ds);
     float s=station(f);
     const Knot *edge=&path[f->edge];
     r->corners=edge->completed;
@@ -67,6 +79,11 @@ void course_control(CourseFollower *f,RouteControl *r,RouteView v,
         while(f->next_bend<LAST && !path[f->next_bend].turning) ++f->next_bend;
         if(edge->completed<BENDS) phase=path[f->next_bend].station_mm-s<320?APPROACH:STRAIGHT;
     }
+    if(edge->turning) f->bend_end_mm=(int)s;
+    if(!edge->turning && edge->completed && s-f->bend_end_mm<170) {
+        phase=PIVOT;
+        r->corners=edge->completed-1;
+    }
     if(phase!=r->phase) { r->age_ms=0; r->pivot_start_mdeg=r->heading_mdeg; }
     r->phase=phase; r->age_ms+=dt;
     if(edge->turning) r->turn_dir=edge->turning;
@@ -74,64 +91,82 @@ void course_control(CourseFollower *f,RouteControl *r,RouteView v,
     if(now-f->last_seen_ms>440 || f->travel-f->last_seen_travel>.38f) { trip(r,NO_LINE); return; }
     if(now-f->start_ms>120000) { trip(r,TIME_LIMIT); return; }
     Reference here=reference(f->edge,s);
+    /* Anchor the transverse coordinate once per clean near/far stripe.
+     * Use only a straight with a clear sightline; components and crossing arms
+     * stay with inertial odometry until a continuous stripe returns. */
+    if(frame!=f->used_frame) {
+        f->used_frame=frame;
+        float relative=remainderf(angle-here.heading,2*3.14159265f);
+        if(fresh_line && !edge->turning && phase!=PIVOT && v.valid==1 &&
+           v.support>=42 && v.elbow_y<0 && v.side_y<0 && abs(v.near_x-v.far_x)<9 &&
+           fabsf(relative)<.16f && path[f->next_bend].station_mm-s>160) {
+            float normal_x=-sinf(here.heading), normal_y=cosf(here.heading);
+            float near_offset=.0704f*sinf(relative)+.00293f*(v.near_x-45)*cosf(relative);
+            float cross=(f->x-here.x)*normal_x+(f->y-here.y)*normal_y;
+            float correction=clip(-.20f*(near_offset+cross),-.004f,.004f);
+            f->x+=normal_x*correction;
+            f->y+=normal_y*correction;
+        }
+    }
     float dx=here.x-f->x, dy=here.y-f->y;
     if(dx*dx+dy*dy>.18f*.18f) { trip(r,DISTANCE); return; }
     float actual=(wheel_mrps[0]+wheel_mrps[1])*.0005f*circumference;
-    /* A sustained discrepancy between encoder-predicted yaw and body gyro
-     * is observable when the turn uses more grip than the floor provides.
-     * Carry that evidence forward to the subsequent turns of this lap. */
-    float wheel_yaw=((float)delta[1]/RIGHT_COUNTS_PER_REV-(float)delta[0]/LEFT_COUNTS_PER_REV)
-                   *circumference*1000/(dt*2*half_track);
-    f->encoder_yaw+=(wheel_yaw-f->encoder_yaw)*.25f; /* match body gyro filter */
-    wheel_yaw=f->encoder_yaw;
-    float body_yaw=yaw_cdps/5729.58f;
-    if(actual>.55f && fabsf(wheel_yaw)>5.f && wheel_yaw*body_yaw>0 &&
-       fabsf(body_yaw)<.80f*fabsf(wheel_yaw)) {
-        f->understeer_ms+=dt;
-        if(f->understeer_ms>=22) {
-            float scale=sqrtf(.88f*fabsf(actual*body_yaw)/(.001f*COURSE_LATERAL_MM_S2));
-            f->pace_limit=fminf(f->pace_limit,clip(scale,.58f,1.f));
-        }
-    } else f->understeer_ms=0;
-    f->pace=fmaxf(f->pace_limit,f->pace-.0025f*dt);
+    f->mean_rps=actual/circumference;
     if(path[LAST].station_mm-s<16 || f->finish_ms) {
         f->finish_ms+=dt;
         r->left_command=r->right_command=0;
         if(fabsf(actual)<.018f && f->finish_ms>=80) r->phase=PARKED;
         return;
     }
-    float preview=clip(.004f*actual,.001f,.022f);
+    float preview=clip(.010f*actual,.003f,.024f);
     float at=fmaxf(s+1000*preview,4);
     Reference ref=reference(f->edge,at);
     Reference next=reference(f->edge,at+15);
-    ref.speed*=f->pace;
-    next.speed*=f->pace;
-    float error=remainderf(angle-ref.heading,2*3.14159265f);
+    float ground_speed=hypotf(f->vx,f->vy);
     float lateral=sinf(here.heading)*dx-cosf(here.heading)*dy;
-    float steer=9.f*error+clip(22.f*lateral,-1.6f,1.6f);
+    float yaw_ff=ref.curvature*ground_speed;
+    /* The chassis must point inside a rolling bend while its velocity vector lags. */
+    float body_lead=atanf(tau*yaw_ff);
+    float error=remainderf(angle-ref.heading+body_lead,2*3.14159265f);
+    float steer=12.f*error+clip(30.f*lateral,-2.f,2.f);
     if(phase==STRAIGHT && fresh_line && v.valid==1 && v.support>=38 &&
        abs(v.near_x-45)<14 && abs(v.far_x-45)<18)
-        steer+=clip((45-v.near_x)*.021f+(45-v.far_x)*.014f,-.34f,.34f);
-    float omega=clip(ref.speed*ref.curvature+steer,-24.f,24.f);
+        steer+=clip((45-v.near_x)*.012f+(45-v.far_x)*.008f,-.18f,.18f);
+    float lead_next=atanf(tau*next.curvature*ground_speed);
+    float omega=clip(yaw_ff+steer+clip((lead_next-body_lead)*ground_speed/.015f,-5.f,5.f),-18.f,18.f);
+    float slope=clip((omega-f->yaw_goal)/seconds,-160.f,160.f);
+    f->yaw_slope+=(slope-f->yaw_slope)*seconds/(.012f+seconds);
+    f->yaw_goal=omega;
     r->yaw_goal=(int)(omega*5729.58f);
     float diff_mps=(omega+clip(.65f*(omega-yaw_cdps/5729.58f),-1.5f,1.5f))*half_track;
+    f->target_rps=ref.speed/rolling_per_rev;
+    f->accel_rps2=clip((next.speed-ref.speed)*ground_speed/(.015f*rolling_per_rev),-400.f,500.f);
+    f->speed_integral=clip(f->speed_integral+(f->target_rps-f->mean_rps)*seconds,-1.5f,1.5f);
     for(int i=0;i<2;++i) {
-        float speed=ref.speed+(i?diff_mps:-diff_mps);
-        goal[i]=(int)(1000*clip(speed/circumference,0,NUMBERED_WHEEL_LIMIT_MRPS*.001f));
-        f->acceleration[i]=clip((wheel_velocity(next,i)-wheel_velocity(ref,i))*
-                               fmaxf(actual,.15f)/(.015f*circumference),-420.f,620.f);
+        float speed=f->target_rps*circumference+(i?diff_mps:-diff_mps);
+        goal[i]=(int)(1000*clip(speed/circumference,.05f,NUMBERED_WHEEL_LIMIT_MRPS*.001f));
     }
     r->left_command=goal[0]; r->right_command=goal[1];
 }
 
-/* Static and dynamic feedforward in permille, added to the encoder PI.
- * Nominal wheel gains (rps / unit duty), time constants and dead bands
- * come from this car's calibrated straight/turn fits at 8.3 V. */
-int course_wheel_trim(const CourseFollower *f,int side,int pivot,int goal,int cv) {
-    const float gain=pivot?(side?146.44f:240.f):(side?212.02f:234.32f);
-    const float tau=pivot?(side?.11f:.12f):(side?.21f:.23f);
-    float dead=pivot && !side?84.f:51.f;
-    float effort=dead+(goal+1000*tau*f->acceleration[side])*830.f/(gain*fmaxf(cv,720));
-    return (int)clip(effort,-300,750)-(52+goal/215);
+/* Track mean encoder speed with feedforward and PI. Allocate differential
+ * effort separately from measured yaw, within per-wheel traction limits. */
+void course_allocate(const CourseFollower *f,int pivot,int yaw_cdps,int cv,int duty[2]) {
+    float wheel_gain=pivot?134.f:124.f;
+    float motor_tau=pivot?.050f:.100f;
+    float mean=(f->target_rps+motor_tau*f->accel_rps2+.85f*(f->target_rps-f->mean_rps)+3.f*f->speed_integral)
+             *830.f/(wheel_gain*fmaxf(cv,720))+(pivot?.023f:0.f);
+    mean=clip(mean,0.f,.70f);
+    float blend=clip((f->mean_rps-8.f)/32.f,0,1);
+    float gain=pivot?79.45f-1.72f*blend:1.f;
+    float tau=pivot?.0625f+.1691f*blend:.012f;
+    float rate=yaw_cdps/5729.58f;
+    float torque=f->yaw_goal+tau*(f->yaw_slope+12.f*(f->yaw_goal-rate));
+    float offset=pivot?.16753f:-.19390f;
+    float span=2*fminf(mean,.75f-mean);
+    if(!pivot) span=fminf(span,.115f);
+    float diff=clip(torque*830.f/(gain*fmaxf(cv,720))-offset*mean,-span,span);
+    duty[0]=(int)(1000*(mean-.5f*diff)+.5f);
+    duty[1]=(int)(1000*(mean+.5f*diff)+.5f);
 }
 #endif
