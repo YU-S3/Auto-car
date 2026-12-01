@@ -281,7 +281,7 @@ int main(void)
     assert(rx.cam_sequence == 12u && rx.view.valid == COMPONENT_STEM);
 
     ControlHintMailbox hbox = {0};
-    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 0, 200, 48000, 180000, 0, 1, fake_ms, 99u, true};
+    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 0, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u};
     ControlHint h_out = {0};
     control_hint_publish(&hbox, &h_in);
     assert(control_hint_read(&hbox, &h_out));

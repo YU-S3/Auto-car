@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,10 +40,10 @@ def audit(run,vertices,gates):
                 break
         else: break
     turns=[]; i=0
+    turn_gate_radius_m = .16
     for n,((x,y),direction) in enumerate(zip(vertices[1:-1],TURNS),1):
-        # From the first physical approach through the first physical exit
-        # of each gate, measure signed chassis rotation independently of firmware.
-        inside=lambda f: math.hypot(f['x']-x,f['y']-y)<.16
+        # Use the same physical gate for rotation, timing and sampled yaw rate.
+        inside=lambda f: math.hypot(f['x']-x,f['y']-y)<turn_gate_radius_m
         while i<len(frames) and not inside(frames[i]): i+=1
         if i==len(frames): break
         a=i
@@ -50,7 +51,11 @@ def audit(run,vertices,gates):
         if i==len(frames): break
         angle=math.degrees(frames[a]['h']-frames[i]['h'])
         ok=50<angle*(1 if direction=='L' else -1)<128
-        turns.append(dict(turn=n,direction=direction,t=frames[i]['t'],yaw_deg=round(angle,1),passed=ok))
+        entry_s, exit_s = frames[a]['t'], frames[i]['t']
+        peak_yaw = max((abs(f['yaw']) for f in frames[a:i] if 'yaw' in f), default=None)
+        turns.append(dict(turn=n,direction=direction,t=exit_s,yaw_deg=round(angle,1),passed=ok,
+                          gate_entry_s=entry_s,gate_duration_s=round(exit_s-entry_s,4),
+                          gate_peak_abs_yaw_dps=round(peak_yaw,3) if peak_yaw is not None else None))
         if not ok: break
     last=frames[-1]
     parked=(last['phase']==5 and not last['fault'] and last['corners']==22 and
@@ -142,10 +147,13 @@ def ideal_travel_floor(profile, cruise_rps, diameter, track, lateral_limit):
     return round(floor,3)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--lab',type=Path,required=True)
+    p=argparse.ArgumentParser(description=__doc__, epilog=(
+        'Both output modes use external Track Lab to compile a temporary source tree from committed HEAD.'))
+    p.add_argument('--lab',type=Path,required=True,help='Directory of the full external Track Lab')
     p.add_argument('--scratch',type=Path,help='Run once, write an unpublished diagnostic to this directory')
-    p.add_argument('--profile',choices=['balanced40','sprint40','field-sprint40','probe50'],default='field-sprint40')
+    p.add_argument('--profile',choices=['balanced40','sprint40','field-sprint40','probe50'],default='field-sprint40',
+                   help='Select the 40/50 rps replay preset and the table generator profile when --table is omitted')
+    p.add_argument('--table',type=Path,help='Use an existing numbered_speed.inc verbatim in the temporary build')
     p.add_argument('--lateral-limit',type=float,help='Optional plant body lateral acceleration cap in m/s²')
     p.add_argument('--camera-timing',choices=['sprint','field'],default='field',
                    help='Use calibrated ground-model timing or the historical 15 ms sprint comparison')
@@ -156,6 +164,8 @@ def main():
     p.add_argument('--gyro-limit-dps',type=float,default=1000.0,
                    help='Simulated gyroscope saturation limit in deg/s')
     args=p.parse_args()
+    if args.table is not None and not args.table.is_file():
+        p.error(f'--table must name an existing file: {args.table}')
     lab=args.lab.resolve()
     sys.path.insert(0,str(lab))
     import mygo
@@ -181,14 +191,25 @@ def main():
     batch=lab/'output/mygo-runs'/(stamp.strftime('%Y%m%d-%H%M%S')+'-'+rev[:7]+'-numbered-'+uuid4().hex[:6])
     with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory(dir=lab/'output') as staging:
         tree,_,_,guard=mygo.sources(Path(tmp),rev,PROJECT)
-        from plan_numbered_speed import generate,PROFILES
-        params=PROFILES[args.profile]
-        generate(*params[:6],tree/'control/numbered_speed.inc',params[6],vertices,cfg if args.profile=='field-sprint40' else None)
+        table=tree/'control/numbered_speed.inc'
+        if args.table is None:
+            from plan_numbered_speed import generate,PROFILES
+            params=PROFILES[args.profile]
+            generate(*params[:6],table,params[6],vertices,cfg if args.profile=='field-sprint40' else None)
+            planner_sha256=sha(Path(__file__).with_name('plan_numbered_speed.py'))
+        else:
+            shutil.copyfile(args.table,table)
+            planner_sha256=None
+        profile_sha256=sha(table)
         exe=mygo.build(Path(tmp),tree,1,guard,True,numbered_course=True)
         stage=Path(staging)/'batch'
         dest=args.scratch or stage/'run-01'
         dest.mkdir(parents=True,exist_ok=True)
-        label={'balanced40':'40 圈/秒 · 15 秒目标','sprint40':'40 圈/秒 · 冲刺对照','field-sprint40':'40 圈/秒 · d481535 冲刺实测适配','probe50':'50 圈/秒 · 10 秒探索'}[args.profile]
+        if args.table is None:
+            label={'balanced40':'40 圈/秒 · 15 秒目标','sprint40':'40 圈/秒 · 冲刺对照',
+                   'field-sprint40':'40 圈/秒 · d481535 冲刺实测适配','probe50':'50 圈/秒 · 10 秒探索'}[args.profile]
+        else:
+            label=f'{args.profile} · 固定速度表 {profile_sha256[:8]}'
         label+=f' · 相机 {cfg["camera_period_ms"]} ms / 帧龄 {cfg["capture_age_ms"]} ms'
         label+=f' · IMU {cfg["imu_period_ms"]:g} ms / ±{cfg["gyro_limit_dps"]:g}°/s'
         if args.lateral_limit:label+=f' · 侧向上限 {args.lateral_limit:g} m/s²'
@@ -197,12 +218,24 @@ def main():
         if args.yaw_response: label+=f' · 偏航响应 {args.yaw_response:.0%}'
         scenario=dict(label=f'MyGo {rev[:7]} · {course["id"]} · 红线 1–24 · {label}',version=rev,enabled=1,
                       press_s3=True,limit_ms=100000,high_speed=True,clock_step_ms=1,trace_period_ms=5)
+        provenance=dict(revision=rev,speed_profile=args.profile,camera_timing=args.camera_timing,
+                        table_source='fixed' if args.table is not None else 'generated',
+                        table_filename=args.table.name if args.table is not None else table.name,
+                        profile_sha256=profile_sha256,planner_sha256=planner_sha256,
+                        plant_sha256=sha(lab/'plant.py'),host_executable_sha256=sha(exe),
+                        model_sha256=sha(lab/'ground-model.json'),map_id=course['id'],
+                        course_sha256=sha(lab/'maps'/course['id']/'course.json'),
+                        runner_sha256=sha(Path(__file__)),texture_sha256=sha(lab/course['texture']),
+                        clock_step_ms=scenario['clock_step_ms'],trace_period_ms=scenario['trace_period_ms'],
+                        imu_period_ms=cfg['imu_period_ms'],gyro_limit_dps=cfg['gyro_limit_dps'])
         case='mygo-numbered-50' if args.profile=='probe50' else 'mygo-numbered-40'
         run=mygo.simulate(exe,cfg,dest,case,scenario,None if args.scratch else compile_probe(Path(tmp),tree))
         result=audit(run,vertices,gates)
         result.update(driving_metrics(run,vertices))
-        result['ideal_fixed_path_floor_at_1g_s']=ideal_travel_floor(tree/'control/numbered_speed.inc',
+        result['ideal_fixed_path_floor_at_1g_s']=ideal_travel_floor(table,
                     50 if args.profile=='probe50' else 40,cfg['diameter_m'],cfg['effective_track_m'],9.81)
+        result['provenance']=provenance
+        run['provenance']=provenance
         times={g['marker']:g['t'] for g in result['gates']}
         markers=[dict(x=x,y=y,t=times.get(n)) for n,(x,y,_) in enumerate(gates,1)]
         run['numbered_course']=dict(gates=result['gates'],markers=markers,turns=TURNS,
@@ -221,14 +254,8 @@ def main():
             assert len(run['vision']) and all((dest/(run['atlas']+f'-{i}.jpg')).is_file()
                        for i in {f['tile']//128 for f in run['frames'] if 'tile' in f})
             metadata=dict(batch_time=stamp.strftime('%Y-%m-%d %H:%M:%S'),ordinal=1,started_at=stamp.isoformat(),
-                          speed_profile=args.profile,camera_timing=args.camera_timing,profile_sha256=sha(tree/'control/numbered_speed.inc'),
-                          plant_sha256=sha(lab/'plant.py'),
-                          host_executable_sha256=sha(exe),model_sha256=sha(lab/'ground-model.json'),
-                          map_id=course['id'],course_sha256=sha(lab/'maps'/course['id']/'course.json'),
-                          runner_sha256=sha(Path(__file__)),planner_sha256=sha(Path(__file__).with_name('plan_numbered_speed.py')),
-                          texture_sha256=sha(lab/course['texture']),clock_step_ms=1,trace_period_ms=5,
-                          imu_period_ms=args.imu_period_ms,gyro_limit_dps=args.gyro_limit_dps,
-                          revision_time=int(subprocess.check_output(['git','show','-s','--format=%ct',rev],cwd=PROJECT)))
+                          revision_time=int(subprocess.check_output(['git','show','-s','--format=%ct',rev],cwd=PROJECT)),
+                          **provenance)
             entry=save_trial(dest,batch/dest.name,run,metadata)
             publish_batch(stage,batch,[entry])
             print(batch/'run-01/index.html')

@@ -150,7 +150,9 @@ static void publish_control_hint(const Vehicle *v)
         v->route.turn_dir,
         v->fresh_view_ms,
         v->reset_gen,
-        v->camera_ready
+        v->camera_ready,
+        v->course.search_bend, v->course.exit_near_hint, v->course.exit_far_hint,
+        v->yaw_cdps, v->last_tick
     };
     control_hint_publish(&hint_mbox, &hint);
 }
@@ -162,6 +164,7 @@ static void stop(Vehicle *v, enum Fault fault)
     board_drive_cut();
     v->duty[0] = v->duty[1] = v->fan_duty = 0;
     v->target[0] = v->target[1] = 0;
+    v->course.speed_integral = 0.f;
     v->fan_ramp_ms = 0;
     cpu0_shutdown = 1u;
     MYGO_DSYNC();
@@ -260,6 +263,10 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
 {
     RouteControl *route = &v->route;
     int goal[2] = {0};
+    const int cpr[2] = {LEFT_COUNTS_PER_REV, RIGHT_COUNTS_PER_REV};
+#if !MYGO_ROUTE_PLAN_MODE
+    for (int i = 0; i < 2; ++i) wheel_observe(&v->wheel[i], delta[i], cpr[i], dt);
+#endif
     if (active) {
 #if MYGO_ROUTE_PLAN_MODE
         if (now - v->photo_line_ms > 440u) { stop(v, NO_LINE); return; }
@@ -295,14 +302,15 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         }
 #else
         int speeds[2] = {v->wheel[0].speed, v->wheel[1].speed};
-        int line = v->view.valid && now - v->last_decision <= 35u;
-        course_control(&v->course, route, v->view, delta, speeds, v->filtered_yaw,
+        int line = v->view.valid && sample_is_fresh(v->last_decision, now, VISION_INTERVAL_MS + 25u);
+        course_control(&v->course, route, v->view, delta, speeds, v->yaw_cdps,
                        now, dt, line, v->frame_sequence, v->duty[0] || v->duty[1], goal);
 #endif
         if (route->phase >= PARKED) {
             board_drive_cut();
             v->duty[0] = v->duty[1] = v->fan_duty = 0;
             v->target[0] = v->target[1] = 0;
+            v->course.speed_integral = 0.f;
             record_trace(v, now, cv);
             return;
         }
@@ -316,7 +324,9 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         return;
     }
 
-    /* 对非零目标进行稳态和速限幅与加减速斜率限制（规划路径自行统筹制动距离） */
+#if MYGO_ROUTE_PLAN_MODE
+    /* Photo route uses the independent wheel PI. The numbered route shapes
+     * its mean and yaw references before the single course allocator. */
     if (goal[0] || goal[1]) {
         RouteView recent = v->view;
         if (!sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) recent.valid = 0;
@@ -332,17 +342,23 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     const bool line_load = !route->misses && (v->view.valid || route->phase == APPROACH) && route->phase != PIVOT;
     const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal != 0;
     const bool turn_left = route->turn_dir >= 0;
-    const int cpr[2] = {LEFT_COUNTS_PER_REV, RIGHT_COUNTS_PER_REV};
+#endif
     int previous_total = v->duty[0] + v->duty[1];
     int previous_stall[2] = {v->wheel[0].stall_ms, v->wheel[1].stall_ms};
     for (int i = 0; i < 2; ++i) {
         WheelLoop *wheel = &v->wheel[i];
+#if MYGO_ROUTE_PLAN_MODE
         int requested;
         int breakaway = line_load ? (i ? RIGHT_BREAKAWAY : LEFT_BREAKAWAY) : 0;
         if (corner_load) breakaway = ((i == 1) == turn_left) ? OUTER_BREAKAWAY : 90;
         int trim = i ? -balance : balance;
         v->duty[i] = speed_update(wheel, goal[i], delta[i], cpr[i], dt, trim, breakaway, &requested);
         v->target[i] = requested;
+#else
+        wheel_record_target(wheel, goal[i], dt);
+        v->target[i] = goal[i];
+        v->duty[i] = 0;
+#endif
         if (goal[i] && wheel->speed * wheel->sign < -1600 && wheel->sign_ms > 220) {
             stop(v, WRONG_WAY);
             return;
@@ -351,11 +367,11 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     if (!active) return;
 
     /* 按实测 0.8 V / 总占空比压降模型对双轮总占空比做增量预算限流，防止拉低电压误触 7.20 V 停驱 */
+    int budget = clamp_int(previous_total + (cv - 738) * 12, 0, 2 * RUN_DUTY_LIMIT);
 #if !MYGO_ROUTE_PLAN_MODE
     if (goal[0] && goal[1])
-        course_allocate(&v->course, route->phase == PIVOT, v->yaw_cdps, cv, v->duty);
+        course_allocate(&v->course, v->yaw_cdps, cv, budget, dt, v->duty);
 #endif
-    int budget = clamp_int(previous_total + (cv - 738) * 12, 0, 2 * RUN_DUTY_LIMIT);
     int demand = v->duty[0] + v->duty[1];
     if (demand > budget) {
         for (int i = 0; i < 2; ++i) {
@@ -460,6 +476,16 @@ bool vehicle_vision_step(uint32_t now)
     if (captured) {
         w->last_camera_seq = sequence;
         pkt.cam_sequence = sequence;
+#if !MYGO_ROUTE_PLAN_MODE
+        if (hint.exit_bend) {
+            /* A paired result reports the second field's completion time. */
+            pkt.exit_stripe = vision_exit_stripe(has_next ? next_frame : frame,
+                                                hint.exit_near_hint, hint.exit_far_hint);
+            pkt.exit_bend = hint.exit_bend;
+            unsigned lag = hint.sampled_ms - completed;
+            if (lag <= CAMERA_WAIT_MS) pkt.sampled_heading -= hint.yaw_cdps * (int)lag / 100;
+        }
+#endif
         RouteView view = {0, 48, 48, -1, -1, -1, 0, 0};
         int icon = 0;
         int dir = hint.turn_dir < 0 ? -1 : 1;
@@ -593,17 +619,26 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
 #endif
     }
 
+    if (pkt.captured && pkt.cam_sequence == v->frame_sequence) return;
     v->last_decision = now;
     v->view = pkt.view;
     v->route.paired_edges = pkt.paired_edges;
     if (pkt.captured) {
         v->frame_sequence = pkt.cam_sequence;
+#if !MYGO_ROUTE_PLAN_MODE
+        if (pkt.exit_bend) {
+            v->course.exit_observation = (CourseExitObservation){
+                pkt.exit_stripe, pkt.cam_sequence, pkt.completed_ms, pkt.exit_bend, pkt.sampled_heading
+            };
+        }
+#endif
         v->frames++;
     }
 
     int cv = board_battery_cv();
     uint32_t decide_now = board_now_ms();
-    bool usable = pkt.captured && (v->route.phase != WAIT || imu_ready(v, decide_now));
+    bool pkt_fresh = pkt.captured && sample_is_fresh(pkt.completed_ms, decide_now, CAMERA_WAIT_MS + 40u);
+    bool usable = pkt_fresh && (v->route.phase != WAIT || imu_ready(v, decide_now));
     int was_wait = v->route.phase == WAIT;
     if (was_wait)
         route_decide_timed(&v->route, v->view, usable, board_key_pressed(), cv,
@@ -641,7 +676,7 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     if (usable && v->view.valid && !v->route.misses &&
         (v->route.phase == STRAIGHT || v->route.phase == FINAL_LINE))
         v->route.guide_heading = pkt.sampled_heading;
-    if (pkt.captured)
+    if (pkt_fresh)
         v->fresh_view_ms = pkt.completed_ms;
 
     if (v->route.phase >= PARKED) {

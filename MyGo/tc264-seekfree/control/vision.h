@@ -28,6 +28,12 @@ typedef struct {
     int support;    /* 中远近有效跟踪行数 (y=50..110) */
 } RouteView;
 
+/* 出弯线参考列 (y=98, y=58) 及两端实测支撑行数。
+ * far_support=0 表示无有效出线；near_support=0 时 near_x 为远端外推，可能超出图像。 */
+typedef struct {
+    int near_x, far_x, far_support, near_support;
+} ExitStripe;
+
 enum { PAIRED_GAP=5, COMPONENT_STEM=6 };  /* RouteView.valid 扩展取值：双场断线间隙 / 元件窄茎 */
 enum { FIND_EXIT=1, FIND_COMPONENT=2, FIND_FAR_ONLY=4 }; /* vision_analyse 的搜索模式位掩码 */
 
@@ -72,6 +78,9 @@ int vision_fit_centerline(const Pixel *im, const int thresh[3],
 int vision_fit_centerline_opts(const Pixel *im, const int thresh[3], int far_only,
                                int *near_x, int *far_x, int *support_out,
                                void (*service)(void));
+
+/* 在 near_hint (y=98) 与 far_hint (y=58) 定义的走廊内，自远向近验证出弯引导线。 */
+ExitStripe vision_exit_stripe(const Pixel *im, int near_hint, int far_hint);
 
 /* 通用四方向路口/拐点检测（含自适应矩形框、框外臂延伸验证及二极管否决） */
 JunctionView vision_detect_junction(const Pixel *im, const RouteView *v,

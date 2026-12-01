@@ -38,6 +38,10 @@ int sample_is_fresh(unsigned completed, unsigned checked, unsigned limit);
 /* 计算左右轮转速误差不平衡度，输出 [-6, +6]‰ 的小幅交叉微调量 */
 int wheel_balance(const WheelLoop wheel[2], const int goal[2]);
 
+/* Keep the numbered allocator's encoder and direction state current without running a second PI. */
+void wheel_observe(WheelLoop *w, int steps, int cpr, int dt);
+void wheel_record_target(WheelLoop *w, int goal, int dt);
+
 /* 更新单轮滤波转速并运行带前馈、积分抗饱和与正向斜率限幅的 PI 闭环，返回占空比 (‰) */
 int speed_update(WheelLoop *w, int goal, int steps, int cpr, int dt, int trim,
                  int breakaway, int *requested);

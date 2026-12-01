@@ -298,6 +298,68 @@ static void test_bulb_and_far_to_near(void)
     assert(magnitude_i(v.far_x - 46) <= 3 && magnitude_i(v.near_x - 46) <= 4);
 }
 
+static void test_exit_stripe(void)
+{
+    Pixel im[HEIGHT * WIDTH];
+    for (int side = -1; side <= 1; side += 2) {
+        int far_x = 48 + side * 20;
+        int near_x = 48 + side * 26;
+        draw_bg(im, 68, 35);
+        draw_line_seg(im, 8, 116, 48 + side * 12, 48 + side * 30, 220);
+        /* A stronger stripe elsewhere does not interfere with the outgoing corridor. */
+        draw_line_seg(im, 8, 116, 48 - side * 22, 48 - side * 22, 240);
+        ExitStripe exit = vision_exit_stripe(im, near_x, far_x);
+        assert(exit.far_support >= 8 && exit.near_support >= 5);
+        assert(magnitude_i(exit.far_x - far_x) <= 2);
+        assert(magnitude_i(exit.near_x - near_x) <= 2);
+    }
+
+    /* Upper-only guide, with a separate narrow component edge within the expected corridor. */
+    draw_bg(im, 45, 40);
+    draw_line_seg(im, 8, 54, 68, 68, 220);
+    draw_line_seg(im, 88, 106, 71, 71, 220);
+    draw_rect(im, 52, 110, 84, 113, 220);
+    ExitStripe exit = vision_exit_stripe(im, 68, 68);
+    assert(exit.far_support >= 8 && exit.near_support == 0);
+    assert(exit.far_x == 68 && exit.near_x == 68);
+    assert(vision_exit_stripe(im, 27, 27).far_support == 0);
+
+    /* The extrapolated near reference may be outside the image during acquisition. */
+    draw_bg(im, 45, 40);
+    draw_line_seg(im, 8, 62, 36, 113, 220);
+    exit = vision_exit_stripe(im, 99, 73);
+    assert(exit.far_support >= 8 && exit.near_support == 0);
+    assert(magnitude_i(exit.far_x - 73) <= 2 && exit.near_x >= WIDTH);
+
+    /* A single wide, bright lamp region and its short tip cannot anchor the exit. */
+    draw_bg(im, 35, 35);
+    draw_rect(im, 49, 18, 85, 46, 240);
+    draw_rect(im, 64, 10, 70, 17, 240);
+    for (int y = 47; y <= 67; y++) {
+        draw_rect(im, 54, y, 58, y, 240);
+        draw_rect(im, 76, y, 80, y, 240);
+    }
+    assert(vision_exit_stripe(im, 67, 67).far_support == 0);
+
+    draw_bg(im, 45, 45);
+    draw_line_seg(im, 8, 116, 28, 28, 60);
+    assert(vision_exit_stripe(im, 28, 28).far_support == 0);
+
+    /* Aligned marks with large gaps cannot be combined into one far stripe. */
+    draw_bg(im, 40, 40);
+    draw_line_seg(im, 10, 20, 28, 28, 220);
+    draw_line_seg(im, 32, 38, 28, 28, 220);
+    draw_line_seg(im, 51, 64, 28, 28, 220);
+    assert(vision_exit_stripe(im, 28, 28).far_support == 0);
+
+    /* RANSAC samples the even rows, but a stripe must also exist between them. */
+    draw_bg(im, 40, 40);
+    for (int y = 10; y <= 56; y += 2) {
+        draw_line_seg(im, y, y, 28, 28, 220);
+    }
+    assert(vision_exit_stripe(im, 28, 28).far_support == 0);
+}
+
 static void test_crisp_bidirectional_turn_and_imu_guard(void)
 {
     RouteControl rc = {0};
@@ -387,8 +449,9 @@ int main(int argc, char **argv)
     test_route_plan_and_bridge();
     test_highspeed_profile();
     test_bulb_and_far_to_near();
+    test_exit_stripe();
     test_crisp_bidirectional_turn_and_imu_guard();
-    puts("PASS: 3-band Otsu, component RANSAC, Far-to-Near, crisp turns, IMU guard, RoutePlan and 40 rps profile");
+    puts("PASS: 3-band Otsu, component RANSAC, Far-to-Near, exit stripe, crisp turns, IMU guard, RoutePlan and 40 rps profile");
     if (argc == 3) {
         test_archived_fields(argv[1], argv[2]);
     }

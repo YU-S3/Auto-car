@@ -42,6 +42,8 @@ typedef struct {
     int odo;                 /* 对应采样里程锚点 */
     int icon;                /* 识别图标类别（调试日志用） */
     int paired_edges;        /* 双场/轮廓特征结果 (0 / OBJECT_GUIDE / MATCHING_FIELDS / 1) */
+    ExitStripe exit_stripe;
+    int exit_bend;
     RouteView view;          /* 最终提取并融合后的视觉视图 */
     JunctionView junction;   /* 四方向路口检测结果（供照片路线表模式判断弯口与分支） */
     bool captured;           /* true=成功采集并分析有效相机帧；false=采集超时占位通知 */
@@ -82,7 +84,7 @@ static inline bool vision_mailbox_try_take(const VisionMailbox *m, uint32_t *las
         VisionPacket pkt = m->slot[idx];
         MYGO_DSYNC();
         uint32_t s2 = m->published_seq;
-        if (s1 == s2) {
+        if (s1 == s2 && pkt.seq == s2 && s2 != *last_seq) {
             *out = pkt;
             *last_seq = s2;
             return true;
@@ -110,10 +112,14 @@ typedef struct {
     uint32_t fresh_view_ms;  /* 最近一次有效视图时刻 */
     uint32_t reset_gen;      /* 单元测试或重启世代计数 */
     bool camera_ready;       /* 相机初始化完成标志 */
+    int exit_bend, exit_near_hint, exit_far_hint;
+    int yaw_cdps;
+    uint32_t sampled_ms;
 } ControlHint;
 
 typedef struct {
     ControlHint slot[2];
+    volatile uint32_t slot_seq[2];
     volatile uint32_t active_idx;
     volatile uint32_t published_seq;
 } ControlHintMailbox;
@@ -125,6 +131,7 @@ static inline void control_hint_publish(ControlHintMailbox *m, const ControlHint
     uint32_t seq = m->published_seq + 1u;
     if (seq == 0u) seq = 1u;
     m->slot[next] = *hint;
+    m->slot_seq[next] = seq;
     MYGO_DSYNC();
     m->active_idx = next;
     MYGO_DSYNC();
@@ -144,9 +151,10 @@ static inline bool control_hint_read(const ControlHintMailbox *m, ControlHint *o
         uint32_t idx = m->active_idx & 1u;
         MYGO_DSYNC();
         ControlHint hint = m->slot[idx];
+        uint32_t slot_seq = m->slot_seq[idx];
         MYGO_DSYNC();
         uint32_t s2 = m->published_seq;
-        if (s1 == s2) {
+        if (s1 == s2 && s2 == slot_seq) {
             *out = hint;
             return true;
         }

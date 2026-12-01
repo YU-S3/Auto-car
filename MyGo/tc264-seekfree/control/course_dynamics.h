@@ -77,4 +77,16 @@ _Static_assert(MYGO_SPEED_SCALE_PERMILLE >= 200 && MYGO_SPEED_SCALE_PERMILLE <= 
 #define COURSE_OFFSET_STRAIGHT        (-0.19390f)
 #define COURSE_STRAIGHT_DIFF_SPAN     0.115f
 
+/* Initial turn-exit tuning. Convert integrated headings and gyro to radians. */
+#define COURSE_EXIT_PREDICTION_S      0.050f
+#define COURSE_EXIT_YAW_KP            8.f
+#define COURSE_TURN_MIX_S             0.080f
+#define COURSE_EXIT_SEARCH_MM         300.f
+#define COURSE_EXIT_FRAME_MS          120u
+#define COURSE_EXIT_HEADING_RAD        0.140f
+#define COURSE_EXIT_YAW_RAD_S          1.047f
+#define COURSE_EXIT_EARLY_ACCEL_MPS2   1.50f
+#define COURSE_EXIT_ACCEL_MPS2         4.f
+#define COURSE_LINK_BRAKE_MPS2         6.f
+
 #endif

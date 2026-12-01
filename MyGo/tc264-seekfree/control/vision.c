@@ -119,23 +119,28 @@ enum { FIT_START_Y=10, FIT_END_Y=114, FIT_STEP_Y=2, FIT_N=(FIT_END_Y-FIT_START_Y
        FIT_FAR_END_K=(56-FIT_START_Y)/FIT_STEP_Y };
 
 /* 扫描单行，利用期望线宽表与左右局部对比度提取干净引导线（远重近轻：远4/中3/近2）或对称空心双边(权重1) */
-static int classify_row_point(const Pixel *row,int y,int t,int far_only,int *out_x){
-    if(t>=256)return 0;
+static int classify_row_point(const Pixel *row,int y,int t,int far_only,int min_x,int max_x,int min_contrast,int *out_x){
+    if(t>=256 || min_x>max_x)return 0;
     int min_w=vision_min_line_width(y), max_w=vision_max_line_width(y);
     int max_span=vision_max_component_span(y);
     int runs=0, valid_runs=0, valid_x=-1;
     int first_l=WIDTH, last_r=-1, first_w=0, last_w=0, wide_found=0;
 
-    for(int x=0;x<WIDTH;){
+    /* 回退到完整亮段起点，避免走廊边界把宽亮区裁成窄线。 */
+    int x=min_x;
+    if(row[x]>=t){
+        while(x>0 && row[x-1]>=t)x--;
+    }
+    while(x<=max_x){
         if(row[x]<t){x++;continue;}
         int a=x++;
         while(x<WIDTH && row[x]>=t)x++;
         int w=x-a, c=(a+x-1)/2;
-        if(w<2)continue;
-        /* 局部对比度校验：防止蓝底渐亮反光伪影混入，要求中心比两侧背景亮 >= 14 */
+        if(w<2 || c<min_x || c>max_x)continue;
+        /* 局部对比度校验：防止蓝底渐亮反光伪影混入，要求中心比两侧背景亮 >= min_contrast */
         if(a>=2 && x<=WIDTH-2){
             int bg_l=row[a-2], bg_r=row[x+1];
-            if((int)row[c]-bg_l<14 || (int)row[c]-bg_r<14)continue;
+            if((int)row[c]-bg_l<min_contrast || (int)row[c]-bg_r<min_contrast)continue;
         }
         if(!runs){first_l=a;first_w=w;}
         runs++;last_r=x-1;last_w=w;
@@ -216,6 +221,98 @@ static int fit_far_anchor(const short *rx,const unsigned char *rw,int *nx_out,in
     return 1;
 }
 
+enum {
+    EXIT_NEAR_Y=98, EXIT_FAR_Y=58, EXIT_HINT_RADIUS=16,
+    EXIT_FAR_MIN_ROWS=16, EXIT_NEAR_MIN_ROWS=12, EXIT_MAX_GAP=3
+};
+
+static long long exit_hint_at(int near_hint,int far_hint,int y){
+    return far_hint+((long long)near_hint-far_hint)*(y-EXIT_FAR_Y)/(EXIT_NEAR_Y-EXIT_FAR_Y);
+}
+
+static int exit_row_point(const Pixel *im,int y,const int thresh[3],long long hint,int left,int right,int *x){
+    if(hint < -EXIT_HINT_RADIUS || hint > WIDTH-1+EXIT_HINT_RADIUS)return 0;
+    int min_x=bound((int)hint-EXIT_HINT_RADIUS,0,WIDTH-1);
+    int max_x=bound((int)hint+EXIT_HINT_RADIUS,0,WIDTH-1);
+    if(left>min_x)min_x=left;
+    if(right<max_x)max_x=right;
+    /* 权重 1 为元件对称轴或降权点，仅接受对比度 >= 24 的干净单线。 */
+    int w=classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),0,min_x,max_x,24,x);
+    return w>=2?w:0;
+}
+
+static int far_axis_x(int y,long long sw,long long sx,long long sy,long long num,long long denom){
+    return (denom>0)?(int)((sx+(num*(y*sw-sy))/denom)/sw):(int)(sx/sw);
+}
+
+ExitStripe vision_exit_stripe(const Pixel *im,int near_hint,int far_hint){
+    ExitStripe exit={near_hint,far_hint,0,0};
+    int thresh[3];
+    vision_band_thresholds(im,thresh);
+
+    short rx[FIT_FAR_END_K+1];
+    unsigned char rw[FIT_FAR_END_K+1];
+    for(int k=0;k<=FIT_FAR_END_K;k++){
+        int y=FIT_START_Y+k*FIT_STEP_Y;
+        int x=-1;
+        rw[k]=(unsigned char)exit_row_point(im,y,thresh,exit_hint_at(near_hint,far_hint,y),0,WIDTH-1,&x);
+        rx[k]=(short)x;
+    }
+    int nx,fx,inliers;
+    long long sw,sx,sy,num,denom;
+    if(!fit_far_anchor(rx,rw,&nx,&fx,&inliers,&sw,&sx,&sy,&num,&denom) ||
+       inliers<EXIT_FAR_MIN_ROWS/FIT_STEP_Y)return exit;
+
+    fx=far_axis_x(EXIT_FAR_Y,sw,sx,sy,num,denom);
+    long long far_delta=(long long)fx-far_hint;
+    if(far_delta < -EXIT_HINT_RADIUS || far_delta > EXIT_HINT_RADIUS)return exit;
+
+    /* 逐行核实远端密度，隔行采样的拟合内点不能代替真实贯通。 */
+    int far_end=FIT_START_Y+FIT_FAR_END_K*FIT_STEP_Y;
+    int first_y=0,last_y=-EXIT_MAX_GAP-2,last_x=0,run=0,far_last_y=-1,far_last_x=0;
+    for(int y=FIT_START_Y;y<=far_end;y++){
+        int pred=far_axis_x(y,sw,sx,sy,num,denom),x;
+        long long hint=exit_hint_at(near_hint,far_hint,y);
+        if(!exit_row_point(im,y,thresh,hint,pred-3,pred+3,&x))continue;
+        if(y-last_y>EXIT_MAX_GAP+1 || magnitude_i(x-last_x)>y-last_y+1){first_y=y;run=0;}
+        last_y=y;
+        last_x=x;
+        run++;
+        if(run>=EXIT_FAR_MIN_ROWS && run*5>=4*(y-first_y+1)){
+            exit.far_support=run;
+            far_last_y=y;
+            far_last_x=x;
+        }
+    }
+    if(!exit.far_support)return exit;
+    exit.far_x=fx;
+    exit.near_x=far_axis_x(EXIT_NEAR_Y,sw,sx,sy,num,denom);
+
+    /* 沿远端轴线检查中段至近端的延续，孤立的近端元件短边不计入实测支撑。 */
+    int near_first_y=0,near_last_y=0,near_rows=0,near_residual=0;
+    last_y=far_last_y;
+    last_x=far_last_x;
+    for(int y=last_y+1;y<=EXIT_NEAR_Y+10 && y-last_y<=EXIT_MAX_GAP+1;y++){
+        int pred=far_axis_x(y,sw,sx,sy,num,denom),x;
+        long long hint=exit_hint_at(near_hint,far_hint,y);
+        if(!exit_row_point(im,y,thresh,hint,pred-5,pred+5,&x) ||
+           magnitude_i(x-last_x)>y-last_y+1)continue;
+        last_y=y;
+        last_x=x;
+        if(y<EXIT_NEAR_Y-10)continue;
+        if(!near_rows)near_first_y=y;
+        near_last_y=y;
+        near_residual+=x-pred;
+        near_rows++;
+    }
+    if(near_rows>=EXIT_NEAR_MIN_ROWS && near_first_y<=EXIT_NEAR_Y && near_last_y>=EXIT_NEAR_Y &&
+       near_rows*5>=4*(near_last_y-near_first_y+1)){
+        exit.near_x+=near_residual/near_rows;
+        exit.near_support=near_rows;
+    }
+    return exit;
+}
+
 /* 确定性整数 RANSAC + 加权最小二乘中线拟合（支持 Far-to-Near 远端锚定与 far_only 模式）：
  * 返回值：0=拟合失败；1=单端支撑或 far_only 锁定；2=远端与近端均命中干净内点。 */
 int vision_fit_centerline_opts(const Pixel *im,const int thresh[3],int far_only,
@@ -229,7 +326,7 @@ int vision_fit_centerline_opts(const Pixel *im,const int thresh[3],int far_only,
         if(service && (i&7)==0)service();
         int y=FIT_START_Y+i*FIT_STEP_Y;
         int x=-1;
-        int w=classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),far_only,&x);
+        int w=classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),far_only,0,WIDTH-1,14,&x);
         rx[i]=(short)x;
         rw[i]=(unsigned char)w;
         if(i<=FIT_FAR_END_K && w>=3)far_clean++;

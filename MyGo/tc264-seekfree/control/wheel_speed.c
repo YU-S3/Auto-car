@@ -30,17 +30,27 @@ static int rolling_floor(int goal,int actual,int breakaway){
     return rolling*bound(3*goal-2*actual,0,goal)/goal;
 }
 
-/* 前馈 + PI + 抗饱和 + 持续欠速起转补偿 + 正向 PWM 斜率限幅（按 SpeedProfile 适配低/高速） */
-static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
-                        const SpeedProfile *prof,int *requested){
+void wheel_record_target(WheelLoop *w,int goal,int dt){
     int sign=(goal>0)-(goal<0);
-    *requested=goal;
     if(sign!=w->sign || !goal){
         w->integral=w->duty=w->sign_ms=w->stall_ms=w->deficit_ms=0;
         w->sign=sign;
     }
+    if(sign) w->sign_ms=bound(w->sign_ms+dt,0,1000);
+}
+
+void wheel_observe(WheelLoop *w,int steps,int cpr,int dt){
+    int measured=bound(steps,-4000,4000)*1000000/(cpr*dt);
+    w->speed+=(measured-w->speed)*dt/(15+dt);
+}
+
+/* 前馈 + PI + 抗饱和 + 持续欠速起转补偿 + 正向 PWM 斜率限幅（按 SpeedProfile 适配低/高速） */
+static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
+                        const SpeedProfile *prof,int *requested){
+    *requested=goal;
+    wheel_record_target(w,goal,dt);
     if(!goal)return 0;
-    int target=magnitude_i(goal), actual=w->speed*sign;
+    int target=magnitude_i(goal), actual=w->speed*w->sign;
     int error=bound(target-actual,prof->error_clamp_neg,prof->error_clamp_pos);
     int feed_div=prof->feed_div>0?prof->feed_div:115;
     int feed=52+target/feed_div;
@@ -71,7 +81,6 @@ static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
     int release=0;
     w->duty=bound(bound(duty,floor,RUN_DUTY_LIMIT),release,rise_limit);
 
-    w->sign_ms=bound(w->sign_ms+dt,0,1000);
     w->deficit_ms=actual<target*2/3 ? bound(w->deficit_ms+dt,0,1000) : 0;
     w->stall_ms=(target>=400 && actual<130 && w->duty>=140)?w->stall_ms+dt:0;
     return w->duty;
@@ -80,10 +89,7 @@ static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
 int speed_update_profiled(WheelLoop *w,int goal,int steps,int cpr,int dt,int trim,
                           int breakaway,const SpeedProfile *prof,int *requested){
     SpeedProfile active=prof?*prof:mygo_active_speed_profile();
-    /* 放宽单周期计数限幅至 4000，确保 5 ms 周期下 >=40 圈/秒高速采样（~850..1050 计数）不被截断 */
-    int measured=bound(steps,-4000,4000)*1000000/(cpr*dt);
-    /* 一阶低通滤波 (时间常数 15 ms)，在实车约 0.12 s 轮速反转前快速响应 */
-    w->speed+=(measured-w->speed)*dt/(15+dt);
+    wheel_observe(w,steps,cpr,dt);
     return wheel_effort(w,goal,dt,trim,breakaway,&active,requested);
 }
 

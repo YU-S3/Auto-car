@@ -79,6 +79,13 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/t
 if ($LASTEXITCODE -ne 0) { throw 'vision test build failed' }
 & $visTest
 if ($LASTEXITCODE -ne 0) { throw 'vision test failed' }
+
+$turnTest = Join-Path $env:TEMP 'mygo-test-numbered-turn.exe'
+gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_numbered_turn.c" `
+    "$project/control/outer_lap.c" "$project/control/vision.c" -lm -o $turnTest
+if ($LASTEXITCODE -ne 0) { throw 'turn test build failed' }
+& $turnTest
+if ($LASTEXITCODE -ne 0) { throw 'turn test failed' }
 ```
 
-`test_vehicle_app` 用模拟时钟、IMU 和输出验证 2/5 ms 节拍、静置校准、风机先起、超时切断、规划路线驱动与 `NO_LINE` / `TILT_LIMIT` 保护；`test_vision_opt` 验证三带阈值、抗元器件 RANSAC、Far-to-Near 与 186 帧实车场回放（`fields.npz`）。`check_replay.py` 仅保留作冻结历史版本 `cruise-8-1` 的对照工具（视觉与控制重构升级后与旧快照不再逐位一致）。实际保护由 STM 比较器独立执行，延迟需要台架测量。
+`test_vehicle_app` 用模拟时钟、IMU 和输出验证 2/5 ms 节拍、静置校准、风机先起、超时切断、规划路线驱动与 `NO_LINE` / `TILT_LIMIT` 保护；`test_vision_opt` 验证三带阈值、抗元器件 RANSAC、Far-to-Near 与走廊远端出口提取（传入解包灰度场及标签文件可额外检查 186 帧历史实车样本）；`test_numbered_turn` 验证弯尾预测收偏航、连续 PWM 过渡、85 ms 双帧确认、分级回速、短直段下一弯制动上限与偏航优先电池预算。`check_replay.py` 仅保留作冻结历史版本 `cruise-8-1` 的对照工具（视觉与控制重构升级后与旧快照不再逐位一致）。实际保护由 STM 比较器独立执行，延迟需要台架测量。
