@@ -11,7 +11,7 @@
 ## 1. 冻结实车基线与参数来源
 
 - [ ] 以仓库记录已烧录的 `outer-lap-8-entry-1` 为对照，登记源码提交、HEX SHA-256、板卡型号和可用回放。启动扇区 SHA-256 为 `d97e36ecccd76a59b7d0a92a6c22dc8b257282b25355b086891f32989492a368`。整圈在仓库仍标记待实跑，先做现版复测，逐项登记完成率和失败地点。[实车说明](../../../field-tests/tc264-outer-lap-20261125/README.md#L3) · [读回记录](../../../field-tests/tc264-outer-lap-20261125/docs/diagnostics/route-trial/outer-lap-8-entry-1/verified.json)
-- [ ] 建立 `MyGo/tc264-seekfree/calibration.md`。每条记录含源码位置及提交、数值与单位、适用硬件/路段、电压、风机或曝光条件、原始记录位置、证据等级和复测结果。证据等级分原始实测可查、源码注释有实测来源、源码行为基线、回放结果。实测原档缺失时登记缺失，补录后再提升证据等级。
+- [ ] 建立 `MyGo/tc264-seekfree/docs/calibration.md`。每条记录含源码位置及提交、数值与单位、适用硬件/路段、电压、风机或曝光条件、原始记录位置、证据等级和复测结果。证据等级分原始实测可查、源码注释有实测来源、源码行为基线、回放结果。实测原档缺失时登记缺失，补录后再提升证据等级。
 - [ ] 在 `MyGo/tc264-seekfree/host/check_replay.py` 固化现版输出，逐帧记录 `valid/near_x/far_x/elbow_y/side_y/diode_y/support`，逐事件记录 `phase/corners/fault/左右轮目标`。先用现有 `test_control.c`、`test_motion.c`、`test_view.c` 和 `fields.npz`。`test_corner.c` 的历史现场输入在找到原档后加入。矩形节点回放另存为复杂路线实验基线。
 - [ ] 建立恢复清单，包含 BMHD、启动扇区、历史轮驱 `0xA0240000`、其余实际会被新镜像擦除的扇区、调试下载方式和镜像哈希。首次发布优先使用备用板。使用比赛板前，核对烧录器实际擦除范围并验证恢复流程，恢复后检查启动、S3 待机、输出为零和读回 SHA-256。
 

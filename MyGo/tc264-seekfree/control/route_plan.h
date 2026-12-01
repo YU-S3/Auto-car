@@ -56,6 +56,9 @@ typedef struct {
 /* 默认 4 弯外圈标准路线表（不绑定特定场地长度） */
 extern const RouteStep MYGO_OUTER_LAP_PLAN[5];
 
+/* 24 路标赛道纯视觉+正交航向通用表（根据赛场照片转向序列生成，不依赖实拍像素底图坐标） */
+extern const RouteStep MYGO_NUMBERED_PHOTO_PLAN[23];
+
 /* ==================== 路线引擎控制接口 ==================== */
 
 /* 初始化路线规划器状态，记录起点编码器里程与初始航向 */

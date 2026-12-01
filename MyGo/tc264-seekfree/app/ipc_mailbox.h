@@ -43,6 +43,7 @@ typedef struct {
     int icon;                /* 识别图标类别（调试日志用） */
     int paired_edges;        /* 双场/轮廓特征结果 (0 / OBJECT_GUIDE / MATCHING_FIELDS / 1) */
     RouteView view;          /* 最终提取并融合后的视觉视图 */
+    JunctionView junction;   /* 四方向路口检测结果（供照片路线表模式判断弯口与分支） */
     bool captured;           /* true=成功采集并分析有效相机帧；false=采集超时占位通知 */
 } VisionPacket;
 

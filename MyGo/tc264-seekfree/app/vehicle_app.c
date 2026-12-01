@@ -4,7 +4,7 @@
  *
  * 数据流（双核解耦）：
  *   - CPU1 (vehicle_vision_run / step)：board_camera -> vision / vision_features -> VisionMailbox
- *   - CPU0 (vehicle_app_run / control_tick)：IMU / Encoder -> ControlHintMailbox / outer_lap -> wheel_speed -> board_drive
+ *   - CPU0 (vehicle_app_run / control_tick)：IMU / Encoder -> ControlHintMailbox / numbered_course -> wheel_speed -> board_drive
  * 并发与安全：
  *   - frame[11.5KB]、next_frame[11.5KB] 与 VisionWorker 独占 cpu1_dsram，彻底零抢占 CPU0 实时控制环；
  *   - 执行器输出、状态机 Vehicle.route 与硬件看门狗仅由 CPU0 独占写入；
@@ -18,13 +18,21 @@
 #include "../control/outer_lap.h"
 #include "../control/outer_lap_params.h"
 #include "../control/numbered_course.h"
+#include "../control/route_plan.h"
 #include "../control/vision.h"
 #include "../control/vision_features.h"
 #include "../control/wheel_speed.h"
+#include "../control/course_dynamics.h"
+
+/* 阶段 3.2：照片拓扑路线模式开关（0=精密速度表与视觉重定位；1=route_plan 照片转向表+视觉路口+陀螺转角） */
+#ifndef MYGO_ROUTE_PLAN_MODE
+#define MYGO_ROUTE_PLAN_MODE 0
+#endif
 
 /* ==================== 调度周期与安全超时常量 ==================== */
 enum {
     VISION_INTERVAL_MS = MYGO_VISION_INTERVAL_MS, /* 视觉决策最小间隔 (ms)：低速 55ms / 高速 12ms */
+    PHOTO_TURN_TIMEOUT_MS = 2500,
     CAMERA_WAIT_MS = 100,       /* 等待单次采图完成的超时容限 (ms) */
     IMU_MAX_AGE_MS = 220,       /* IMU 新鲜度上限 (ms) */
     VIEW_MAX_AGE_MS = 450,      /* 轮组驱动期间允许的最长视觉滞后 (ms)，超时触发 DRIVE_EXPIRED */
@@ -33,6 +41,8 @@ enum {
     FAN_LEAD_MS = 450,          /* 发车时风机先行爬坡时间 (ms)，未满前禁止轮组出力 */
     MIN_BATTERY_CV = 720,       /* 最低允许电池电压 7.20 V */
     MAX_BATTERY_CV = 1260,      /* 最高允许电池电压 12.60 V */
+    TILT_MIN_PROJ_MG = 650,     /* 沿标定重力方向最小加速度投影阈值 (~49.5° 倾角) */
+    TILT_HOLD_MS = 120,         /* 姿态倾仰/翘头保护连续触发时长阈值 (ms) */
     TRACE_CAPACITY = 64         /* 调试诊断环形缓冲深度 */
 };
 
@@ -43,10 +53,9 @@ _Static_assert((int)BOARD_FRAME_WIDTH == (int)WIDTH &&
 
 typedef struct {
     RouteControl route;
-#if MYGO_NUMBERED_COURSE
     CourseFollower course;
+    RoutePlanState plan;
     int heading_remainder;
-#endif
     RouteView view;
     WheelLoop wheel[2];
     int count[2];              /* 左右轮累计编码器里程（前进为正） */
@@ -56,10 +65,13 @@ typedef struct {
     int bias_samples, quiet_samples, bias_sum, bias, yaw_cdps, filtered_yaw;
     int fan_ramp_ms, fan_duty;
     int settle_ms;             /* 直道稳态降速保持剩余时间 (ms) */
-    unsigned guide_cut;        /* 非零表示本周期因 guide_limit() 超限切断轮速（对应原因码 1..4） */
+    int tilt_ms;               /* 持续倾仰/翘头累计时长 (ms) */
     uint32_t last_tick, next_tick, last_decision, imu_ms, fresh_view_ms, frame_sequence, frames;
     uint32_t last_mbox_seq, reset_gen;
     uint32_t missed_slots, max_tick_gap_ms;
+#if MYGO_ROUTE_PLAN_MODE
+    uint32_t photo_start_ms, photo_line_ms;
+#endif
     bool imu_seen, camera_ready;
 } Vehicle;
 
@@ -176,11 +188,14 @@ static void update_inertial(Vehicle *v, bool active)
     quiet = quiet && norm >= 850 * 850 && norm <= 1150 * 1150;
 
     int vertical = 0;
+    int proj_mg = 0;
     for (int i = 0; i < 3; ++i) {
         if (quiet) v->gravity_mg[i] += (accel_mg[i] - v->gravity_mg[i]) / (v->quiet_samples + 1);
         vertical += gyro_cdps[i] * v->gravity_mg[i];
+        proj_mg += accel_mg[i] * v->gravity_mg[i];
     }
     vertical /= 1000;
+    proj_mg /= 1000;
     if (quiet) {
         v->bias_sum += vertical;
         if (++v->quiet_samples == 32) {
@@ -194,13 +209,14 @@ static void update_inertial(Vehicle *v, bool active)
     int yaw = vertical - v->bias;
     uint32_t elapsed = now - v->imu_ms;
     if (active && v->imu_seen && elapsed <= IMU_MAX_AGE_MS) {
-#if MYGO_NUMBERED_COURSE
         int numerator = (v->yaw_cdps + yaw) * (int)elapsed + v->heading_remainder;
         v->route.heading_mdeg += numerator / 200;
         v->heading_remainder = numerator % 200;
-#else
-        v->route.heading_mdeg += yaw * (int)elapsed / 100;
-#endif
+        if (v->gravity_mg[0] || v->gravity_mg[1] || v->gravity_mg[2]) {
+            v->tilt_ms = proj_mg < TILT_MIN_PROJ_MG ? v->tilt_ms + (int)elapsed : 0;
+        }
+    } else if (!active) {
+        v->tilt_ms = 0;
     }
     v->imu_seen = true;
     v->imu_ms = now;
@@ -213,18 +229,76 @@ static bool imu_ready(const Vehicle *v, uint32_t now)
            sample_is_fresh(v->imu_ms, now, IMU_MAX_AGE_MS);
 }
 
+static void refresh_monitor(const Vehicle *v, const char *status, uint8_t page, uint32_t now)
+{
+    BoardDisplayTelemetry telemetry = {
+        status,
+        (unsigned)v->route.fault,
+        v->route.phase,
+        v->route.corners,
+        v->wheel[0].speed,
+        v->wheel[1].speed,
+        v->duty[0],
+        v->duty[1],
+        v->fan_duty,
+        board_battery_cv(),
+        v->route.heading_mdeg,
+        v->filtered_yaw,
+        v->bias,
+        v->gravity_mg[2],
+        v->frames,
+        v->max_tick_gap_ms,
+        v->missed_slots,
+        imu_ready(v, now)
+    };
+    board_display_monitor(&telemetry, page);
+}
+
 /* ==================== 5 ms 轮速闭环、陀螺阻尼与目标整形 ==================== */
 
 static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv, uint32_t now)
 {
     RouteControl *route = &v->route;
-#if MYGO_NUMBERED_COURSE
     int goal[2] = {0};
     if (active) {
+#if MYGO_ROUTE_PLAN_MODE
+        if (now - v->photo_line_ms > 440u) { stop(v, NO_LINE); return; }
+        if (now - v->photo_start_ms > 120000u) { stop(v, TIME_LIMIT); return; }
+        route->age_ms += dt;
+        if (route->phase == PIVOT) {
+            int turned = (route->heading_mdeg - route->pivot_start_mdeg) * route->turn_dir;
+            if (turned < -18000 || turned > 112000 || route->age_ms > PHOTO_TURN_TIMEOUT_MS) {
+                stop(v, TURN_LIMIT);
+                return;
+            }
+            rolling_turn(route, v->filtered_yaw, dt);
+            goal[0] = route->left_command;
+            goal[1] = route->right_command;
+        } else {
+            int base = STRAIGHT_SPEED * MYGO_SPEED_SCALE_PERMILLE / 1000;
+            if (base < 1600) base = 1600;
+            int steer = 0;
+            if (v->view.valid) {
+                int lat = v->view.near_x - STRAIGHT_CENTRE_X;
+                int tan_err = v->view.far_x - v->view.near_x;
+                steer = clamp_int(lat * 45 + tan_err * 95, -base / 2, base / 2);
+            } else {
+                int head_err = (route->std_heading_mdeg - route->heading_mdeg) % 360000;
+                if (head_err > 180000) head_err -= 360000;
+                if (head_err < -180000) head_err += 360000;
+                steer = clamp_int(-head_err / 15, -base / 3, base / 3);
+            }
+            goal[0] = clamp_int(base + steer, 200, MAX_WHEEL_SPEED);
+            goal[1] = clamp_int(base - steer, 200, MAX_WHEEL_SPEED);
+            route->left_command = goal[0];
+            route->right_command = goal[1];
+        }
+#else
         int speeds[2] = {v->wheel[0].speed, v->wheel[1].speed};
         int line = v->view.valid && now - v->last_decision <= 35u;
         course_control(&v->course, route, v->view, delta, speeds, v->filtered_yaw,
                        now, dt, line, v->frame_sequence, v->duty[0] || v->duty[1], goal);
+#endif
         if (route->phase >= PARKED) {
             board_drive_cut();
             v->duty[0] = v->duty[1] = v->fan_duty = 0;
@@ -233,114 +307,34 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
             return;
         }
     }
-#else
-
-    /* 在 5 ms 编码器周期内提前判断 APPROACH 达标并切入 PIVOT，消除视觉 55 ms 节拍滞后 */
-    if (route->phase == APPROACH && !route->misses && route->age_ms <= 26000 &&
-        sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) {
-        int dl = v->count[0] - route->left0;
-        int dr = v->count[1] - route->right0;
-        if ((dl + dr) / 2 >= route->approach_count && abs_int(dl - dr) <= 4000)
-            begin_left(route, v->count[0], v->count[1], cv);
-    }
-
-    /* 弯内按 2/5 ms 高频刷新双向滚动转弯，并在达到 82°±10° 或前瞻越界时即刻由 IMU 触发出弯 */
-    if (route->phase == PIVOT && (!route->misses || route->left_command || route->right_command)) {
-        rolling_turn(route, v->filtered_yaw, dt);
-        if (!route->misses)
-            pivot_imu_exit_check(route, v->filtered_yaw, v->count[0], v->count[1]);
-    }
-
-    /* 叠加陀螺仪阻尼与帧间已转航向补偿（弯末 45° 后强化至 14~18% 阻尼抑制甩尾） */
-    int goal[2] = {route->left_command, route->right_command};
-    if (goal[0] || goal[1]) {
-        int correction;
-        if ((route->phase == STRAIGHT || route->phase == FINAL_LINE) && !route->misses) {
-            /* 减去上一可用图像以来已经转过的角度，防止同一份老误差被反复执行一整个帧周期 */
-            int rotated = clamp_int(route->heading_mdeg - route->guide_heading, -20000, 20000);
-            if (MYGO_HIGH_SPEED_MODE && goal[0] + goal[1] > 30000)
-                correction = clamp_int((route->yaw_goal - v->filtered_yaw) / 5 - rotated / 12, -3000, 3000);
-            else
-                correction = clamp_int((route->yaw_goal - v->filtered_yaw) / 20 - rotated / (route->exit_lock_ms > 0 ? 12 : 18), -1200, 1200);
-        } else {
-            int dir = route->turn_dir < 0 ? -1 : 1;
-            int turned = (route->heading_mdeg - route->pivot_start_mdeg) * dir;
-            int rem = (route->std_heading_mdeg + dir * 90000 - route->heading_mdeg) * dir;
-            const int damping = route->phase == PIVOT ? (rem < 15000 ? 18 : (turned > 45000 ? 14 : 4)) : 2;
-            const int limit = route->phase == PIVOT ? (MYGO_HIGH_SPEED_MODE ? 2200 : 1200) : 550;
-            correction = clamp_int((route->yaw_goal - v->filtered_yaw) * damping / 100, -limit, limit);
-        }
-        goal[0] = clamp_int(goal[0] - correction, 0, MAX_WHEEL_SPEED);
-        goal[1] = clamp_int(goal[1] + correction, 0, MAX_WHEEL_SPEED);
-    }
-
-    /* 丢线桥接超限切断，以及图像老化期间的直道线性降速保护 */
-    int age = (int)(now - v->fresh_view_ms);
-    if (active) v->guide_cut = 0;
-    if (active && route->misses) {
-        int reason = route->phase == APPROACH ? (age > LOST_LINE_COAST_MS ? 2 : 0) :
-                     guide_limit(route, age, lap_odo(v->count[0], v->count[1]));
-        if (reason) {
-            goal[0] = goal[1] = 0;
-            v->guide_cut = (unsigned)reason;
-        }
-    }
-    int fresh_ms = !route->misses && cruise_stripe(v->view) && !route->preview_row &&
-                   abs_int(route->heading_mdeg - route->guide_heading) <= 7000 ? 165 : 125;
-    if ((route->phase == STRAIGHT || route->phase == FINAL_LINE) && age > fresh_ms) {
-        int cap_top = STRAIGHT_SPEED;
-        int cap_floor = STRAIGHT_SPEED > 15000 ? 6000 : 1600;
-        int slope_per_ms = STRAIGHT_SPEED > 15000 ? 150 : 40;
-        int cap = clamp_int(cap_top - slope_per_ms * clamp_int(age - fresh_ms, 0, 200),
-                            cap_floor, cap_top);
-        if (goal[0] + goal[1] > 2 * cap) {
-            goal[0] = clamp_int(cap + (goal[0] - goal[1]) / 2, 1, 2 * cap - 1);
-            goal[1] = 2 * cap - goal[0];
-        }
-    }
-
-#endif
-    /* 发车前 450 ms 仅风机爬坡；风机满额后每次控制周期校验电气脉冲反馈 */
-    if (!active || v->fan_duty < FAN_RUN_PERMILLE)
+    /* 发车前 450 ms 仅风机爬坡；风机就绪后每次控制周期校验电气脉冲反馈 */
+    if (!active || v->fan_ramp_ms < FAN_LEAD_MS)
         goal[0] = goal[1] = 0;
-    else if (!board_fan_signal_ok()) {
+    /* Complete the initial probe during spin-up, before the wheels can move. */
+    if (active && v->fan_duty >= FAN_RUN_PERMILLE / 2 && !board_fan_signal_ok()) {
         stop(v, FAN_SIGNAL);
         return;
     }
 
-    /* 对非零目标进行稳态和速限幅与对称加减速斜率限制 */
+    /* 对非零目标进行稳态和速限幅与加减速斜率限制（规划路径自行统筹制动距离） */
     if (goal[0] || goal[1]) {
         RouteView recent = v->view;
         if (!sample_is_fresh(v->fresh_view_ms, now, LOST_LINE_COAST_MS)) recent.valid = 0;
         SpeedProfile shape = mygo_active_speed_profile();
-        if (MYGO_HIGH_SPEED_MODE && (route->phase == STRAIGHT || route->phase == FINAL_LINE)
-                && goal[0] + goal[1] > 30000 && cruise_stripe(recent))
-            shape.accel_rps2 = MYGO_NUMBERED_COURSE ? 57 : 65;
-        if (MYGO_HIGH_SPEED_MODE && route->phase == PIVOT)
-            shape.decel_rps2 = 130;
-#if MYGO_NUMBERED_COURSE
         shape.accel_rps2 = 580;
         shape.decel_rps2 = 480;
-#endif
-        shape_wheel_targets_profiled(goal, v->target, dt,
-#if MYGO_NUMBERED_COURSE
-                                     0, /* the selected course already budgets braking distance */
-#else
-                                     route->phase == STRAIGHT || route->phase == FINAL_LINE,
-#endif
+        shape_wheel_targets_profiled(goal, v->target, dt, 0,
                                      recent, v->filtered_yaw, &shape, &v->settle_ms);
     }
 
-    /* 双轮独立 PI 闭环 + 轮间小幅平衡微调 + 堵转/反转保护 */
+    /* 双轮独立 PI 闭环 + 轮间平衡微调 + 偏航前馈分配 + 电池压降预算限流 + 堵转/反转保护 */
     const int balance = wheel_balance(v->wheel, goal);
     const bool line_load = !route->misses && (v->view.valid || route->phase == APPROACH) && route->phase != PIVOT;
     const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal != 0;
     const bool turn_left = route->turn_dir >= 0;
     const int cpr[2] = {LEFT_COUNTS_PER_REV, RIGHT_COUNTS_PER_REV};
-#if MYGO_NUMBERED_COURSE
     int previous_total = v->duty[0] + v->duty[1];
     int previous_stall[2] = {v->wheel[0].stall_ms, v->wheel[1].stall_ms};
-#endif
     for (int i = 0; i < 2; ++i) {
         WheelLoop *wheel = &v->wheel[i];
         int requested;
@@ -349,9 +343,6 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         int trim = i ? -balance : balance;
         v->duty[i] = speed_update(wheel, goal[i], delta[i], cpr[i], dt, trim, breakaway, &requested);
         v->target[i] = requested;
-#if !MYGO_NUMBERED_COURSE
-        if (wheel->stall_ms > 700) { stop(v, NO_PROGRESS); return; }
-#endif
         if (goal[i] && wheel->speed * wheel->sign < -1600 && wheel->sign_ms > 220) {
             stop(v, WRONG_WAY);
             return;
@@ -359,12 +350,11 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     }
     if (!active) return;
 
-#if MYGO_NUMBERED_COURSE
-    /* Allow for the incremental load before crossing the 7.20 V trip.
-     * The field model loses about 0.8 V per unit of summed wheel duty.
-     * Retain the independent measured undervoltage trip in control_tick. */
+    /* 按实测 0.8 V / 总占空比压降模型对双轮总占空比做增量预算限流，防止拉低电压误触 7.20 V 停驱 */
+#if !MYGO_ROUTE_PLAN_MODE
     if (goal[0] && goal[1])
-        course_allocate(&v->course, route->phase==PIVOT, v->yaw_cdps, cv, v->duty);
+        course_allocate(&v->course, route->phase == PIVOT, v->yaw_cdps, cv, v->duty);
+#endif
     int budget = clamp_int(previous_total + (cv - 738) * 12, 0, 2 * RUN_DUTY_LIMIT);
     int demand = v->duty[0] + v->duty[1];
     if (demand > budget) {
@@ -372,8 +362,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
             v->duty[i] = v->duty[i] * budget / demand;
         }
     }
-    /* Stall detection uses the command actually sent after yaw allocation and
-     * voltage limiting, including coast on the unloaded inside wheel. */
+    /* 按偏航分配与电压限流后实际下发的占空比判定堵转 */
     for (int i = 0; i < 2; ++i) {
         WheelLoop *wheel = &v->wheel[i];
         wheel->duty = v->duty[i];
@@ -381,9 +370,14 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
                           ? previous_stall[i] + dt : 0;
         if (wheel->stall_ms > 700) { stop(v, NO_PROGRESS); return; }
     }
-#endif
-    v->fan_ramp_ms = clamp_int(v->fan_ramp_ms + dt, 0, FAN_LEAD_MS);
-    v->fan_duty = v->fan_ramp_ms * FAN_RUN_PERMILLE / FAN_LEAD_MS;
+    if (v->fan_ramp_ms < FAN_LEAD_MS) {
+        v->fan_ramp_ms = clamp_int(v->fan_ramp_ms + dt, 0, FAN_LEAD_MS);
+        v->fan_duty = v->fan_ramp_ms * FAN_RUN_PERMILLE / FAN_LEAD_MS;
+    } else {
+        int fan_target = (!MYGO_ROUTE_PLAN_MODE && course_drs_eligible(&v->course, route))
+                         ? FAN_DRS_PERMILLE : FAN_RUN_PERMILLE;
+        v->fan_duty += clamp_int(fan_target - v->fan_duty, -2 * dt, 2 * dt);
+    }
     if (!board_drive_apply(v->duty[0], v->duty[1], v->fan_duty))
         stop(v, board_drive_expired() ? DRIVE_EXPIRED : MOTOR_CLOCK);
 }
@@ -410,6 +404,7 @@ static void control_tick(Vehicle *v, uint32_t now)
             !sample_is_fresh(v->fresh_view_ms, checked, VIEW_MAX_AGE_MS))) { stop(v, DRIVE_EXPIRED); return; }
         if (board_key_pressed()) { stop(v, KEY_STOP); return; }
         if (!imu_ready(v, checked)) { stop(v, IMU_LOST); return; }
+        if (v->tilt_ms >= TILT_HOLD_MS) { stop(v, TILT_LIMIT); return; }
         if (cv < MIN_BATTERY_CV || cv > MAX_BATTERY_CV) { stop(v, VOLTAGE); return; }
     }
     int delta[2];
@@ -571,6 +566,9 @@ bool vehicle_vision_step(uint32_t now)
         pkt.icon = icon;
         pkt.paired_edges = paired_edges;
         pkt.view = view;
+#if MYGO_ROUTE_PLAN_MODE
+        pkt.junction = vision_detect_junction(frame, &view, 0);
+#endif
     }
 
     vision_mailbox_publish(&vision_mbox, &pkt);
@@ -606,17 +604,44 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     int cv = board_battery_cv();
     uint32_t decide_now = board_now_ms();
     bool usable = pkt.captured && (v->route.phase != WAIT || imu_ready(v, decide_now));
-#if MYGO_NUMBERED_COURSE
-    if (v->route.phase == WAIT)
-#endif
+    int was_wait = v->route.phase == WAIT;
+    if (was_wait)
         route_decide_timed(&v->route, v->view, usable, board_key_pressed(), cv,
                        dt > 10000 ? 10000 : (int)dt, v->count[0], v->count[1],
                        v->duty[0] >= 140 || v->duty[1] >= 140,
                        (int)(decide_now - v->fresh_view_ms));
+#if MYGO_ROUTE_PLAN_MODE
+    if (usable && v->view.valid && sample_is_fresh(pkt.completed_ms, decide_now, CAMERA_WAIT_MS))
+        v->photo_line_ms = pkt.completed_ms;
+    if (was_wait && v->route.phase == STRAIGHT) {
+        v->photo_start_ms = v->photo_line_ms = decide_now;
+        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, 23,
+                        lap_odo(v->count[0], v->count[1]), v->route.heading_mdeg);
+    } else if (v->route.phase > WAIT && v->route.phase < PARKED) {
+        int action = ROUTE_STRAIGHT, target_heading = v->route.std_heading_mdeg;
+        int odo = lap_odo(v->count[0], v->count[1]);
+        route_plan_update(&v->plan, &pkt.junction, odo, v->route.heading_mdeg,
+                          dt > 10000 ? 10000 : (int)dt, &action, &target_heading);
+        v->route.corners = v->plan.step_idx;
+        if (action == ROUTE_STOP) {
+            enter_phase(&v->route, PARKED, v->count[0], v->count[1]);
+        } else if (action == ROUTE_LEFT || action == ROUTE_RIGHT) {
+            if (v->route.phase != PIVOT) {
+                v->route.turn_dir = action == ROUTE_LEFT ? 1 : -1;
+                enter_phase(&v->route, PIVOT, v->count[0], v->count[1]);
+                v->route.std_heading_mdeg = v->route.heading_mdeg;
+            }
+        } else if (v->route.phase != STRAIGHT) {
+            enter_phase(&v->route, STRAIGHT, v->count[0], v->count[1]);
+            v->route.std_heading_mdeg = target_heading;
+            v->route.yaw_goal = 0;
+        }
+    }
+#endif
     if (usable && v->view.valid && !v->route.misses &&
         (v->route.phase == STRAIGHT || v->route.phase == FINAL_LINE))
         v->route.guide_heading = pkt.sampled_heading;
-    if (pkt.captured && (MYGO_NUMBERED_COURSE || v->view.valid || v->route.phase == APPROACH || v->route.phase == PIVOT))
+    if (pkt.captured)
         v->fresh_view_ms = pkt.completed_ms;
 
     if (v->route.phase >= PARKED) {
@@ -680,6 +705,7 @@ void vehicle_app_run(void)
         else board_display_status("Waiting for S3  ", 0);
     }
     uint32_t now = board_now_ms();
+    uint32_t last_display_ms = now;
     v->last_tick = v->last_decision = now;
     v->next_tick = now + WHEEL_PERIOD_MS;
     publish_control_hint(v);
@@ -687,14 +713,31 @@ void vehicle_app_run(void)
     MYGO_DSYNC();
 
     while (v->route.phase < PARKED) {
+#ifdef __TASKING__
+        board_fan_service();
+#endif
         now = board_now_ms();
         if ((int32_t)(now - v->next_tick) >= 0) control_tick(v, now);
         if (v->route.phase < PARKED) vision_tick(v, board_now_ms());
+        if (v->route.phase == WAIT && now - last_display_ms >= 500u) {
+            refresh_monitor(v, "Waiting for S3  ", (uint8_t)((now / 2500u) & 1u), now);
+            last_display_ms = now;
+        }
     }
     cpu0_shutdown = 1u;
     MYGO_DSYNC();
     board_drive_cut();
-    board_display_status(v->route.phase == PARKED ? "Parked          " : "Fault           ",
-                         (unsigned)v->route.fault);
-    for (;;) { /* 终态保持锁死直至系统复位 */ }
+    const char *end_status = v->route.phase == PARKED ? "Parked          " : "Fault           ";
+    uint32_t end_ms = board_now_ms();
+    uint8_t display_page = 0u;
+    refresh_monitor(v, end_status, display_page, end_ms);
+    last_display_ms = end_ms;
+    for (;;) {
+        uint32_t idle_now = board_now_ms();
+        if (idle_now - last_display_ms >= 3000u) {
+            display_page ^= 1u;
+            refresh_monitor(v, end_status, display_page, idle_now);
+            last_display_ms = idle_now;
+        }
+    }
 }

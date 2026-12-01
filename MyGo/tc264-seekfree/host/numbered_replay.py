@@ -151,6 +151,10 @@ def main():
                    help='Use calibrated ground-model timing or the historical 15 ms sprint comparison')
     p.add_argument('--voltage',type=float)
     p.add_argument('--yaw-response',type=float)
+    p.add_argument('--imu-period-ms',type=float,default=9.6,
+                   help='Simulated IMU sample interval in ms (104 Hz -> ~9.6 ms)')
+    p.add_argument('--gyro-limit-dps',type=float,default=1000.0,
+                   help='Simulated gyroscope saturation limit in deg/s')
     args=p.parse_args()
     lab=args.lab.resolve()
     sys.path.insert(0,str(lab))
@@ -168,6 +172,8 @@ def main():
     if args.lateral_limit is not None:cfg['lateral_accel_limit_mps2']=args.lateral_limit
     if args.voltage is not None:cfg['open_voltage']=args.voltage
     if args.yaw_response is not None:cfg['grip']=args.yaw_response
+    cfg['imu_period_ms']=args.imu_period_ms
+    cfg['gyro_limit_dps']=args.gyro_limit_dps
     stamp=datetime.now().astimezone()
     rev=subprocess.check_output(['git','rev-parse','HEAD'],cwd=PROJECT,text=True).strip()
     if not args.scratch and subprocess.check_output(['git','status','--porcelain','--','app','control','board'],cwd=PROJECT).strip():
@@ -184,6 +190,7 @@ def main():
         dest.mkdir(parents=True,exist_ok=True)
         label={'balanced40':'40 圈/秒 · 15 秒目标','sprint40':'40 圈/秒 · 冲刺对照','field-sprint40':'40 圈/秒 · d481535 冲刺实测适配','probe50':'50 圈/秒 · 10 秒探索'}[args.profile]
         label+=f' · 相机 {cfg["camera_period_ms"]} ms / 帧龄 {cfg["capture_age_ms"]} ms'
+        label+=f' · IMU {cfg["imu_period_ms"]:g} ms / ±{cfg["gyro_limit_dps"]:g}°/s'
         if args.lateral_limit:label+=f' · 侧向上限 {args.lateral_limit:g} m/s²'
         if args.voltage: label+=f' · {args.voltage:g} V'
         if cfg.get('physics_id'):label+=' · '+cfg['physics_id']
@@ -220,6 +227,7 @@ def main():
                           map_id=course['id'],course_sha256=sha(lab/'maps'/course['id']/'course.json'),
                           runner_sha256=sha(Path(__file__)),planner_sha256=sha(Path(__file__).with_name('plan_numbered_speed.py')),
                           texture_sha256=sha(lab/course['texture']),clock_step_ms=1,trace_period_ms=5,
+                          imu_period_ms=args.imu_period_ms,gyro_limit_dps=args.gyro_limit_dps,
                           revision_time=int(subprocess.check_output(['git','show','-s','--format=%ct',rev],cwd=PROJECT)))
             entry=save_trial(dest,batch/dest.name,run,metadata)
             publish_batch(stage,batch,[entry])

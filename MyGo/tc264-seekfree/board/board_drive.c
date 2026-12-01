@@ -39,6 +39,8 @@
 /* ==================== 引脚位掩码与 GTM TOM 通道定义 ==================== */
 enum {
     DRIVE_GUARD_MS = 110,        /* 驱动刷新看门狗超时 (ms) */
+    FAN_PROBE_INTERVAL_MS = 250, /* 风机脉冲周期性复检间隔 (ms) */
+    FAN_PROBE_WINDOW_MS = 50,    /* 非阻塞跨周期电平跳变观察窗口 (ms) */
     PWM_HZ = 1000,               /* 轮驱与风机 PWM 载波频率 1 kHz */
     PWM_CLOCK_DIVIDER = 16,      /* 使用 FXCLK1 = GTM 全局时钟 / 16 */
     LEFT_PWM_PIN = 1u << 11,
@@ -67,7 +69,10 @@ static bool pwm_configured;
 static bool ready;
 static volatile uint32_t fan_compare;
 static volatile uint32_t fan_checked_at;
+static volatile uint32_t fan_probe_start;
+static volatile unsigned fan_seen;
 static volatile bool fan_checked;
+static volatile bool fan_probing;
 
 /* ==================== 硬件切断与 STM0 CMP1 看门狗保护 ==================== */
 
@@ -104,6 +109,15 @@ static void fan_off(void)
     }
     fan_compare = 0;
     fan_checked = false;
+    fan_probing = false;
+    fan_seen = 0u;
+}
+
+void board_fan_service(void)
+{
+    if (fan_probing && fan_compare != 0u) {
+        fan_seen |= (P21_IN.U & FAN_PIN) != 0u ? 2u : 1u;
+    }
 }
 
 static void clear_guard_request(void)
@@ -338,9 +352,6 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
     STM0_ICR.B.CMP1EN = 1;
 
     fan = pwm_period * (uint32_t)fan_permille / 1000u;
-    if (fan != fan_compare) {
-        fan_checked = false;
-    }
     fan_compare = fan;
     FAN_TOM.SR1.U = fan;
     P21_IOCR0.U |= FAN_PWM_ALT;
@@ -357,6 +368,7 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
                         | (left_permille ? LEFT_PWM_ALT : 0u)
                         | (right_permille ? RIGHT_PWM_ALT : 0u);
     }
+    board_fan_service();
     IfxCpu_restoreInterrupts(interrupts);
     return true;
 #endif
@@ -365,25 +377,31 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
 bool board_fan_signal_ok(void)
 {
     uint32_t start;
-    unsigned seen = 0;
     if (board_drive_expired() || !ready || fan_compare == 0u
         || FAN_TOM.CM1.U != fan_compare || (P21_IOCR0.U & FAN_PWM_ALT) == 0u) {
         board_drive_cut();
         return false;
     }
     start = timer_now();
-    if (fan_checked && start - fan_checked_at < 250u * ticks_per_ms) {
+    if (fan_checked && start - fan_checked_at < FAN_PROBE_INTERVAL_MS * ticks_per_ms) {
         return true;
     }
-    /* 无风机转速反馈线：每 250 ms 在最长 2 ms 内确认 P21.2 引脚实际观测到高低两种电平 */
-    do {
-        seen |= (P21_IN.U & FAN_PIN) != 0u ? 2u : 1u;
-    } while (seen != 3u && timer_now() - start < 2u * ticks_per_ms);
-    if (seen != 3u || board_drive_expired()) {
+    /* 无风机转速反馈线：每 250 ms 启动一次跨周期非阻塞采样，避免忙等占满 2 ms 控制周期 */
+    if (!fan_probing) {
+        fan_probing = true;
+        fan_probe_start = start;
+        fan_seen = 0u;
+    }
+    board_fan_service();
+    if (fan_seen == 3u) {
+        fan_checked_at = start;
+        fan_checked = true;
+        fan_probing = false;
+        return true;
+    }
+    if (start - fan_probe_start >= FAN_PROBE_WINDOW_MS * ticks_per_ms || board_drive_expired()) {
         board_drive_cut();
         return false;
     }
-    fan_checked_at = timer_now();
-    fan_checked = true;
     return true;
 }

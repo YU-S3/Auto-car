@@ -12,6 +12,7 @@ static uint32_t fake_ms;
 static bool fake_expired, fake_key, cut;
 static uint32_t fake_frame, fake_completed;
 static int fake_delta[2];
+static int fake_accel[3] = {0, 0, 1000};
 static int output[3];
 
 bool board_io_init(void) { return true; }
@@ -25,8 +26,9 @@ void board_encoder_delta(int delta[2])
 }
 bool board_imu_sample(int accel[3], int gyro[3])
 {
-    accel[0] = accel[1] = 0;
-    accel[2] = 1000;
+    accel[0] = fake_accel[0];
+    accel[1] = fake_accel[1];
+    accel[2] = fake_accel[2];
     gyro[0] = gyro[1] = gyro[2] = 0;
     return true;
 }
@@ -62,6 +64,10 @@ bool board_drive_expired(void) { return fake_expired; }
 static void tick(Vehicle *v)
 {
     fake_ms += WHEEL_PERIOD_MS;
+#if MYGO_ROUTE_PLAN_MODE
+    if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS)
+        v->photo_line_ms = v->last_decision;
+#endif
     control_tick(v, fake_ms);
 }
 
@@ -75,24 +81,27 @@ int main(void)
     assert(test.max_tick_gap_ms == WHEEL_PERIOD_MS && test.missed_slots == 0);
     assert(output[0] == 0 && output[1] == 0 && output[2] == 0);
 
+    RouteView clean_view = {1, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 160, 60};
     test.route.phase = STRAIGHT;
-    test.route.left_command = test.route.right_command = 3000;
+    test.view = clean_view;
     for (int n = 0; n < FAN_LEAD_MS / WHEEL_PERIOD_MS; ++n) {
+        test.last_decision = fake_ms;
         tick(&test);
         assert(output[0] == 0 && output[1] == 0);
     }
     assert(output[2] == FAN_RUN_PERMILLE);
+    test.last_decision = fake_ms;
     test.fresh_view_ms = fake_ms;
     tick(&test);
     assert(output[0] > 0 && output[1] > 0);
     fake_expired = true;
+    test.last_decision = fake_ms;
     tick(&test);
     assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
     assert(test.route.phase == FAULT && test.route.fault == DRIVE_EXPIRED);
 
     /* 2. 验证目标转速斜率限制（低速 +6 rev/s^2 -> 29 mrps；高速 +35 rev/s^2 -> 174 mrps） */
     int shaped[2] = {8000, 8000}, last_target[2] = {0, 0}, settle = 0;
-    RouteView clean_view = {1, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 160, 60};
     shape_wheel_targets(shaped, last_target, 5, 1, clean_view, 0, &settle);
 #if MYGO_HIGH_SPEED_MODE
     assert(settle == 0 && shaped[0] == 174 && shaped[1] == 174);
@@ -100,37 +109,131 @@ int main(void)
     assert(settle == 0 && shaped[0] == 29 && shaped[1] == 29);
 #endif
 
-    /* 3. 验证丢线 guide_limit 航向保持桥接与 5 ms 提前进弯 (APPROACH -> PIVOT) */
+    /* 3. 验证规划路线执行（course_control + course_allocate + 丢线超时保护 + 视觉纵向重定位） */
     cut = false;
     fake_expired = false;
-    Vehicle bridge = {0};
-    bridge.camera_ready = bridge.imu_seen = true;
-    bridge.bias_samples = 32;
-    bridge.imu_ms = fake_ms;
-    bridge.last_tick = fake_ms;
-    bridge.next_tick = fake_ms + WHEEL_PERIOD_MS;
-    bridge.fan_ramp_ms = FAN_LEAD_MS;
-    bridge.fan_duty = FAN_RUN_PERMILLE;
-    bridge.view = clean_view;
-    enter_phase(&bridge.route, STRAIGHT, 0, 0);
-    remember_heading(&bridge.route, clean_view, 0);
-    bridge.route.left_command = bridge.route.right_command = GAP_SPEED;
-    bridge.route.misses = 1;
-    bridge.fresh_view_ms = fake_ms;
-    tick(&bridge);
-    assert(bridge.guide_cut == 0 && output[0] > 0 && output[1] > 0);
-    fake_ms += BRIDGE_MS;
-    bridge.imu_ms = fake_ms;
-    tick(&bridge);
-    assert(bridge.guide_cut == 2 && bridge.target[0] == 0 && bridge.target[1] == 0);
+    Vehicle planned = {0};
+    planned.camera_ready = planned.imu_seen = true;
+    planned.bias_samples = 32;
+    planned.imu_ms = fake_ms;
+    planned.last_tick = fake_ms;
+    planned.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    planned.fan_ramp_ms = FAN_LEAD_MS;
+    planned.fan_duty = FAN_RUN_PERMILLE;
+    planned.view = clean_view;
+    planned.route.phase = STRAIGHT;
+    planned.last_decision = fake_ms;
+    planned.fresh_view_ms = fake_ms;
+    tick(&planned);
+    assert(planned.route.phase == STRAIGHT && planned.route.fault == 0);
+    assert(output[0] > 0 && output[1] > 0 && planned.target[0] > 0 && planned.target[1] > 0);
 
-    enter_phase(&bridge.route, APPROACH, 0, 0);
-    bridge.route.approach_count = 100;
-    bridge.fresh_view_ms = fake_ms;
-    fake_delta[0] = fake_delta[1] = 100;
-    tick(&bridge);
-    assert(bridge.route.phase == PIVOT);
+#if !MYGO_ROUTE_PLAN_MODE
+    /* 3a. 阶段 3.1：直道末段识别拐角时触发每弯一次的有界纵向重定位（<= 30 mm） */
+    Vehicle reloc = planned;
+    reloc.course.edge = 100;
+    reloc.course.x = 0.216f;
+    reloc.course.y = 0.0f;
+    reloc.frame_sequence = 10u;
+    reloc.view.elbow_y = 60;
+    reloc.last_decision = fake_ms;
+    reloc.fresh_view_ms = fake_ms;
+    tick(&reloc);
+    assert(reloc.course.reloc_count == 1u);
+    assert(reloc.course.last_reloc_mm >= 25 && reloc.course.last_reloc_mm <= 30);
+    reloc.frame_sequence = 11u;
+    reloc.last_decision = fake_ms;
+    reloc.fresh_view_ms = fake_ms;
+    tick(&reloc);
+    assert(reloc.course.reloc_count == 1u);
+
+    /* 3b. 阶段 4.1：验证长直道允许 DRS 降阻，临近弯道自动退出 DRS */
+#if MYGO_ENABLE_DRS
+    Vehicle drs = planned;
+    drs.course.edge = 25;
+    drs.course.x = 1.371f;
+    drs.course.y = 0.0f;
+    drs.frame_sequence = 20u;
+    drs.last_decision = fake_ms;
+    drs.fresh_view_ms = fake_ms;
+    tick(&drs);
+    assert(course_drs_eligible(&drs.course, &drs.route) == 1);
+    drs.course.edge = 105;
+    drs.course.x = 0.300f;
+    drs.frame_sequence = 21u;
+    drs.last_decision = fake_ms;
+    drs.fresh_view_ms = fake_ms;
+    tick(&drs);
+    assert(course_drs_eligible(&drs.course, &drs.route) == 0);
+#endif
+
+    fake_ms += 450;
+    planned.imu_ms = fake_ms;
+    planned.fresh_view_ms = fake_ms;
+    tick(&planned);
+    assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
+    assert(cut && output[0] == 0 && output[1] == 0);
+#else
+    /* 3a. 阶段 3.2：验证照片路线表 (MYGO_NUMBERED_PHOTO_PLAN) 切入左转弯 */
+    route_plan_init(&planned.plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, 0);
+    int act = ROUTE_STRAIGHT, th = 0;
+    JunctionView jv = {1, 45, 50, PORT_DOWN | PORT_LEFT, 16, 0, 90};
+    assert(route_plan_update(&planned.plan, &jv, 5000, 0, 15, &act, &th) == 0);
+    jv.cy = 56;
+    assert(route_plan_update(&planned.plan, &jv, 5200, 0, 15, &act, &th) == 1);
+    assert(act == ROUTE_LEFT && th == 90000);
+    enter_phase(&planned.route, PIVOT, 0, 0);
+    planned.route.turn_dir = 1;
+    planned.last_decision = fake_ms;
+    planned.fresh_view_ms = fake_ms;
+    tick(&planned);
+    assert(planned.route.phase == PIVOT && output[1] >= output[0]);
+    planned.view.valid = 0;
+    fake_ms += 441;
+    planned.imu_ms = planned.fresh_view_ms = fake_ms;
+    tick(&planned);
+    assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
+#endif
     fake_delta[0] = fake_delta[1] = 0;
+
+    /* 3b. 验证短暂颠簸不误触发，持续倾仰/翘头 >= TILT_HOLD_MS 触发 TILT_LIMIT 停驱 */
+    cut = false;
+    Vehicle tilted = {0};
+    tilted.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    tilted.last_tick = fake_ms;
+    for (int n = 0; n < 32; ++n) tick(&tilted);
+    assert(imu_ready(&tilted, fake_ms) && tilted.gravity_mg[2] == 1000);
+    tilted.camera_ready = true;
+    tilted.route.phase = STRAIGHT;
+    tilted.fan_ramp_ms = FAN_LEAD_MS;
+    tilted.fan_duty = FAN_RUN_PERMILLE;
+    tilted.view = clean_view;
+    tilted.last_decision = fake_ms;
+    tilted.fresh_view_ms = fake_ms;
+    tick(&tilted);
+    assert(tilted.route.phase == STRAIGHT && tilted.tilt_ms == 0);
+
+    fake_accel[0] = 800; fake_accel[2] = 400;
+    tilted.last_decision = fake_ms;
+    tilted.fresh_view_ms = fake_ms;
+    tick(&tilted);
+    assert(tilted.route.phase == STRAIGHT && tilted.tilt_ms == WHEEL_PERIOD_MS);
+    fake_accel[0] = 0; fake_accel[2] = 1000;
+    tilted.last_decision = fake_ms;
+    tilted.fresh_view_ms = fake_ms;
+    tick(&tilted);
+    assert(tilted.route.phase == STRAIGHT && tilted.tilt_ms == 0);
+
+    fake_accel[0] = 800; fake_accel[2] = 400;
+    for (int n = 0; n < TILT_HOLD_MS / WHEEL_PERIOD_MS + 1; ++n) {
+        tilted.last_decision = fake_ms;
+        tilted.fresh_view_ms = fake_ms;
+        tick(&tilted);
+        if (tilted.route.phase == FAULT) break;
+    }
+    assert(tilted.route.phase == FAULT && tilted.route.fault == TILT_LIMIT);
+    assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
+    fake_accel[0] = 0; fake_accel[2] = 1000;
 
     /* 4. 验证重复帧与过期帧拒收逻辑 */
     Vehicle waiting = {0};
@@ -184,6 +287,6 @@ int main(void)
     assert(control_hint_read(&hbox, &h_out));
     assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready);
 
-    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, fan lead, expiry cut, target shaping, guide bridge, approach pivot, stale and duplicate frames");
+    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, fan lead, expiry cut, target shaping, planned route control, NO_LINE & TILT_LIMIT protection, stale and duplicate frames");
     return 0;
 }

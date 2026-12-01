@@ -6,7 +6,7 @@
  *   - 左轮编码器：GPT120 T4，计数 P02.8、方向 P00.9（取反使前进为正）
  *   - 右轮编码器：GPT120 T6，计数 P20.3、方向 P20.0
  *   - 电池电压：VADC G0 AN11 背景连续扫描，换算 0..4095 -> 0..3630 cV
- *   - IMU660RB：QSPI0 (P20.11~P20.14)，104 Hz、±2 g、±250 °/s
+ *   - IMU660RB：QSPI0 (P20.11~P20.14)，104 Hz、±2 g、±1000 °/s
  *   - 发车/急停按键 S3：P20.7（上拉输入，低电平有效）
  */
 #include "board.h"
@@ -35,7 +35,7 @@ enum {
     IMU_ID = 0x6b,
     IMU_CTRL3 = 0x44,       /* 开启 BDU 块数据更新保护与寄存器地址自增 */
     IMU_ACC_CONFIG = 0x40,  /* 加速度计 104 Hz, ±2 g (61 ug/LSB -> *61/1000 mg) */
-    IMU_GYR_CONFIG = 0x40   /* 陀螺仪 104 Hz, ±250 dps (8.75 mdps/LSB -> *875/1000 cdps) */
+    IMU_GYR_CONFIG = 0x48   /* 陀螺仪 104 Hz, ±1000 dps (35 mdps/LSB -> *35/10 cdps) */
 };
 
 static uint32_t ticks_per_ms;
@@ -228,7 +228,7 @@ bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
         uint16_t gyro = (uint16_t)(raw[2u * i] | (raw[2u * i + 1u] << 8));
         uint16_t accel = (uint16_t)(raw[6u + 2u * i] | (raw[7u + 2u * i] << 8));
         accel_mg[i] = encoder_displacement(accel, 0u) * 61 / 1000;
-        gyro_cdps[i] = encoder_displacement(gyro, 0u) * 875 / 1000;
+        gyro_cdps[i] = encoder_displacement(gyro, 0u) * 35 / 10;
     }
     return true;
 }
