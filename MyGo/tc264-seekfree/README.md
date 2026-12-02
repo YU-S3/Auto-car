@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **MyGo 重构版暂不能直接烧录上车。** 已通过 PC 回归与 ADS 配置静态检查。ADS/TASKING 目标编译与链接尚未验证，当前没有新版 HEX 或链接 `.map`，也尚未完成台架和实车验收。
 
-默认构建使用精测编号路线。`MYGO_ROUTE_PLAN_MODE=1` 选择照片路线。`MYGO_HIGH_SPEED_MODE` 切换 5/2 ms 控制节拍，编号速度由 `MYGO_SPEED_SCALE_PERMILLE` 控制，首次落地验证从 `200` 千分比开始。TC264 目标构建（`__TASKING__`）默认启用 `MYGO_CAMERA_CONTINUOUS=1` 连续环形 DMA 逐场采集与滑动双场视觉（可传 `-DMYGO_CAMERA_CONTINUOUS=0` 切回旧版批采）；主机默认保留 `0` 以兼容历史虚拟板接口。
+默认构建使用精测编号路线。`MYGO_ROUTE_PLAN_MODE=1` 选择照片路线，`-DMYGO_UNIFIED_ROUTE=1` 启用整合后的**统一分段路线与首圈示教架构**（见 [统一架构与实地流程](docs/unified-field-workflow.md)）。`MYGO_HIGH_SPEED_MODE` 切换 5/2 ms 控制节拍及 104/416 Hz IMU ODR，编号速度由 `MYGO_SPEED_SCALE_PERMILLE` 控制，首次落地验证从 `200` 千分比开始。TC264 目标构建（`__TASKING__`）默认启用 `MYGO_CAMERA_CONTINUOUS=1` 连续环形 DMA 逐场采集与滑动双场视觉（可传 `-DMYGO_CAMERA_CONTINUOUS=0` 切回旧版批采）；主机默认保留 `0` 以兼容历史虚拟板接口。
 
 [转弯算法计划](../../docs/superpowers/plans/2026-12-01-mygo-turn-algorithm.md) · [台架执行计划](../../docs/superpowers/plans/2026-12-01-mygo-tc264-corner-execution.md) · [本车硬件](docs/hardware.md) · [参数标定](docs/calibration.md) · [实车归档](../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
 
@@ -23,7 +23,7 @@
 | `user/` | ADS 的 CPU0/CPU1 入口和中断接线。CPU0 运行控制，CPU1 负责相机与视觉。 |
 | `app/vehicle_app.c` | 唯一的路线状态写入者。按 5/2 ms 读取轮计数和更新控制，批采模式下视觉间隔下限 55/12 ms，连续采集模式（`MYGO_CAMERA_CONTINUOUS=1`）按新场立即触发并做滑动双场。记录故障、帧序号、相机/视觉计时直方图及控制最大间隔。 |
 | `board/` | 引脚与定时资源、IMU/编码器/ADC 采样、相机 DMA 和输出切断。逐飞接口和 iLLD 寄存器访问集中在此处。 |
-| `control/` | 纯 C 视觉、路线规划执行（`numbered_course.c` / `course_dynamics.h` / `route_plan.c`）、双轮轮速控制与标定参数。 |
+| `control/` | 纯 C 视觉、路线规划执行（`numbered_course.c` / `route_plan.c` / `segment_route.c` / `corner_controller.c`）、统一底盘分配器与 TD（`chassis_allocator.h`）、时序位姿环（`pose_history.h`）与标定参数。 |
 | `docs/` | 硬件适配说明、改进执行计划与标定迁移记录。 |
 | `host/` | 应用调度、视觉回归与闭环仿真脚本，ADS 配置排除该目录。 |
 
@@ -99,8 +99,28 @@ if ($LASTEXITCODE -ne 0) { throw 'turn test build failed' }
 & $turnTest
 if ($LASTEXITCODE -ne 0) { throw 'turn test failed' }
 
+foreach ($cont in 0, 1) {
+    $uniAppTest = Join-Path $env:TEMP "mygo-test-vehicle-app-unified-$cont.exe"
+    gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 -DMYGO_UNIFIED_ROUTE=1 `
+        "-DMYGO_CAMERA_CONTINUOUS=$cont" "$project/host/test_vehicle_app.c" `
+        "$project/control/vision.c" "$project/control/vision_features.c" "$project/control/outer_lap.c" `
+        "$project/control/wheel_speed.c" "$project/control/numbered_course.c" "$project/control/route_plan.c" `
+        "$project/control/segment_route.c" "$project/control/corner_controller.c" "$project/board/board_display.c" -lm -o $uniAppTest
+    if ($LASTEXITCODE -ne 0) { throw 'unified app test build failed' }
+    & $uniAppTest
+    if ($LASTEXITCODE -ne 0) { throw 'unified app test failed' }
+}
+
+$uniTest = Join-Path $env:TEMP 'mygo-test-unified-route.exe'
+gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 `
+    "$project/host/test_unified_route.c" "$project/control/segment_route.c" `
+    "$project/control/corner_controller.c" "$project/control/vision.c" "$project/control/outer_lap.c" -lm -o $uniTest
+if ($LASTEXITCODE -ne 0) { throw 'unified test build failed' }
+& $uniTest
+if ($LASTEXITCODE -ne 0) { throw 'unified test failed' }
+
 python -B "$project/host/test_numbered_replay.py"
 if ($LASTEXITCODE -ne 0) { throw 'replay test failed' }
 ```
 
-`test_vehicle_app` 用模拟时钟、IMU 和输出验证 2/5 ms 节拍、双核 Ping-Pong 邮箱、静置校准、风机先起、超时切断、`MYGO_CAMERA_CONTINUOUS=1` 逐场无节流连续采图、照片与编号双路线驱动以及 `NO_LINE` / `TILT_LIMIT` 保护；`test_photo_route` 验证照片路线预减速、延迟/乱序/跨步帧、左右镜像预测收角、两帧出口确认与投影终点制动；`test_vision_opt` 验证三带阈值、抗元器件 RANSAC、Far-to-Near 与走廊远端出口提取（传入解包灰度场及标签文件可额外检查 186 帧历史实车样本）；`test_numbered_turn` 验证弯尾预测收偏航、连续 PWM 过渡、85 ms 双帧确认、分级回速、短直段下一弯制动上限与偏航优先电池预算；`test_numbered_replay.py` 验证回放 CLI 与离线审计。`check_replay.py` 仅保留作冻结历史版本 `cruise-8-1` 的对照工具（视觉与控制重构升级后与旧快照不再逐位一致）。实际保护由 STM 比较器独立执行，延迟需要台架测量。
+`test_vehicle_app` 用模拟时钟、IMU 和输出验证 2/5 ms 节拍、双核 Ping-Pong 邮箱、静置校准、风机先起、超时切断、`MYGO_CAMERA_CONTINUOUS=1` 逐场无节流连续采图、照片/编号/统一三路线驱动以及 `NO_LINE` / `TILT_LIMIT` 保护；`test_unified_route` 验证直道 TD 死区阻尼、偏航优先分配器、位姿插值环、90° 欧拉弧积分精度、板端速度扫掠、CRC32 打包以及“首圈冷学习→热启动欧拉切弯”完整闭环；`test_photo_route` 验证照片路线预减速、延迟/乱序/跨步帧、左右镜像预测收角、两帧出口确认与投影终点制动；`test_vision_opt` 验证三带阈值、抗元器件 RANSAC、Far-to-Near 与走廊远端出口提取（传入解包灰度场及标签文件可额外检查 186 帧历史实车样本）；`test_numbered_turn` 验证弯尾预测收偏航、连续 PWM 过渡、85 ms 双帧确认、分级回速、短直段下一弯制动上限与偏航优先电池预算；`test_numbered_replay.py` 验证回放 CLI 与离线审计。`check_replay.py` 仅保留作冻结历史版本 `cruise-8-1` 的对照工具（视觉与控制重构升级后与旧快照不再逐位一致）。实际保护由 STM 比较器独立执行，延迟需要台架测量。

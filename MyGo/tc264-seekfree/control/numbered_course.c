@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "course_dynamics.h"
+#include "chassis_allocator.h"
 
 typedef struct {
     uint16_t station_mm;
@@ -392,51 +393,12 @@ void course_control(CourseFollower *f,RouteControl *r,RouteView v,
 /* Track mean encoder speed with feedforward and PI. Allocate differential
  * effort separately from measured yaw, within per-wheel traction limits. */
 void course_allocate(CourseFollower *f,int yaw_cdps,int cv,int budget,int dt,int duty[2]) {
-    float u = f->turn_mix;
-    float wheel_gain = mix(COURSE_MEAN_GAIN_STRAIGHT, COURSE_MEAN_GAIN_PIVOT, u);
-    float motor_tau = mix(COURSE_MOTOR_TAU_STRAIGHT_S, COURSE_MOTOR_TAU_PIVOT_S, u);
-    float supply = COURSE_NOMINAL_VOLTAGE_CV / fmaxf(cv,COURSE_MIN_VOLTAGE_COMP_CV);
-    float mean = (f->target_rps + motor_tau * f->accel_rps2 +
-                  .85f * (f->target_rps - f->mean_rps) + 3.f * f->speed_integral) * supply / wheel_gain
-                 + u * COURSE_PIVOT_FEED_OFFSET;
-    float requested_mean = mean;
-    mean=clip(mean,0.f,COURSE_MAX_MEAN_DUTY);
-    float car_speed=clip((f->mean_rps-8.f)/32.f,0,1);
-    float turn_gain=COURSE_YAW_GAIN_PIVOT_BASE-COURSE_YAW_GAIN_PIVOT_SLOPE*car_speed;
-    float turn_tau=COURSE_YAW_TAU_PIVOT_BASE_S+COURSE_YAW_TAU_PIVOT_SLOPE_S*car_speed;
-    float rate=yaw_cdps/5729.58f;
-    float correction=f->yaw_slope+12.f*(f->yaw_goal-rate);
-#if MYGO_ENABLE_YAW_ESO
-    correction-=f->eso_dist;
-#endif
-    float turn_diff=(f->yaw_goal+turn_tau*correction)*supply/turn_gain-COURSE_OFFSET_PIVOT*mean;
-    float straight_diff=(f->yaw_goal+COURSE_YAW_TAU_STRAIGHT_S*correction)*supply/
-                        COURSE_YAW_GAIN_STRAIGHT-COURSE_OFFSET_STRAIGHT*mean;
-    float total = .001f * (float)(budget < 0 ? 0 : budget);
-    float wheel_cap = fminf(COURSE_MAX_WHEEL_DUTY, total);
-    float straight_cap = fminf(wheel_cap, COURSE_STRAIGHT_DIFF_SPAN);
-    /* Prioritize feasible yaw differential under both single-wheel and battery budgets. */
-    float diff = mix(clip(straight_diff,-straight_cap,straight_cap),
-                     clip(turn_diff,-wheel_cap,wheel_cap),u);
-    diff = clip(diff,-wheel_cap,wheel_cap);
-    float mean_lo = .5f * fabsf(diff);
-    float mean_hi = fminf(.5f * total, COURSE_MAX_WHEEL_DUTY - .5f * fabsf(diff));
-    mean = clip(mean, mean_lo, mean_hi);
-    float error = f->target_rps - f->mean_rps;
-    if ((error < 0.f && mean <= requested_mean + .0005f) ||
-        (error > 0.f && mean >= requested_mean - .0005f))
-        f->speed_integral = clip(f->speed_integral + error * (.001f*dt),-1.5f,1.5f);
-    int d0 = (int)(1000.f * (mean - .5f * diff) + .5f);
-    int d1 = (int)(1000.f * (mean + .5f * diff) + .5f);
-    if (d0 < 0) d0 = 0; else if (d0 > 750) d0 = 750;
-    if (d1 < 0) d1 = 0; else if (d1 > 750) d1 = 750;
-    if (d0 + d1 > budget) {
-        int excess = d0 + d1 - budget;
-        if (d0 >= d1) d0 = d0 > excess ? d0 - excess : 0;
-        else d1 = d1 > excess ? d1 - excess : 0;
-    }
-    duty[0] = d0;
-    duty[1] = d1;
+    ChassisAllocator alloc = {f->speed_integral, f->eso_rate, f->eso_dist};
+    const ChassisTarget target = {
+        f->target_rps, f->accel_rps2, f->yaw_goal, f->yaw_slope, f->turn_mix, 0, 0
+    };
+    chassis_allocate(&alloc, &target, f->mean_rps, yaw_cdps, cv, budget, dt, duty);
+    f->speed_integral = alloc.speed_integral;
 }
 
 int course_drs_eligible(const CourseFollower *f,const RouteControl *r) {

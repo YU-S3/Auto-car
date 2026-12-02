@@ -23,6 +23,12 @@
 #include "../control/vision_features.h"
 #include "../control/wheel_speed.h"
 #include "../control/course_dynamics.h"
+#include "../control/chassis_allocator.h"
+#include "../control/pose_history.h"
+#if defined(MYGO_UNIFIED_ROUTE) && MYGO_UNIFIED_ROUTE
+#include "../control/segment_route.h"
+#include "../control/corner_controller.h"
+#endif
 
 #include <math.h>
 #ifdef __TASKING__
@@ -32,6 +38,18 @@
 /* 阶段 3.2：照片拓扑路线模式开关（0=精密速度表与视觉重定位；1=route_plan 照片转向表+视觉路口+陀螺转角） */
 #ifndef MYGO_ROUTE_PLAN_MODE
 #define MYGO_ROUTE_PLAN_MODE 0
+#endif
+
+#ifndef MYGO_UNIFIED_ROUTE
+#define MYGO_UNIFIED_ROUTE 0
+#endif
+
+#ifndef MYGO_UNIFIED_KNOWN_LENGTHS
+#define MYGO_UNIFIED_KNOWN_LENGTHS 0
+#endif
+
+#if MYGO_UNIFIED_ROUTE && MYGO_ROUTE_PLAN_MODE
+#error Select either MYGO_UNIFIED_ROUTE=1 or MYGO_ROUTE_PLAN_MODE=1, not both.
 #endif
 
 /* ==================== 调度周期与安全超时常量 ==================== */
@@ -57,14 +75,6 @@ _Static_assert((int)BOARD_FRAME_WIDTH == (int)WIDTH &&
 
 /* ==================== 整车运行时状态、视觉从核状态与 RAM 分配 ==================== */
 
-#if MYGO_ROUTE_PLAN_MODE
-typedef struct {
-    uint32_t ms;
-    int odo, heading_mdeg;
-    float x_mm, y_mm;
-} PhotoPose;
-#endif
-
 typedef struct {
     RouteControl route;
     CourseFollower course;
@@ -72,6 +82,8 @@ typedef struct {
     int heading_remainder;
     RouteView view;
     WheelLoop wheel[2];
+    ChassisAllocator chassis;
+    StraightTD straight_td;
     int count[2];              /* 左右轮累计编码器里程（前进为正） */
     int duty[2];               /* 左右轮当前输出占空比 (‰) */
     int target[2];             /* 上一控制周期经整形后的轮速目标 (mrps) */
@@ -85,9 +97,7 @@ typedef struct {
 #if MYGO_ROUTE_PLAN_MODE
     uint32_t photo_start_ms, photo_line_ms, photo_view_ms, photo_gap_ms, photo_uncertainty_ms;
     RouteView photo_view;
-    uint32_t photo_history_head, photo_history_count;
-    PhotoPose photo_history[PHOTO_HISTORY_CAPACITY];
-    float photo_x_mm, photo_y_mm;
+    PoseHistory photo_poses;
     float photo_corner_x, photo_corner_y, photo_pending_x, photo_pending_y;
     uint32_t photo_pending_sequence;
     uint32_t photo_corner_sequence;
@@ -95,6 +105,16 @@ typedef struct {
     int photo_exit_near, photo_exit_far, photo_exit_step;
     int photo_yaw_ref, photo_mean, photo_reason, photo_phase, photo_exit_confirmations;
     int photo_ports, photo_junction_row;
+    float photo_prev_yaw, photo_yaw_slope;
+#elif MYGO_UNIFIED_ROUTE
+    PoseHistory unified_poses;
+    SegmentRoute unified_route;
+    CornerController unified_ctrl;
+    UnifiedControlOutput unified_out;
+    uint32_t unified_view_ms, unified_gap_ms, unified_uncertainty_ms;
+    RouteView unified_view;
+    uint8_t unified_flash_saved;
+    int unified_speed_scale_permille;
 #endif
     bool imu_seen, camera_ready;
 } Vehicle;
@@ -214,6 +234,11 @@ static void publish_control_hint(const Vehicle *v)
     hint.exit_near_hint = v->photo_exit_near;
     hint.exit_far_hint = v->photo_exit_far;
     hint.photo_step = v->plan.step_idx;
+#elif MYGO_UNIFIED_ROUTE
+    hint.exit_bend = v->unified_out.search_bend;
+    hint.exit_near_hint = v->unified_out.exit_near_hint;
+    hint.exit_far_hint = v->unified_out.exit_far_hint;
+    hint.photo_step = v->unified_route.active_idx;
 #endif
     control_hint_publish(&hint_mbox, &hint);
 }
@@ -226,6 +251,8 @@ static void stop(Vehicle *v, enum Fault fault)
     v->duty[0] = v->duty[1] = v->fan_duty = 0;
     v->target[0] = v->target[1] = 0;
     v->course.speed_integral = 0.f;
+    chassis_allocator_reset(&v->chassis);
+    straight_td_reset(&v->straight_td);
     v->fan_ramp_ms = 0;
     cpu0_shutdown = 1u;
     MYGO_DSYNC();
@@ -321,70 +348,19 @@ static void refresh_monitor(const Vehicle *v, const char *status, uint8_t page, 
 #if MYGO_ROUTE_PLAN_MODE
 static const float photo_counts_to_mm = 72.f / RIGHT_COUNTS_PER_REV;
 
-static int photo_wrap(int angle)
-{
-    angle %= 360000;
-    if (angle > 180000) angle -= 360000;
-    if (angle < -180000) angle += 360000;
-    return angle;
-}
-
-static float photo_radians(int mdeg)
-{
-    return (float)mdeg * (3.14159265f / 180000.f);
-}
-
-static int photo_mdeg(float rad)
-{
-    return (int)lroundf(rad * (180000.f / 3.14159265f));
-}
+#define photo_wrap pose_wrap_mdeg
+#define photo_radians pose_radians
+#define photo_mdeg pose_mdeg
 
 static void photo_record_pose(Vehicle *v, uint32_t now)
 {
-    const int odo = lap_odo(v->count[0], v->count[1]);
-    const int heading = v->route.heading_mdeg;
-    if (v->photo_history_count) {
-        const PhotoPose *last = &v->photo_history[(v->photo_history_head + PHOTO_HISTORY_CAPACITY - 1u) % PHOTO_HISTORY_CAPACITY];
-        const float travel = (odo - last->odo) * photo_counts_to_mm;
-        const float direction = photo_radians(photo_wrap(last->heading_mdeg + photo_wrap(heading - last->heading_mdeg) / 2));
-        v->photo_x_mm += travel * cosf(direction);
-        v->photo_y_mm += travel * sinf(direction);
-    }
-    v->photo_history[v->photo_history_head] = (PhotoPose){now, odo, heading, v->photo_x_mm, v->photo_y_mm};
-    v->photo_history_head = (v->photo_history_head + 1u) % PHOTO_HISTORY_CAPACITY;
-    if (v->photo_history_count < PHOTO_HISTORY_CAPACITY) v->photo_history_count++;
+    pose_history_record(&v->photo_poses, now, lap_odo(v->count[0], v->count[1]),
+                        v->route.heading_mdeg, photo_counts_to_mm);
 }
 
-static bool photo_pose_at(const Vehicle *v, uint32_t ms, PhotoPose *out)
+static bool photo_pose_at(const Vehicle *v, uint32_t ms, PoseSample *out)
 {
-    const PhotoPose *newer = NULL;
-    unsigned i = v->photo_history_head;
-    for (unsigned n = 0; n < v->photo_history_count; ++n) {
-        i = (i + PHOTO_HISTORY_CAPACITY - 1u) % PHOTO_HISTORY_CAPACITY;
-        const PhotoPose *pose = &v->photo_history[i];
-        if ((int32_t)(ms - pose->ms) >= 0) {
-            if (ms == pose->ms) {
-                *out = *pose;
-                return true;
-            }
-            if (!newer) {
-                /* CPU0 may consume just before the next control snapshot. */
-                if (ms - pose->ms > WHEEL_PERIOD_MS) return false;
-                *out = *pose;
-                return true;
-            }
-            const uint32_t span = newer->ms - pose->ms;
-            const float u = (float)(ms - pose->ms) / span;
-            *out = (PhotoPose){ms,
-                pose->odo + (int)lroundf(u * (newer->odo - pose->odo)),
-                pose->heading_mdeg + (int)lroundf(u * photo_wrap(newer->heading_mdeg - pose->heading_mdeg)),
-                pose->x_mm + u * (newer->x_mm - pose->x_mm),
-                pose->y_mm + u * (newer->y_mm - pose->y_mm)};
-            return true;
-        }
-        newer = pose;
-    }
-    return false;
+    return pose_history_at(&v->photo_poses, ms, WHEEL_PERIOD_MS, out);
 }
 
 static float photo_left_mm(int row, int x)
@@ -402,7 +378,7 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
 {
     if (pkt->photo_step != v->plan.step_idx || !pkt->captured ||
         !sample_is_fresh(pkt->observed_ms, now, PHOTO_MAX_OBSERVATION_MS)) return;
-    PhotoPose pose;
+    PoseSample pose;
     if (!photo_pose_at(v, pkt->observed_ms, &pose)) return;
     RoutePhotoObservation obs = {
         .frame_seq = pkt->cam_sequence,
@@ -418,7 +394,7 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
         obs.junction_range_mm = vision_ground_range_mm(obs.junction.cy);
         obs.junction_strong = obs.junction.cy >= PHOTO_CONFIRM_ROW && obs.junction.confidence >= 75;
     }
-    PhotoPose exit_pose;
+    PoseSample exit_pose;
     if (pkt->exit_bend == v->plan.step_idx + 1 && pkt->exit_sequence == obs.frame_seq &&
         v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
         v->photo_corner_step == v->plan.step_idx &&
@@ -460,8 +436,8 @@ static bool photo_corner_vector(const Vehicle *v, float *along, float *across)
     if (!v->photo_corner_sequence || v->photo_corner_sequence != v->plan.photo.corner_frame_seq ||
         v->photo_corner_step != v->plan.step_idx) return false;
     const float forward = photo_radians(photo_wrap(v->plan.photo.exit_heading_mdeg));
-    const float dx = v->photo_x_mm - v->photo_corner_x;
-    const float dy = v->photo_y_mm - v->photo_corner_y;
+    const float dx = v->photo_poses.x_mm - v->photo_corner_x;
+    const float dy = v->photo_poses.y_mm - v->photo_corner_y;
     *along = dx * cosf(forward) + dy * sinf(forward);
     *across = dx * sinf(forward) - dy * cosf(forward);
     return true;
@@ -482,13 +458,19 @@ static void photo_exit_hint(Vehicle *v, bool looking, bool anchored, float acros
     if (v->photo_exit_far >= -8 && v->photo_exit_far < WIDTH + 8) v->photo_exit_step = v->plan.step_idx + 1;
 }
 
-static int photo_line_ref(const Vehicle *v, bool valid)
+static int photo_line_ref(Vehicle *v, bool valid, int dt)
 {
     const int heading_error = photo_wrap(v->route.std_heading_mdeg - v->route.heading_mdeg);
-    if (!valid) return clamp_int(3 * heading_error, -55000, 55000);
+    if (!valid || v->photo_phase == PHOTO_PIVOT || v->photo_phase == PHOTO_RECOVERY) {
+        straight_td_reset(&v->straight_td);
+        return clamp_int(3 * heading_error, -55000, 55000);
+    }
     const int tangent = photo_tangent(v->photo_view.near_x, v->photo_view.far_x);
-    const float cross = photo_left_mm(98, v->photo_view.near_x);
-    int ref = clamp_int(3 * tangent + (int)(1100.f * cross), -95000, 95000);
+    const float raw_cross = photo_left_mm(98, v->photo_view.near_x);
+    straight_td_update(&v->straight_td, raw_cross, 15.f, 1.f, 0.001f * (float)(dt > 0 ? dt : 1));
+    const float cross = straight_td_deadband_error(&v->straight_td, 3.0f);
+    const float td_damping = -45.f * v->straight_td.v2;
+    int ref = clamp_int(3 * tangent + (int)(1100.f * cross + td_damping), -95000, 95000);
     if (abs_int(heading_error) > 15000 && (int64_t)ref * heading_error <= 0)
         ref = clamp_int(heading_error * 3, -55000, 55000);
     return ref;
@@ -540,7 +522,7 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
         .speed_mm_s = (int)((v->wheel[0].speed + v->wheel[1].speed) * .0361283f),
         .cruise_mm_s = (int)(scaled_mrps * .0722566f),
         .observe_limit_mm_s = observe_limit,
-        .line_yaw_ref_mdeg_s = photo_line_ref(v, line),
+        .line_yaw_ref_mdeg_s = photo_line_ref(v, line, dt),
         .exit_progress_valid = anchored,
         .exit_progress_mm = (int)lroundf(along),
     };
@@ -585,6 +567,148 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     r->left_command = goal[0];
     r->right_command = goal[1];
 }
+#elif MYGO_UNIFIED_ROUTE
+static const float unified_counts_to_mm = 72.f / RIGHT_COUNTS_PER_REV;
+
+static void unified_load_or_init_route(Vehicle *v, int start_odo, int start_heading_mdeg, uint32_t now)
+{
+    const int scale = v->unified_speed_scale_permille > 0
+                      ? v->unified_speed_scale_permille : MYGO_SPEED_SCALE_PERMILLE;
+    SegmentRoutePack pack;
+    uint32_t loaded_bytes = 0u;
+    if (!board_flash_load_route(&pack, (uint32_t)sizeof(pack), &loaded_bytes) ||
+        loaded_bytes != (uint32_t)sizeof(pack) ||
+        !segment_route_unpack(&v->unified_route, &pack, MYGO_DEFAULT_SEGMENTS,
+                              SEGMENT_DEFAULT_COUNT, scale)) {
+        segment_route_init(&v->unified_route, MYGO_DEFAULT_SEGMENTS,
+                           SEGMENT_DEFAULT_COUNT, MYGO_UNIFIED_KNOWN_LENGTHS, scale);
+    }
+    const float wheel_circ = COURSE_WHEEL_DIAMETER_M * 3.14159265f;
+    const SpeedProfile sp = mygo_active_speed_profile();
+    segment_route_plan_speeds(&v->unified_route, 8.f,
+                              sp.accel_rps2 > 0 ? (float)sp.accel_rps2 * wheel_circ : 2.5f,
+                              sp.decel_rps2 > 0 ? (float)sp.decel_rps2 * wheel_circ : 3.5f,
+                              0.001f * (float)STRAIGHT_SPEED * wheel_circ);
+    v->unified_flash_saved = 0u;
+    corner_controller_init(&v->unified_ctrl, start_odo, start_heading_mdeg, now);
+}
+
+static void unified_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t now)
+{
+    if (!pkt->captured || !sample_is_fresh(pkt->observed_ms, now, PHOTO_MAX_OBSERVATION_MS)) return;
+    PoseSample pose;
+    if (pkt->junction.detected && pkt->photo_step == v->unified_route.active_idx &&
+        pose_history_at(&v->unified_poses, pkt->observed_ms, WHEEL_PERIOD_MS, &pose)) {
+        const UnifiedJunctionObs jobs = {
+            .junction = pkt->junction,
+            .frame_seq = pkt->cam_sequence,
+            .observed_ms = pkt->observed_ms,
+            .uncertainty_ms = pkt->uncertainty_ms,
+            .step_idx = pkt->photo_step,
+            .capture_odo = pose.odo,
+            .capture_heading_mdeg = pose.heading_mdeg,
+            .capture_x_mm = pose.x_mm,
+            .capture_y_mm = pose.y_mm,
+            .junction_range_mm = (pkt->junction.cy >= 0 && pkt->junction.cy < HEIGHT)
+                                 ? vision_ground_range_mm(pkt->junction.cy) : 0,
+            .junction_strong = pkt->junction.cy >= PHOTO_CONFIRM_ROW && pkt->junction.confidence >= 75,
+        };
+        corner_controller_submit_junction(&v->unified_ctrl, &jobs);
+    }
+    PoseSample exit_pose;
+    if (pkt->exit_bend == v->unified_route.active_idx + 1 &&
+        pkt->exit_stripe.far_support &&
+        sample_is_fresh(pkt->exit_observed_ms, now, PHOTO_MAX_OBSERVATION_MS) &&
+        pose_history_at(&v->unified_poses, pkt->exit_observed_ms, WHEEL_PERIOD_MS, &exit_pose)) {
+        const UnifiedExitObs eobs = {
+            .stripe = pkt->exit_stripe,
+            .frame_seq = pkt->exit_sequence ? pkt->exit_sequence : pkt->cam_sequence,
+            .observed_ms = pkt->exit_observed_ms,
+            .uncertainty_ms = pkt->exit_uncertainty_ms,
+            .bend_id = pkt->exit_bend,
+            .capture_heading_mdeg = exit_pose.heading_mdeg,
+            .capture_x_mm = exit_pose.x_mm,
+            .capture_y_mm = exit_pose.y_mm,
+        };
+        corner_controller_submit_exit(&v->unified_ctrl, &eobs);
+    }
+}
+
+static enum Fault unified_map_fault(enum UnifiedFault uf)
+{
+    switch (uf) {
+        case UNIFIED_FAULT_NO_LINE:
+        case UNIFIED_FAULT_EXIT_LIMIT: return NO_LINE;
+        case UNIFIED_FAULT_TURN_LIMIT: return TURN_LIMIT;
+        case UNIFIED_FAULT_TIME_LIMIT: return TIME_LIMIT;
+        default: return DISTANCE;
+    }
+}
+
+static void unified_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
+{
+    RouteControl *r = &v->route;
+    if (now - v->fresh_view_ms > VIEW_MAX_AGE_MS) { stop(v, DRIVE_EXPIRED); return; }
+    const SpeedProfile sp = mygo_active_speed_profile();
+    const float wheel_circ = COURSE_WHEEL_DIAMETER_M * 3.14159265f;
+    const bool line_fresh = v->unified_view.valid &&
+                            sample_is_fresh(v->unified_view_ms, now, PHOTO_MAX_OBSERVATION_MS);
+    const UnifiedControlInput in = {
+        .now_ms = now,
+        .dt_ms = dt,
+        .odo = lap_odo(v->count[0], v->count[1]),
+        .heading_mdeg = r->heading_mdeg,
+        .yaw_cdps = v->yaw_cdps,
+        .yaw_valid = sample_is_fresh(v->imu_ms, now, 35u),
+        .wheel_mrps = {v->wheel[0].speed, v->wheel[1].speed},
+        .cv = cv,
+        .view = v->unified_view,
+        .fresh_line = line_fresh,
+        .view_ms = v->unified_view_ms,
+        .fresh_view_ms = v->fresh_view_ms,
+        .gap_ms = v->unified_gap_ms,
+        .uncertainty_ms = v->unified_uncertainty_ms,
+        .cruise_mps = 0.001f * (float)STRAIGHT_SPEED * wheel_circ,
+        .max_wheel_rps = 0.001f * (float)MAX_WHEEL_SPEED,
+        .accel_mps2 = sp.accel_rps2 > 0 ? (float)sp.accel_rps2 * wheel_circ : 2.5f,
+        .brake_mps2 = sp.decel_rps2 > 0 ? (float)sp.decel_rps2 * wheel_circ : 3.5f,
+        .poses = &v->unified_poses,
+    };
+    v->unified_out = corner_controller_tick(&v->unified_ctrl, &v->unified_route, &in);
+    const UnifiedControlOutput *out = &v->unified_out;
+    if (out->phase == UNIFIED_FAULT) {
+        stop(v, unified_map_fault(out->fault));
+        return;
+    }
+    r->age_ms += dt;
+    const int phase = (out->phase == UNIFIED_PIVOT || out->phase == UNIFIED_ARC) ? PIVOT
+                    : out->phase == UNIFIED_APPROACH ? APPROACH
+                    : out->phase == UNIFIED_TERMINAL ? FINAL_LINE
+                    : out->phase == UNIFIED_PARKED ? PARKED : STRAIGHT;
+    if (r->phase != phase) enter_phase(r, phase, v->count[0], v->count[1]);
+    r->corners = out->segment_idx;
+    r->std_heading_mdeg = out->ref_heading_mdeg;
+    r->turn_dir = out->turn_dir;
+    r->yaw_goal = (int)(out->chassis.yaw_goal * 5729.58f);
+
+    if (out->phase == UNIFIED_PARKED) {
+        if (out->save_map_ready && !v->unified_flash_saved) {
+            SegmentRoutePack pack;
+            const uint32_t bytes = segment_route_pack(&v->unified_route, &pack);
+            if (bytes > 0u) (void)board_flash_save_route(&pack, bytes);
+            v->unified_flash_saved = 1u;
+        }
+        return;
+    }
+
+    const float mean_rps = out->chassis.target_rps;
+    const float diff_rps = out->chassis.yaw_goal * COURSE_HALF_TRACK_M / wheel_circ;
+    const float max_wheel = 0.001f * (float)MAX_WHEEL_SPEED;
+    goal[0] = (int)(1000.f * chassis_clip(mean_rps - diff_rps, 0.f, max_wheel));
+    goal[1] = (int)(1000.f * chassis_clip(mean_rps + diff_rps, 0.f, max_wheel));
+    r->left_command = goal[0];
+    r->right_command = goal[1];
+}
 #endif
 
 /* ==================== 5 ms 轮速闭环、陀螺阻尼与目标整形 ==================== */
@@ -599,6 +723,9 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
 #if MYGO_ROUTE_PLAN_MODE
         photo_control(v, now, dt, cv, goal);
         if (route->phase == FAULT) return;
+#elif MYGO_UNIFIED_ROUTE
+        unified_control(v, now, dt, cv, goal);
+        if (route->phase == FAULT) return;
 #else
         int speeds[2] = {v->wheel[0].speed, v->wheel[1].speed};
         int line = v->view.valid && sample_is_fresh(v->last_decision, now, VISION_INTERVAL_MS + 25u);
@@ -610,6 +737,8 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
             v->duty[0] = v->duty[1] = v->fan_duty = 0;
             v->target[0] = v->target[1] = 0;
             v->course.speed_integral = 0.f;
+            chassis_allocator_reset(&v->chassis);
+            straight_td_reset(&v->straight_td);
             record_trace(v, now, cv);
             return;
         }
@@ -624,12 +753,10 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     }
 
 #if MYGO_ROUTE_PLAN_MODE
-    /* Photo route uses the independent wheel PI. The numbered route shapes
-     * its mean and yaw references before the single course allocator. */
+    /* Photo route shapes its mean accel on the reference targets and feeds the
+     * unified yaw-priority chassis_allocate() physics allocator. */
     if (goal[0] || goal[1]) {
         SpeedProfile shape = mygo_active_speed_profile();
-        /* Limit acceleration on the mean channel. The planner's braking cap
-           and available differential take effect immediately in the targets. */
         int sum = goal[0] + goal[1];
         const int limit = v->target[0] + v->target[1] + 2 * shape.accel_rps2 * dt;
         if (sum > limit) {
@@ -638,29 +765,15 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
             goal[1] = limit - goal[0];
         }
     }
-
-    /* 双轮独立 PI 闭环 + 轮间平衡微调 + 偏航前馈分配 + 电池压降预算限流 + 堵转/反转保护 */
-    const int balance = wheel_balance(v->wheel, goal);
-    const bool line_load = !route->misses && (v->view.valid || route->phase == APPROACH) && route->phase != PIVOT;
-    const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal != 0;
-    const bool turn_left = route->turn_dir >= 0;
+    const int prev_target_sum = v->target[0] + v->target[1];
 #endif
     int previous_total = v->duty[0] + v->duty[1];
     int previous_stall[2] = {v->wheel[0].stall_ms, v->wheel[1].stall_ms};
     for (int i = 0; i < 2; ++i) {
         WheelLoop *wheel = &v->wheel[i];
-#if MYGO_ROUTE_PLAN_MODE
-        int requested;
-        int breakaway = line_load ? (i ? RIGHT_BREAKAWAY : LEFT_BREAKAWAY) : 0;
-        if (corner_load) breakaway = ((i == 1) == turn_left) ? OUTER_BREAKAWAY : 90;
-        int trim = i ? -balance : balance;
-        v->duty[i] = wheel_effort_observed(wheel, goal[i], dt, trim, breakaway, &requested);
-        v->target[i] = requested;
-#else
         wheel_record_target(wheel, goal[i], dt);
         v->target[i] = goal[i];
         v->duty[i] = 0;
-#endif
         if (goal[i] && wheel->speed * wheel->sign < -1600 && wheel->sign_ms > 220) {
             stop(v, WRONG_WAY);
             return;
@@ -670,7 +783,42 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
 
     /* 按实测 0.8 V / 总占空比压降模型对双轮总占空比做增量预算限流，防止拉低电压误触 7.20 V 停驱 */
     int budget = clamp_int(previous_total + (cv - 738) * 12, 0, 2 * RUN_DUTY_LIMIT);
-#if !MYGO_ROUTE_PLAN_MODE
+#if MYGO_ROUTE_PLAN_MODE
+    if (goal[0] || goal[1]) {
+        const float sec = 0.001f * (float)(dt > 0 ? dt : 1);
+        const float target_rps = 0.0005f * (float)(goal[0] + goal[1]);
+        const float prev_rps = 0.0005f * (float)prev_target_sum;
+        const float mean_rps = 0.0005f * (float)(v->wheel[0].speed + v->wheel[1].speed);
+        const float yaw_goal = photo_radians(v->photo_yaw_ref);
+        const float raw_slope = chassis_clip((yaw_goal - v->photo_prev_yaw) / sec, -160.f, 160.f);
+        v->photo_yaw_slope += (raw_slope - v->photo_yaw_slope) * sec / (.012f + sec);
+        v->photo_prev_yaw = yaw_goal;
+        const bool line_load = !route->misses && (v->view.valid || route->phase == APPROACH) && route->phase != PIVOT;
+        const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal != 0;
+        const bool turn_left = route->turn_dir >= 0;
+        const float turn_mix = v->photo_phase == PHOTO_PIVOT ? 1.f
+                             : (v->photo_phase == PHOTO_RECOVERY ? .5f : 0.f);
+        const ChassisTarget ct = {
+            .target_rps = target_rps,
+            .accel_rps2 = chassis_clip((target_rps - prev_rps) / sec, -400.f, 500.f),
+            .yaw_goal = yaw_goal,
+            .yaw_slope = v->photo_yaw_slope,
+            .turn_mix = turn_mix,
+            .breakaway_left = corner_load ? (turn_left ? 90 : OUTER_BREAKAWAY) : (line_load ? LEFT_BREAKAWAY : 0),
+            .breakaway_right = corner_load ? (turn_left ? OUTER_BREAKAWAY : 90) : (line_load ? RIGHT_BREAKAWAY : 0),
+        };
+        chassis_eso_update(&v->chassis, yaw_goal, v->yaw_cdps, v->photo_phase == PHOTO_PIVOT, sec);
+        chassis_allocate(&v->chassis, &ct, mean_rps, v->yaw_cdps, cv, budget, dt, v->duty);
+    }
+#elif MYGO_UNIFIED_ROUTE
+    if (goal[0] || goal[1]) {
+        const float sec = 0.001f * (float)(dt > 0 ? dt : 1);
+        const float mean_rps = 0.0005f * (float)(v->wheel[0].speed + v->wheel[1].speed);
+        const int turning = v->unified_out.phase == UNIFIED_PIVOT || v->unified_out.phase == UNIFIED_ARC;
+        chassis_eso_update(&v->chassis, v->unified_out.chassis.yaw_goal, v->yaw_cdps, turning, sec);
+        chassis_allocate(&v->chassis, &v->unified_out.chassis, mean_rps, v->yaw_cdps, cv, budget, dt, v->duty);
+    }
+#else
     if (goal[0] && goal[1])
         course_allocate(&v->course, v->yaw_cdps, cv, budget, dt, v->duty);
 #endif
@@ -692,8 +840,13 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         v->fan_ramp_ms = clamp_int(v->fan_ramp_ms + dt, 0, FAN_LEAD_MS);
         v->fan_duty = v->fan_ramp_ms * FAN_RUN_PERMILLE / FAN_LEAD_MS;
     } else {
-        int fan_target = (!MYGO_ROUTE_PLAN_MODE && course_drs_eligible(&v->course, route))
-                         ? FAN_DRS_PERMILLE : FAN_RUN_PERMILLE;
+        int drs = 0;
+#if MYGO_UNIFIED_ROUTE
+        drs = v->unified_out.drs_eligible;
+#elif !MYGO_ROUTE_PLAN_MODE
+        drs = course_drs_eligible(&v->course, route);
+#endif
+        int fan_target = drs ? FAN_DRS_PERMILLE : FAN_RUN_PERMILLE;
         v->fan_duty += clamp_int(fan_target - v->fan_duty, -2 * dt, 2 * dt);
     }
     if (!board_drive_apply(v->duty[0], v->duty[1], v->fan_duty))
@@ -731,6 +884,9 @@ static void control_tick(Vehicle *v, uint32_t now)
     v->count[1] += delta[1];
 #if MYGO_ROUTE_PLAN_MODE
     photo_record_pose(v, checked);
+#elif MYGO_UNIFIED_ROUTE
+    pose_history_record(&v->unified_poses, checked, lap_odo(v->count[0], v->count[1]),
+                        v->route.heading_mdeg, unified_counts_to_mm);
 #endif
     update_wheels(v, active, delta, dt, cv, checked);
     publish_control_hint(v);
@@ -847,7 +1003,7 @@ bool vehicle_vision_step(uint32_t now)
         w->last_camera_seq = sequence;
         pkt.cam_sequence = sequence;
         const Pixel *primary = old_pixels, *secondary = new_pixels;
-        if ((MYGO_ROUTE_PLAN_MODE || MYGO_CAMERA_CONTINUOUS) && has_next) {
+        if ((MYGO_ROUTE_PLAN_MODE || MYGO_UNIFIED_ROUTE || MYGO_CAMERA_CONTINUOUS) && has_next) {
             primary = new_pixels;
             secondary = old_pixels;
             pkt.observed_ms = latest_observed;
@@ -866,7 +1022,7 @@ bool vehicle_vision_step(uint32_t now)
             pkt.exit_observed_ms = has_next ? latest_observed : older_observed;
             pkt.exit_sequence = has_next ? latest_sequence : sequence;
             pkt.exit_uncertainty_ms = has_next ? latest_uncertainty : uncertainty;
-#if !MYGO_ROUTE_PLAN_MODE
+#if !MYGO_ROUTE_PLAN_MODE && !MYGO_UNIFIED_ROUTE
             unsigned lag = hint.sampled_ms - completed;
             if (lag <= CAMERA_WAIT_MS) pkt.sampled_heading -= hint.yaw_cdps * (int)lag / 100;
 #endif
@@ -884,7 +1040,7 @@ bool vehicle_vision_step(uint32_t now)
 
         /* 1. 主场基础巡线 + Far-to-Near 拟合 + 轮廓/出弯/遮挡分析 */
         view = vision_route_thresholds(primary, (mode & FIND_FAR_ONLY) != 0, thresholds, global, 0);
-#if MYGO_ROUTE_PLAN_MODE
+#if MYGO_ROUTE_PLAN_MODE || MYGO_UNIFIED_ROUTE
         if (hint.phase == STRAIGHT || hint.phase == APPROACH)
             pkt.junction = vision_junction_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW, 0);
 #endif
@@ -1030,13 +1186,13 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     if (pkt.captured && v->frame_sequence &&
         (int32_t)(pkt.cam_sequence - v->frame_sequence) <= 0) return;
     v->last_decision = now;
-#if !MYGO_ROUTE_PLAN_MODE
+#if !MYGO_ROUTE_PLAN_MODE && !MYGO_UNIFIED_ROUTE
     v->view = pkt.view;
 #endif
     v->route.paired_edges = pkt.paired_edges;
     if (pkt.captured) {
         v->frame_sequence = pkt.cam_sequence;
-#if !MYGO_ROUTE_PLAN_MODE
+#if !MYGO_ROUTE_PLAN_MODE && !MYGO_UNIFIED_ROUTE
         if (pkt.exit_bend) {
             v->course.exit_observation = (CourseExitObservation){
                 pkt.exit_stripe, pkt.cam_sequence, pkt.completed_ms, pkt.exit_bend, pkt.sampled_heading
@@ -1050,10 +1206,12 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     uint32_t decide_now = board_now_ms();
     bool pkt_fresh = pkt.captured && sample_is_fresh(pkt.completed_ms, decide_now, CAMERA_WAIT_MS + 40u);
     bool usable = pkt_fresh && (v->route.phase != WAIT || imu_ready(v, decide_now));
-#if MYGO_ROUTE_PLAN_MODE
+#if MYGO_ROUTE_PLAN_MODE || MYGO_UNIFIED_ROUTE
     bool view_fresh = usable && sample_is_fresh(pkt.support_ms, decide_now, PHOTO_MAX_OBSERVATION_MS) &&
                       sample_is_fresh(pkt.observed_ms, decide_now, PHOTO_MAX_OBSERVATION_MS);
     v->view = view_fresh ? pkt.view : (RouteView){0, 48, 48, -1, -1, -1, 0, 0};
+#endif
+#if MYGO_ROUTE_PLAN_MODE
     if (view_fresh) v->photo_view_ms = pkt.support_ms;
 #endif
     int was_wait = v->route.phase == WAIT;
@@ -1085,6 +1243,24 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
                         lap_odo(v->count[0], v->count[1]), v->route.heading_mdeg);
     } else if (usable && v->route.phase > WAIT && v->route.phase < PARKED) {
         photo_accept_vision(v, &pkt, decide_now);
+    }
+#elif MYGO_UNIFIED_ROUTE
+    if (usable && sample_is_fresh(pkt.support_ms, decide_now, PHOTO_MAX_OBSERVATION_MS)) {
+        v->unified_view = pkt.view;
+        v->unified_view_ms = pkt.support_ms;
+    }
+    if (pkt_fresh && pkt.gap_ms) {
+        const uint32_t decayed = v->unified_gap_ms - v->unified_gap_ms / 8u;
+        v->unified_gap_ms = pkt.gap_ms > decayed ? pkt.gap_ms : decayed;
+        v->unified_uncertainty_ms = pkt.uncertainty_ms;
+        const uint32_t age = decide_now - pkt.observed_ms;
+        if (age <= PHOTO_MAX_OBSERVATION_MS) v->unified_uncertainty_ms += age;
+    }
+    if (was_wait && v->route.phase == STRAIGHT) {
+        unified_load_or_init_route(v, lap_odo(v->count[0], v->count[1]),
+                                   v->route.heading_mdeg, decide_now);
+    } else if (usable && v->route.phase > WAIT && v->route.phase < PARKED) {
+        unified_accept_vision(v, &pkt, decide_now);
     }
 #endif
     if (usable && v->view.valid && !v->route.misses &&

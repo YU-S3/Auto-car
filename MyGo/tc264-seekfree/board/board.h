@@ -123,4 +123,8 @@ void board_display_status(const char *status, unsigned fault);
 /* 显示“行走”(page=0) 或“惯性”(page=1) 调试监控页（无风扇测速线，仅显示占空比） */
 void board_display_monitor(const BoardDisplayTelemetry *telemetry, uint8_t page);
 
+/* ==================== Data Flash 路线持久化接口 ==================== */
+bool board_flash_load_route(void *buf, uint32_t max_bytes, uint32_t *out_bytes);
+bool board_flash_save_route(const void *buf, uint32_t bytes);
+
 #endif
