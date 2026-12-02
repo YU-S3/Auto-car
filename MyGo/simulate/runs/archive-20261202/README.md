@@ -1,4 +1,12 @@
-# MyGo ce6fcec 照片模式首弯仿真
+# MyGo 照片路线仿真 · 2026-12-02
+
+## 7214d07 · 连续采图与首弯回放
+
+本次归档含三个固定工况和五趟扰动复跑。每趟单独保留遥测、相机图集、轨迹评分和控制事件。下载后打开各趟回放页面即可查看动画。
+
+[八趟结果和独立回放](host/track-lab/output/mygo-runs/20261202-130910-7214d07-photo-e94ac9/result.md) · [第二弯停车数据](host/track-lab/output/mygo-runs/20261202-130910-7214d07-photo-e94ac9/run-01/brake-detail.json)
+
+## MyGo ce6fcec 照片模式首弯仿真
 
 2026-12-02 的 PC 闭环测试使用[固件源码 ce6fcec](https://github.com/YU-S3/Auto-car/commit/ce6fcecb2cf65e80930c7088206273556d541953)、40 圈/秒档、35% 负压及 dimensions-v2 赛道。路线表只指定各路口的转向顺序。
 
