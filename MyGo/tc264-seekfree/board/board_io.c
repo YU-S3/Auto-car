@@ -20,10 +20,8 @@
 #include "IfxVadc.h"
 #include "IfxVadc_reg.h"
 #include "zf_device_imu660rb.h"
-#include "zf_driver_flash.h"
 #include "zf_driver_gpio.h"
 #include "zf_driver_spi.h"
-#include <string.h>
 
 #if IMU660RB_USE_SOFT_IIC
 #error MyGo requires the IMU660RB wired to QSPI0
@@ -241,56 +239,4 @@ bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
         gyro_cdps[i] = encoder_displacement(gyro, 0u) * 35 / 10;
     }
     return true;
-}
-
-/* ==================== Data Flash 路线持久化 ==================== */
-enum {
-    ROUTE_FLASH_META_PAGE = 0u,
-    ROUTE_FLASH_DATA_PAGE = 1u,
-    ROUTE_FLASH_HDR_MAGIC = 0x52544831u, /* "RTH1" */
-    ROUTE_FLASH_MAX_WORDS = 512u
-};
-
-bool board_flash_load_route(void *buf, uint32_t max_bytes, uint32_t *out_bytes)
-{
-    uint32_t hdr[2] = {0u, 0u};
-    uint32_t words_buf[ROUTE_FLASH_MAX_WORDS];
-    if (!buf || !max_bytes) return false;
-    if (flash_check(0u, ROUTE_FLASH_META_PAGE) != 1u ||
-        flash_check(0u, ROUTE_FLASH_DATA_PAGE) != 1u) {
-        return false;
-    }
-    flash_read_page(0u, ROUTE_FLASH_META_PAGE, hdr, 2u);
-    if (hdr[0] != ROUTE_FLASH_HDR_MAGIC || hdr[1] == 0u ||
-        hdr[1] > max_bytes || hdr[1] > ROUTE_FLASH_MAX_WORDS * 4u) {
-        return false;
-    }
-    const uint32_t words = (hdr[1] + 3u) / 4u;
-    flash_read_page(0u, ROUTE_FLASH_DATA_PAGE, words_buf, (uint16_t)words);
-    memcpy(buf, words_buf, hdr[1]);
-    if (out_bytes) *out_bytes = hdr[1];
-    return true;
-}
-
-bool board_flash_save_route(const void *buf, uint32_t bytes)
-{
-    uint32_t words_buf[ROUTE_FLASH_MAX_WORDS];
-    uint32_t verify_buf[ROUTE_FLASH_MAX_WORDS];
-    uint32_t hdr[2];
-    if (!buf || bytes == 0u || bytes > ROUTE_FLASH_MAX_WORDS * 4u) return false;
-    const uint32_t words = (bytes + 3u) / 4u;
-    if (words > EEPROM_PAGE_LENGTH) return false;
-
-    memset(words_buf, 0, words * 4u);
-    memcpy(words_buf, buf, bytes);
-    hdr[0] = ROUTE_FLASH_HDR_MAGIC;
-    hdr[1] = bytes;
-
-    flash_erase_page(0u, ROUTE_FLASH_DATA_PAGE);
-    flash_write_page(0u, ROUTE_FLASH_DATA_PAGE, words_buf, (uint16_t)words);
-    flash_erase_page(0u, ROUTE_FLASH_META_PAGE);
-    flash_write_page(0u, ROUTE_FLASH_META_PAGE, hdr, 2u);
-
-    flash_read_page(0u, ROUTE_FLASH_DATA_PAGE, verify_buf, (uint16_t)words);
-    return memcmp(words_buf, verify_buf, words * 4u) == 0;
 }

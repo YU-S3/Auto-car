@@ -39,7 +39,7 @@
 
 | 放行级别 | 构建/工况 | 通过条件 |
 | --- | --- | --- |
-| 禁驱验收 | `MYGO_ENABLE_DRIVE=0`, `MYGO_NUMBERED_COURSE=1`, `MYGO_ROUTE_PLAN_MODE=0`。分别测试 `MYGO_HIGH_SPEED_MODE=0/1` | CPU1 真正收到相机中断，帧龄/IMU/编码数据可信。5 ms、2 ms 控制分别零漏拍。所需负载和临界分支的时间与栈余量均已记录。 |
+| 禁驱验收 | `MYGO_ENABLE_DRIVE=0`。分别测试 `MYGO_HIGH_SPEED_MODE=0/1` | CPU1 真正收到相机中断，帧龄/IMU/编码数据可信。5 ms、2 ms 控制分别零漏拍。所需负载和临界分支的时间与栈余量均已记录。 |
 | 低速首跑 | A、B 台架通过后，编号模式 `MYGO_ENABLE_DRIVE=1`, `MYGO_SPEED_SCALE_PERMILLE=200`，DRS/ESO 均为 0。当前 40 rps 表的平均最高目标名义约 8 rps，试验前核对真实轮速限制。使用已经实测通过的控制周期 | 直线启停和单左右弯各 5 趟，确保圈速跟踪、停车和 S3 均通过。编号赛道由已知起点按表起跑，单弯用同源测试路线或同一编号路线的目标弯，按实际地面门截取。退出需对齐俯拍与板端，留下一组能重复的低档基线。 |
 | 中速验证 | 固定 35% 负压，倍率 400 → 600。先单弯，再灯泡/二极管、连续两弯和整圈 | 每档至少 5 趟关键工况，完整过门、方向正确、保护不误触发、出弯无加速抢占转向、停车留在起点区。确认相机年龄在本档速度下满足帧位移/角位移预算，失败回上一档保留原始数据。 |
 | 高速验收 | 同一电池区间、地图、轮组和测量方式，倍率 800 → 1000。2 ms 目标验收通过才启用该调度档 | 当前编号图 24 门、22 弯、规定停车全部通过。固定地面弯组和全圈用时都报告中位数和最差值。其余指标稳定且有足够转向与电压余量后，才开展半径、DRS 或 ESO 的单变量对照。 |
@@ -48,32 +48,12 @@
 
 ## 可执行的 PC 命令
 
-在仓库根目录运行。`Temp` 只放可丢弃的可执行文件和候选速度表。命令使用当前机器已核对的 GCC，也可将 `$gcc` 指向可用的 MinGW GCC。
+应用、转弯、视觉与回放测试以 [固件 README 的主机回归](../../../MyGo/tc264-seekfree/README.md#主机回归) 为准。生成候选速度表前，在仓库根目录创建临时输出目录。
 
 ```powershell
-$gcc = 'D:/RedPanda-Cpp/MinGW64/bin/gcc.exe'
 $p = 'MyGo/tc264-seekfree'
 $out = Join-Path ([IO.Path]::GetTempPath()) ('mygo-execution-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
-$control = @('vision.c', 'vision_features.c', 'outer_lap.c', 'wheel_speed.c', 'route_plan.c') |
-    ForEach-Object { "$p/control/$_" }
-foreach ($high in 0, 1) {
-    $vision = Join-Path $out "vision-$high.exe"
-    & $gcc -std=c11 -O2 -Wall -Wextra -Werror "-DMYGO_HIGH_SPEED_MODE=$high" `
-        "$p/host/test_vision_opt.c" @control -o $vision
-    if ($LASTEXITCODE -ne 0) { throw "Vision build $high failed" }
-    & $vision
-    if ($LASTEXITCODE -ne 0) { throw "Vision test $high failed" }
-    foreach ($photo in 0, 1) {
-        $app = Join-Path $out "app-$high-$photo.exe"
-        & $gcc -std=c11 -O2 -Wall -Wextra -Werror "-DMYGO_HIGH_SPEED_MODE=$high" `
-            "-DMYGO_ROUTE_PLAN_MODE=$photo" "$p/host/test_vehicle_app.c" @control `
-            "$p/control/numbered_course.c" "$p/board/board_display.c" -lm -o $app
-        if ($LASTEXITCODE -ne 0) { throw "App build $high/$photo failed" }
-        & $app
-        if ($LASTEXITCODE -ne 0) { throw "App test $high/$photo failed" }
-    }
-}
 ```
 
 `plan_numbered_speed.py` 可用仓库里的赛道和标定文件生成候选表。检测站号严格单调、轮速/曲率/净空约束后才替换固件表。
@@ -87,7 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Speed table generation failed' }
 Get-FileHash $profile, "$p/control/numbered_speed.inc" -Algorithm SHA256
 ```
 
-**速度表溯源**　本次实际用公开归档输入生成了 **1,883** 站点、累计弧长 **20.825 m** 的候选表，参考积分用时 **11.787 s**，SHA-256 前缀 `35755b4a`。固件现有表为 **1,920** 站点、累计弧长 **21.270 m**，SHA-256 前缀 `e519e424`。两张表应分别编号。比较控制器时冻结现有固件表，比较表或地图时固定控制器，并重新验收 24 门、22 弯及停车。当前回放脚本会重生成表。批次 A 给 `host/numbered_replay.py` 增加显式 `--table` 输入，在临时编译树上替换生成步骤，并在 `audit.json` 和 `debug.json` 写实用表 SHA-256。先回归“传入固件表后哈希相同”，再做控制器 A/B。当前下方命令对应重生成表的仿真基线。
+**速度表溯源**　本次实际用公开归档输入生成了 **1,883** 站点、累计弧长 **20.825 m** 的候选表，参考积分用时 **11.787 s**，SHA-256 前缀 `35755b4a`。固件现有表为 **1,920** 站点、累计弧长 **21.270 m**，SHA-256 前缀 `e519e424`。两张表应分别编号。比较控制器时冻结现有固件表，比较表或地图时固定控制器，并重新验收 24 门、22 弯及停车。回放默认生成速度表。传入 `--table` 可冻结临时编译树使用的速度表，`audit.json` 和 `debug.json` 记录所用表的 SHA-256。先回归“传入固件表后哈希相同”，再做控制器 A/B。当前下方命令对应重生成表的仿真基线。
 
 **闭环仿真前置条件**　当前仓库的归档目录用于读取证据和离线生成速度表。完整 Track Lab 需要本机提供 `mygo.py`、`mygo_archive.py`、`mygo_vision.py`、`course_map.py`、`plant.py`、模型与地图。闭环驱动编译调用还依赖该仓库的 `sources/build` 实现。确认构建使用目标提交，`--scratch` 只指定输出方式，还需从产物校验输入哈希；逐个确认速度倍率、相机周期/帧龄与虚拟陀螺量程实际进了模拟。确认后用下列命令建立场地模型基线，对照 `--camera-timing sprint` 测 15 ms 假设的敏感性。无完整环境时可继续 PC 单测、速度表、目标台架和视觉录像分析。[参数与外部依赖](../../../MyGo/tc264-seekfree/host/numbered_replay.py#L144-L201)
 

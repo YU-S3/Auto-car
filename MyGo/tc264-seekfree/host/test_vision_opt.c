@@ -10,7 +10,6 @@
 #include "../control/control_math.h"
 #include "../control/outer_lap.h"
 #include "../control/outer_lap_params.h"
-#include "../control/route_plan.h"
 #include "../control/vision.h"
 #include "../control/wheel_speed.h"
 
@@ -117,9 +116,7 @@ static void test_component_robustness(void)
         draw_rect(im, cx - 8 + k, 80 + k, cx - 6 + k, 81 + k, 220);
     }
     v = route_view(im);
-    JunctionView jv = vision_detect_junction(im, &v, 0);
     assert(v.valid > 0 && v.elbow_y < 0);
-    assert(!jv.detected); /* 非对称三极管绝不可被判成左/右直角路口 */
     assert(magnitude_i(v.near_x - cx) <= 5 && magnitude_i(v.far_x - cx) <= 5);
 
     /* 2.4 实心三角二极管（高反光实心三角形） */
@@ -130,128 +127,21 @@ static void test_component_robustness(void)
         draw_rect(im, cx - half, 66 - dy, cx + half, 66 - dy, 220);
     }
     v = route_view(im);
-    jv = vision_detect_junction(im, &v, 0);
     assert(v.valid > 0 && v.elbow_y < 0);
-    assert(!jv.detected);
 }
 
-/* ==================== 3. 四方向路口与臂延伸检测测试 ==================== */
-static void test_junction_detection(void)
-{
-    Pixel im[HEIGHT * WIDTH];
-    int cx = 48, cy = 72;
-
-    /* 3.1 外圈左直角 L 弯（有下方来线 + 向左出线至边界，无上方出线、无右出线） */
-    draw_bg(im, 35, 35);
-    draw_line_seg(im, cy, 118, cx, cx, 220);
-    draw_rect(im, 2, cy - 3, cx, cy + 3, 220);
-    RouteView v = route_view(im);
-    JunctionView jv = vision_detect_junction(im, &v, 0);
-    assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_LEFT));
-    assert(!(jv.ports & PORT_UP) && !(jv.ports & PORT_RIGHT));
-
-    /* 3.2 右直角弯（下 + 右至边界） */
-    draw_bg(im, 35, 35);
-    draw_line_seg(im, cy, 118, cx, cx, 220);
-    draw_rect(im, cx, cy - 3, WIDTH - 3, cy + 3, 220);
-    v = route_view(im);
-    jv = vision_detect_junction(im, &v, 0);
-    assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_RIGHT));
-    assert(!(jv.ports & PORT_LEFT) && !(jv.ports & PORT_UP));
-
-    /* 3.3 T 型三岔口（下 + 左 + 上） */
-    draw_bg(im, 35, 35);
-    draw_line_seg(im, 6, 118, cx, cx, 220);
-    draw_rect(im, 2, cy - 3, cx, cy + 3, 220);
-    v = route_view(im);
-    jv = vision_detect_junction(im, &v, 0);
-    assert(jv.detected && (jv.ports & (PORT_DOWN | PORT_LEFT | PORT_UP)) == (PORT_DOWN | PORT_LEFT | PORT_UP));
-    assert(!(jv.ports & PORT_RIGHT));
-
-    /* 3.4 十字交叉口（下 + 左 + 上 + 右） */
-    draw_bg(im, 35, 35);
-    draw_line_seg(im, 6, 118, cx, cx, 220);
-    draw_rect(im, 2, cy - 3, WIDTH - 3, cy + 3, 220);
-    v = route_view(im);
-    jv = vision_detect_junction(im, &v, 0);
-    assert(jv.detected && jv.ports == (PORT_DOWN | PORT_LEFT | PORT_UP | PORT_RIGHT));
-}
-
-/* ==================== 4. RoutePlan 通用路线引擎与桥接验证 ==================== */
-static void test_route_plan_and_bridge(void)
+static void test_guide_bridge(void)
 {
     /* 4.1 物理桥接上限：200mm 谨慎桥接 >= 11000 计数，解决 1129 仿真 5148 计数失线 */
     assert(CAUTIOUS_COUNTS >= 11000 && BRIDGE_COUNTS >= 16000);
-    RouteControl rc = {0};
-    enter_phase(&rc, STRAIGHT, 0, 0);
+    RouteControl rc = {.phase = STRAIGHT};
     RouteView stem = {COMPONENT_STEM, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 150, 40};
     remember_heading(&rc, stem, 0);
     assert(rc.guide_horizon_ms == BRIDGE_MS);
     assert(guide_limit(&rc, 300, 6000) == 0); /* 跨越连续元件 > 5148 计数放行 */
 
-    /* 4.2 复杂路线表：直穿十字 R1 -> 右转 -> 再过同一十字 R2 左转 -> 停车，且非窗口屏蔽假拐点 */
-    const RouteStep complex_plan[4] = {
-        { ROUTE_STRAIGHT, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 10 },
-        { ROUTE_RIGHT,    PORT_DOWN | PORT_RIGHT, SEG_GAP, 300, 80, 80, 270000, 20 },
-        { ROUTE_LEFT,     PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 20 },
-        { ROUTE_STOP,     0, SEG_NONE, 200, 0, 50, 0, 10 }
-    };
-    RoutePlanState st;
-    route_plan_init(&st, complex_plan, 4, 0, 0);
-
-    JunctionView cross = {1, 48, 64, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, 30, 30, 100};
-    JunctionView false_left = {1, 48, 70, PORT_DOWN | PORT_LEFT, 25, 0, 75};
-    int action = 0, tgt_hdg = 0;
-
-    /* 在里程 150mm (< 300mm 窗口下沿) 时，即使有假拐点信号也不得触发 */
-    assert(route_plan_update(&st, &false_left, mygo_mm_to_counts(150), 0, 55, &action, &tgt_hdg) == 0);
-    assert(st.step_idx == 0);
-
-    /* 在 380mm 窗口内连续两帧下移确认十字 R1 直穿 */
-    cross.cy = 58;
-    assert(route_plan_update(&st, &cross, mygo_mm_to_counts(380), 0, 55, &action, &tgt_hdg) == 0);
-    cross.cy = 72;
-    assert(route_plan_update(&st, &cross, mygo_mm_to_counts(400), 0, 55, &action, &tgt_hdg) == 1);
-    assert(st.step_idx == 1 && !st.executing_turn);
-
-    /* 第 2 步右转在窗口内确认并按标准航向角 270° 收敛完成 */
-    JunctionView rturn = {1, 48, 60, PORT_DOWN | PORT_RIGHT, 0, 30, 75};
-    int odo2 = mygo_mm_to_counts(400) + mygo_mm_to_counts(280);
-    route_plan_update(&st, &rturn, odo2, 0, 55, &action, &tgt_hdg);
-    rturn.cy = 74;
-    assert(route_plan_update(&st, &rturn, odo2 + 1200, 0, 55, &action, &tgt_hdg) == 1);
-    assert(st.executing_turn && action == ROUTE_RIGHT && tgt_hdg == 270000);
-    assert(route_plan_update(&st, &rturn, odo2 + 4000, 272000, 55, &action, &tgt_hdg) == 1);
-    assert(st.step_idx == 2 && !st.executing_turn);
 }
 
-/* ==================== 5. 40 圈/秒高速轮速闭环与制动距离测试 ==================== */
-static void test_highspeed_profile(void)
-{
-    SpeedProfile hi = mygo_high_speed_profile();
-    assert(hi.cruise_mrps == 40000 && hi.max_wheel_mrps >= 48000);
-
-    /* 40 圈/秒减速到 14 圈/秒（55 rev/s^2）的制动计数验证 */
-    int brake_cnt = mygo_braking_counts(40000, 14000, hi.decel_rps2);
-    /* (1600 - 196) / 110 ≈ 12.76 转 ≈ 53723 计数 */
-    assert(brake_cnt > 50000 && brake_cnt < 58000);
-
-    /* 5 ms 周期下编码器 950 counts/5ms (≈45.1 rev/s) 不得被旧 1800 限幅截断且占空比可控 */
-    WheelLoop w = {0};
-    int req = 0, duty = 0;
-    for (int i = 0; i < 40; i++) {
-        duty = speed_update_profiled(&w, 40000, 800, RIGHT_COUNTS_PER_REV, 5, 0, RIGHT_BREAKAWAY, &hi, &req);
-    }
-    assert(req == 40000 && w.speed > 35000 && duty > 0 && duty <= RUN_DUTY_LIMIT);
-
-    /* 高速加速斜率 +35 rev/s^2 -> 5 ms 步进 174 mrps */
-    int g[2] = {40000, 40000}, last[2] = {0, 0}, settle = 0;
-    RouteView clean = {1, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 160, 60};
-    shape_wheel_targets_profiled(g, last, 5, 1, clean, 0, &hi, &settle);
-    assert(settle == 0 && g[0] == 174 && g[1] == 174);
-}
-
-/* ==================== 6. 第二阶段新增：4-run 灯泡、Far-to-Near、干练转弯与 IMU 护栏测试 ==================== */
 static void test_bulb_and_far_to_near(void)
 {
     Pixel im[HEIGHT * WIDTH];
@@ -360,54 +250,11 @@ static void test_exit_stripe(void)
     assert(vision_exit_stripe(im, 28, 28).far_support == 0);
 }
 
-static void test_crisp_bidirectional_turn_and_imu_guard(void)
+static int archived_corner_candidate(RouteView view)
 {
-    RouteControl rc = {0};
-    rc.std_heading_mdeg = 0;
-    rc.turn_dir = 1;
-    enter_phase(&rc, STRAIGHT, 0, 0);
-
-    /* 6.4 左转 -> 83° IMU 快速出弯 -> yaw_goal 清零 & EXIT_FAR_LOCK */
-    begin_turn(&rc, 1, 1000, 1000, 810);
-    assert(rc.phase == PIVOT && rc.turn_dir == 1);
-    assert(rc.right_command > rc.left_command && rc.yaw_goal > 0);
-    rc.heading_mdeg = 83000;
-    int exited = pivot_imu_exit_check(&rc, 12000, 1500, 7500);
-    assert(exited == 1 && rc.phase == STRAIGHT && rc.corners == 1);
-    assert(rc.std_heading_mdeg == 90000 && rc.exit_lock_ms == MYGO_EXIT_FAR_LOCK_MS);
-
-    /* 6.5 右转 (dir=-1) 围绕绝对正交航向 90° -> 0° 收敛并出弯 */
-    begin_turn(&rc, -1, 10000, 10000, 810);
-    assert(rc.phase == PIVOT && rc.turn_dir == -1);
-    assert(rc.left_command > rc.right_command && rc.yaw_goal < 0);
-    rc.heading_mdeg = 6000; /* 由 90° 右转 84° 到 6° */
-    exited = pivot_imu_exit_check(&rc, -12000, 16500, 10500);
-    assert(exited == 1 && rc.phase == STRAIGHT && rc.corners == 2);
-    assert(rc.std_heading_mdeg == 0 && rc.exit_lock_ms == MYGO_EXIT_FAR_LOCK_MS);
-
-    /* 6.6 直道 IMU ±15° 航向护栏：车体向右偏离 18°，视觉再往右拉偏时强行拉回 */
-    rc.exit_lock_ms = 0;
-    rc.heading_mdeg = -18000;
-    RouteView bad_right = {1, 30, 30, -1, -1, -1, 150, 50};
-    /* near_x=30 < 45 使视觉试图左转？注意坐标：near_x>45 表示线在右侧需右转 (offset<0) */
-    bad_right.near_x = 64;
-    bad_right.far_x = 64;
-    route_decide(&rc, bad_right, 1, 0, 810, 20, 20000, 20000, 1);
-    assert(rc.yaw_goal > 0 && rc.right_command > rc.left_command);
-
-    /* 6.7 高速弯道轮差限幅验证 (模拟 76.8° 处 dr-dl=14000 不触发 fault=6) */
-#if MYGO_HIGH_SPEED_MODE
-    RouteControl hs = {0};
-    enter_phase(&hs, STRAIGHT, 0, 0);
-    begin_turn(&hs, 1, 0, 0, 810);
-    hs.heading_mdeg = 76800;
-    RouteView mid_turn = {0, 48, 48, -1, -1, -1, 150, 0};
-    route_decide(&hs, mid_turn, 1, 0, 810, 15, 1000, 15000, 1);
-    assert(hs.phase == PIVOT && hs.fault == 0);
-#endif
+    return view.valid == 1 && view.elbow_y >= 62 && view.elbow_y <= 96 && view.diode_y < 0;
 }
 
-/* ==================== 7. 实车 186 帧质量回归校验 ==================== */
 static void test_archived_fields(const char *raw_path, const char *scene_path)
 {
     FILE *fi = fopen(raw_path, "rb");
@@ -424,11 +271,11 @@ static void test_archived_fields(const char *raw_path, const char *scene_path)
         total++;
         if (strcmp(scene, "turn") == 0) {
             turn_total++;
-            if (outer_corner(v) || v.elbow_y >= 62) turn_ok++;
+            if (archived_corner_candidate(v) || v.elbow_y >= 62) turn_ok++;
         } else if (strcmp(scene, "branch") == 0) {
-            if (outer_corner(v)) branch_false++;
+            if (archived_corner_candidate(v)) branch_false++;
         } else if (strcmp(scene, "diode") == 0) {
-            if (outer_corner(v)) diode_false++;
+            if (archived_corner_candidate(v)) diode_false++;
         } else if (strcmp(scene, "stop") == 0) {
             stop_total++;
         }
@@ -445,13 +292,10 @@ int main(int argc, char **argv)
 {
     test_three_band_threshold();
     test_component_robustness();
-    test_junction_detection();
-    test_route_plan_and_bridge();
-    test_highspeed_profile();
+    test_guide_bridge();
     test_bulb_and_far_to_near();
     test_exit_stripe();
-    test_crisp_bidirectional_turn_and_imu_guard();
-    puts("PASS: 3-band Otsu, component RANSAC, Far-to-Near, exit stripe, crisp turns, IMU guard, RoutePlan and 40 rps profile");
+    puts("PASS: 3-band Otsu, component RANSAC, Far-to-Near, exit stripe and guide bridging");
     if (argc == 3) {
         test_archived_fields(argv[1], argv[2]);
     }

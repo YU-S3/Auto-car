@@ -37,22 +37,14 @@ typedef struct {
     uint32_t seq;            /* 邮箱发布单调递增序号 */
     uint32_t cam_sequence;   /* 对应板级相机帧序号 */
     uint32_t completed_ms;   /* VSYNC 采图完成时刻 (ms) */
-    uint32_t captured_ms;    /* CPU1 视觉处理完成时刻 (ms) */
     int sampled_heading;     /* 与图像采样大致对齐的车体航向角 (mdeg) */
     int odo;                 /* 对应采样里程锚点 */
     int icon;                /* 识别图标类别（调试日志用） */
-    int paired_edges;        /* 双场/轮廓特征结果 (0 / OBJECT_GUIDE / MATCHING_FIELDS / 1) */
     ExitStripe exit_stripe;
     int exit_bend;
     RouteView view;          /* 最终提取并融合后的视觉视图 */
-    JunctionView junction;   /* 四方向路口检测结果（供照片路线表模式判断弯口与分支） */
     bool captured;           /* true=成功采集并分析有效相机帧；false=采集超时占位通知 */
     uint32_t observed_ms;    /* 主观测场的时间代理，板端以场起止中点近似 */
-    uint32_t support_ms;     /* 融合使用的最老证据时间 */
-    uint32_t uncertainty_ms;
-    uint32_t gap_ms;         /* 相邻结果交付间隔 */
-    uint32_t exit_observed_ms, exit_sequence, exit_uncertainty_ms;
-    int photo_step;
 } VisionPacket;
 
 typedef struct {
@@ -109,7 +101,6 @@ typedef struct {
     int heading_mdeg;        /* 最新惯导积分航向角 (mdeg) */
     int pivot_start_mdeg;    /* 进弯瞬间起始航向角 (mdeg) */
     int odo;                 /* 最新归一化右轮等效里程 */
-    int preview_row;         /* 直道入弯拐角预检测行号 */
     int exit_lock_ms;        /* 出弯远端寻线锁定剩余时长 (ms) */
     int guide_distance;      /* 最近可靠引导锚点里程 */
     int guide_heading;       /* 最近可靠引导锚点航向 */
@@ -121,7 +112,6 @@ typedef struct {
     int exit_bend, exit_near_hint, exit_far_hint;
     int yaw_cdps;
     uint32_t sampled_ms;
-    int photo_step;
 } ControlHint;
 
 typedef struct {

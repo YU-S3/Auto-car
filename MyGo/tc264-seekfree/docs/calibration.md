@@ -1,4 +1,8 @@
-# 外圈参数来源与迁移记录
+# MyGo 编号赛道标定
+
+## 历史外圈基线
+
+本节记录旧版实车参数及迁移来源。当前编号路线的动力学标定见下节。
 
 基线历史源自 2026-11-25 的 `outer-lap-8-entry-1` 与 2026-11-27 的 TC264D 实车快照 `outer-lap-cruise-8-1`。启动扇区读回与实车记录见 [cruise-8-1 说明](../../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [启动区读回](../../../field-tests/tc264-outer-lap-cruise-8-1/evidence/boot-readback.json)。
 
@@ -13,7 +17,7 @@
 | 第二弯制动 | 第一弯出口后 18–26 转 | 源码记录一次地面跑车在 22.67 转处失线。窗口触发减速，进弯还需视觉 | 在原外圈逐次记录失线位置、开始减速点和弯口确认点 |
 | IMU、电压和输出保护 | RB 静置偏置（104 Hz、±1000°/s）；720–1260 cV；姿态投影 `< 650 mg` 持续 120 ms 触发 `TILT_LIMIT`；IMU 220 ms；视觉过期 450 ms；独立输出超时 110 ms | 实测值与阶段 0/2 适配值，依赖静置重力标定与采样时间戳 | 核对安装轴向、±1000°/s 量程、翘头触发阈值与示波器切断响应 |
 
-参数的用途分别由 `control/course_dynamics.h`、`control/outer_lap_params.h`、`control/wheel_speed.h`、`app/vehicle_app.c` 和板级驱动保管。修改参数时记录板号、场地、供电、风机配置、采样文件和前后结果。
+旧版参数记录对应 `control/outer_lap_params.h`、`control/wheel_speed.h`、`app/vehicle_app.c` 和板级驱动。修改当前配置时记录板号、场地、供电、风机配置、采样文件和前后结果。
 
 ## 规划路线动力学标定（`control/course_dynamics.h`）
 

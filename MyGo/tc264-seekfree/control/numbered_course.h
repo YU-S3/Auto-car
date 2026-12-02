@@ -3,9 +3,6 @@
 
 #include "outer_lap.h"
 
-#if defined(MYGO_NUMBERED_COURSE) && MYGO_NUMBERED_COURSE != 1
-#error Use MYGO_ROUTE_PLAN_MODE to select a route. Fixed outer-lap builds are archived in field-tests.
-#endif
 typedef struct {
     ExitStripe stripe;
     unsigned frame, completed_ms;

@@ -73,43 +73,9 @@ bool board_drive_apply(int left, int right, int fan)
 bool board_fan_signal_ok(void) { return true; }
 bool board_drive_expired(void) { return fake_expired; }
 
-static uint8_t fake_flash[1024];
-static uint32_t fake_flash_bytes;
-bool board_flash_load_route(void *buf, uint32_t max_bytes, uint32_t *out_bytes)
-{
-    if (!fake_flash_bytes || fake_flash_bytes > max_bytes || !buf) return false;
-    memcpy(buf, fake_flash, fake_flash_bytes);
-    if (out_bytes) *out_bytes = fake_flash_bytes;
-    return true;
-}
-bool board_flash_save_route(const void *buf, uint32_t bytes)
-{
-    if (!buf || !bytes || bytes > sizeof(fake_flash)) return false;
-    memcpy(fake_flash, buf, bytes);
-    fake_flash_bytes = bytes;
-    return true;
-}
-
 static void tick(Vehicle *v)
 {
     fake_ms += WHEEL_PERIOD_MS;
-#if MYGO_ROUTE_PLAN_MODE
-    if (v->route.phase == STRAIGHT && !v->plan.steps)
-        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, v->route.heading_mdeg);
-    if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS) {
-        v->photo_line_ms = v->photo_view_ms = v->last_decision;
-        v->photo_view = v->view;
-        v->fresh_view_ms = v->last_decision;
-    }
-#elif MYGO_UNIFIED_ROUTE
-    if (v->route.phase == STRAIGHT && !v->unified_ctrl.initialized)
-        unified_load_or_init_route(v, lap_odo(v->count[0], v->count[1]), v->route.heading_mdeg, fake_ms - WHEEL_PERIOD_MS);
-    if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS) {
-        v->unified_view_ms = v->last_decision;
-        v->unified_view = v->view;
-        v->fresh_view_ms = v->last_decision;
-    }
-#endif
     control_tick(v, fake_ms);
 }
 
@@ -142,15 +108,6 @@ int main(void)
     assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
     assert(test.route.phase == FAULT && test.route.fault == DRIVE_EXPIRED);
 
-    /* 2. 验证目标转速斜率限制（低速 +6 rev/s^2 -> 29 mrps；高速 +35 rev/s^2 -> 174 mrps） */
-    int shaped[2] = {8000, 8000}, last_target[2] = {0, 0}, settle = 0;
-    shape_wheel_targets(shaped, last_target, 5, 1, clean_view, 0, &settle);
-#if MYGO_HIGH_SPEED_MODE
-    assert(settle == 0 && shaped[0] == 174 && shaped[1] == 174);
-#else
-    assert(settle == 0 && shaped[0] == 29 && shaped[1] == 29);
-#endif
-
     /* 3. 验证规划路线执行（course_control + course_allocate + 丢线超时保护 + 视觉纵向重定位） */
     cut = false;
     fake_expired = false;
@@ -170,7 +127,6 @@ int main(void)
     assert(planned.route.phase == STRAIGHT && planned.route.fault == 0);
     assert(output[0] > 0 && output[1] > 0 && planned.target[0] > 0 && planned.target[1] > 0);
 
-#if !MYGO_ROUTE_PLAN_MODE && !MYGO_UNIFIED_ROUTE
     /* 3a. 阶段 3.1：直道末段识别拐角时触发每弯一次的有界纵向重定位（<= 30 mm） */
     Vehicle reloc = planned;
     reloc.course.edge = 100;
@@ -215,89 +171,6 @@ int main(void)
     tick(&planned);
     assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
     assert(cut && output[0] == 0 && output[1] == 0);
-#elif MYGO_ROUTE_PLAN_MODE
-    /* First observation brakes. An independent, spatially matching frame
-       authorizes a left turn when the wheel-control tick reaches the window. */
-    route_plan_init(&planned.plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, 0);
-    planned.photo_gap_ms = 40;
-    pose_history_reset(&planned.photo_poses);
-    photo_record_pose(&planned, fake_ms);
-    VisionPacket candidate = {
-        .captured = true, .cam_sequence = 10, .photo_step = 0, .observed_ms = fake_ms,
-        .junction = {.detected = 1, .cx = 45, .cy = 60, .ports = PORT_DOWN | PORT_LEFT,
-                     .arm_left = 21, .confidence = 75},
-    };
-    photo_accept_vision(&planned, &candidate, fake_ms);
-    tick(&planned);
-    assert(planned.route.phase == APPROACH && planned.plan.photo.corner_frames == 1);
-    assert(planned.photo_corner_sequence == 10);
-
-    planned.count[0] = mygo_mm_to_counts(49) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
-    planned.count[1] = mygo_mm_to_counts(49);
-    tick(&planned);
-    candidate.cam_sequence = 11;
-    candidate.observed_ms = fake_ms;
-    candidate.junction.cy = 80;
-    photo_accept_vision(&planned, &candidate, fake_ms);
-    tick(&planned);
-    assert(planned.route.phase == PIVOT && planned.photo_corner_sequence == 11);
-    assert(planned.route.turn_dir == 1 && planned.target[1] > planned.target[0]);
-
-    /* A new decision is not required to settle the turn. Without an exit
-       observation the independent recovery budget must cut all outputs. */
-    planned.route.heading_mdeg = 90000;
-    planned.fresh_view_ms = fake_ms;
-    tick(&planned);
-    assert(planned.photo_phase == PHOTO_RECOVERY && planned.plan.step_idx == 0);
-    planned.view.valid = 0;
-    fake_ms += 710;
-    planned.imu_ms = planned.fresh_view_ms = fake_ms;
-    tick(&planned);
-    assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
-    assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
-#else
-    /* Unified cold-start explore mode: learn corner distance, pivot, exit timeout cut,
-     * and Flash persistence check. */
-    fake_flash_bytes = 0u;
-    planned.unified_gap_ms = 20u;
-    planned.count[0] = mygo_mm_to_counts(600) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
-    planned.count[1] = mygo_mm_to_counts(600);
-    pose_history_reset(&planned.unified_poses);
-    pose_history_record(&planned.unified_poses, fake_ms, lap_odo(planned.count[0], planned.count[1]),
-                        planned.route.heading_mdeg, unified_counts_to_mm);
-    VisionPacket candidate = {
-        .captured = true, .cam_sequence = 10, .photo_step = 0, .observed_ms = fake_ms,
-        .junction = {.detected = 1, .cx = 45, .cy = 60, .ports = PORT_DOWN | PORT_LEFT,
-                     .arm_left = 21, .confidence = 75},
-    };
-    unified_accept_vision(&planned, &candidate, fake_ms);
-    tick(&planned);
-    assert(planned.unified_out.phase == UNIFIED_APPROACH && planned.unified_ctrl.cand_frames == 1);
-
-    planned.count[0] = mygo_mm_to_counts(649) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
-    planned.count[1] = mygo_mm_to_counts(649);
-    tick(&planned);
-    candidate.cam_sequence = 11;
-    candidate.observed_ms = fake_ms;
-    candidate.junction.cy = 80;
-    unified_accept_vision(&planned, &candidate, fake_ms);
-    tick(&planned);
-    assert(planned.unified_out.phase == UNIFIED_PIVOT &&
-           planned.unified_route.segments[0].dist_source == SEG_DIST_LEARNED &&
-           planned.unified_route.segments[0].length_mm >= 720);
-    assert(planned.route.turn_dir == 1 && planned.target[1] > planned.target[0]);
-
-    planned.route.heading_mdeg = 90000;
-    planned.fresh_view_ms = fake_ms;
-    tick(&planned);
-    assert(planned.unified_out.phase == UNIFIED_EXIT);
-    planned.view.valid = 0;
-    fake_ms += 710;
-    planned.imu_ms = planned.fresh_view_ms = fake_ms;
-    tick(&planned);
-    assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
-    assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
-#endif
     fake_delta[0] = fake_delta[1] = 0;
 
     /* 3b. 验证短暂颠簸不误触发，持续倾仰/翘头 >= TILT_HOLD_MS 触发 TILT_LIMIT 停驱 */
@@ -372,7 +245,23 @@ int main(void)
     assert(waiting.frame_sequence == 4 && vision_worker.previous_in_next != first_buffer);
 #endif
 
-    /* 5. 验证双核无锁 Ping-Pong VisionMailbox / ControlHintMailbox 原子收发 */
+    /* 5. Drive the actual mailbox consumer through S3 arming and release. */
+    Vehicle start = {.imu_seen = true, .bias_samples = 32};
+    VisionPacket ready = {.captured = true, .view = clean_view};
+    for (int i = 0; i < 16; ++i) {
+        fake_ms += 40u;
+        start.imu_ms = fake_ms;
+        ready.cam_sequence++;
+        ready.completed_ms = ready.observed_ms = fake_ms;
+        /* Hold S3 initially, exercise a short tap, then make a valid press. */
+        fake_key = i < 3 || i == 11 || i == 13 || i == 14;
+        vision_mailbox_publish(&vision_mbox, &ready);
+        consume_vision_mailbox(&start, fake_ms);
+        assert(start.route.phase == (i == 15 ? STRAIGHT : WAIT));
+    }
+    assert(!fake_key);
+
+    /* 6. 验证双核无锁 Ping-Pong VisionMailbox / ControlHintMailbox 原子收发 */
     VisionMailbox mbox = {0};
     uint32_t reader_seq = 0;
     VisionPacket rx = {0};
@@ -399,12 +288,12 @@ int main(void)
     assert(rx.cam_sequence == 12u && rx.view.valid == COMPONENT_STEM);
 
     ControlHintMailbox hbox = {0};
-    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 0, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u, -1};
+    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u};
     ControlHint h_out = {0};
     control_hint_publish(&hbox, &h_in);
     assert(control_hint_read(&hbox, &h_out));
     assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready);
 
-    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, fan lead, expiry cut, target shaping, planned route control, NO_LINE & TILT_LIMIT protection, stale and duplicate frames");
+    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, S3 start, fan lead, expiry cut, numbered route control, NO_LINE & TILT_LIMIT protection, stale and duplicate frames");
     return 0;
 }

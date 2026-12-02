@@ -1,55 +1,12 @@
 /**
  * @file chassis_allocator.h
- * @brief Unified chassis physical PWM allocator (yaw-priority, voltage comp, optional LESO)
- *        and 2nd-order linear tracking differentiator (TD) for straight-line damping.
+ * @brief Chassis PWM allocation with yaw priority and voltage compensation.
  */
 #ifndef MYGO_CHASSIS_ALLOCATOR_H
 #define MYGO_CHASSIS_ALLOCATOR_H
 
 #include <math.h>
 #include "course_dynamics.h"
-
-/* ==================== 2nd-Order Linear Tracking Differentiator (TD) ==================== */
-
-typedef struct {
-    float v1;         /* Filtered tracking signal */
-    float v2;         /* Smooth derivative of signal */
-    int initialized;  /* First-sample initialization flag */
-} StraightTD;
-
-static inline void straight_td_reset(StraightTD *td)
-{
-    td->v1 = 0.f;
-    td->v2 = 0.f;
-    td->initialized = 0;
-}
-
-/* Critically damped 2nd-order TD: dv1/dt = v2, dv2/dt = w^2*(u - v1) - 2*zeta*w*v2 */
-static inline void straight_td_update(StraightTD *td, float input,
-                                      float freq_hz, float damp, float dt_s)
-{
-    if (!td->initialized) {
-        td->v1 = input;
-        td->v2 = 0.f;
-        td->initialized = 1;
-        return;
-    }
-    if (dt_s <= 0.f) return;
-    if (dt_s > 0.020f) dt_s = 0.020f;
-    const float omega = 6.2831853f * freq_hz;
-    const float ddy = omega * omega * (input - td->v1) - 2.f * damp * omega * td->v2;
-    td->v2 += dt_s * ddy;
-    td->v1 += dt_s * td->v2;
-}
-
-/* Deadband hysteresis on smoothed error: |v1| <= deadband returns 0 so gyro damping alone holds straights */
-static inline float straight_td_deadband_error(const StraightTD *td, float deadband)
-{
-    if (!td->initialized || fabsf(td->v1) <= deadband) return 0.f;
-    return td->v1 > 0.f ? (td->v1 - deadband) : (td->v1 + deadband);
-}
-
-/* ==================== Unified Physical Chassis Allocator ==================== */
 
 typedef struct {
     float target_rps;      /* Target mean wheel speed (rev/s) */
@@ -75,35 +32,6 @@ static inline float chassis_clip(float v, float lo, float hi)
 static inline float chassis_mix(float a, float b, float u)
 {
     return a + u * (b - a);
-}
-
-static inline void chassis_allocator_reset(ChassisAllocator *a)
-{
-    a->speed_integral = 0.f;
-    a->eso_rate = 0.f;
-    a->eso_dist = 0.f;
-}
-
-static inline void chassis_eso_update(ChassisAllocator *a, float yaw_goal,
-                                      int yaw_cdps, int turning, float dt_s)
-{
-#if MYGO_ENABLE_YAW_ESO
-    const float meas_rate = (float)yaw_cdps / 5729.58f;
-    const float err_eso = meas_rate - a->eso_rate;
-    const float b1 = 2.f * COURSE_YAW_ESO_BW;
-    const float b2 = COURSE_YAW_ESO_BW * COURSE_YAW_ESO_BW;
-    const float tau = turning ? COURSE_YAW_TAU_PIVOT_BASE_S : COURSE_YAW_TAU_STRAIGHT_S;
-    const float accel_cmd = (yaw_goal - meas_rate) / (tau > .012f ? tau : .012f);
-    a->eso_rate += dt_s * (a->eso_dist + accel_cmd + b1 * err_eso);
-    a->eso_dist = chassis_clip(a->eso_dist + dt_s * (b2 * err_eso),
-                               -COURSE_YAW_ESO_CLAMP, COURSE_YAW_ESO_CLAMP);
-#else
-    (void)a;
-    (void)yaw_goal;
-    (void)yaw_cdps;
-    (void)turning;
-    (void)dt_s;
-#endif
 }
 
 /* Yaw-priority physical PWM allocation with voltage feedforward, conditional anti-windup,

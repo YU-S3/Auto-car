@@ -4,7 +4,7 @@
 
 | 版本 | 验证状态 |
 | --- | --- |
-| [MyGo 重构版](MyGo/tc264-seekfree/README.md) | **暂不能直接烧录上车。** 已通过 PC 回归和静态检查，尚无 ADS/TASKING 构建生成的 HEX 和链接 `.map`，台架和实车验收待完成。 |
+| [MyGo 编号赛道固件](MyGo/tc264-seekfree/README.md) | 使用单一控制器执行红线 1–24 编号路线。**暂不能直接烧录上车。** 尚无 ADS/TASKING 构建生成的 HEX 和链接 `.map`，台架和实车验收待完成。 |
 | [实车旧版 `outer-lap-8-entry-1`](field-tests/tc264-outer-lap-20261125/README.md) | 仓库记录的板上版本，启动扇区已烧录并读回校验。继续调试可沿用板上旧版，整圈实跑仍待验证。 |
 
 ## Soberup 参考工程

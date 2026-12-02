@@ -1,4 +1,4 @@
-"""Replay the numbered or photo route in Track Lab, or audit saved telemetry offline."""
+"""Replay the numbered competition route in Track Lab, or audit saved telemetry offline."""
 import argparse
 import hashlib
 import json
@@ -17,7 +17,6 @@ PROJECT = Path(__file__).resolve().parents[1]
 TURNS = 'LLLRLLLLLRRLLRLRRRLLLL'
 HEADINGS = dict(E=0, S=math.pi / 2, W=math.pi, N=-math.pi / 2)
 TURN_GATE_RADIUS_M = 0.16
-PHOTO_BUILD_MARKER = b'MYGO_REPLAY_ROUTE_PLAN_MODE=1'
 FIRMWARE_DIRS = ('app', 'board', 'control', 'user')
 FIRMWARE_SUFFIXES = frozenset(('.c', '.h', '.inc'))
 
@@ -263,25 +262,6 @@ def json_sha(data):
                                     separators=(',', ':')).encode('utf8')).hexdigest()
 
 
-def select_photo_build(tree):
-    # The existing Track Lab build keyword enables the numbered source set.
-    # Route selection in these revisions is local to the app translation unit.
-    app = tree/'app/vehicle_app.c'
-    source = app.read_bytes()
-    mode = re.compile(rb'(?m)^#ifndef MYGO_ROUTE_PLAN_MODE\r?\n#define MYGO_ROUTE_PLAN_MODE 0\r?\n#endif')
-    replacement = (b'#if defined(MYGO_ROUTE_PLAN_MODE) && MYGO_ROUTE_PLAN_MODE != 1\n'
-                   b'#error Track Lab supplied a conflicting MYGO_ROUTE_PLAN_MODE\n'
-                   b'#endif\n#ifndef MYGO_ROUTE_PLAN_MODE\n#define MYGO_ROUTE_PLAN_MODE 1\n#endif\n'
-                   b'static const volatile char replay_route_mode[] = "' + PHOTO_BUILD_MARKER + b'";')
-    source, mode_count = mode.subn(replacement, source)
-    start = re.compile(rb'(?m)^void vehicle_app_run\(void\)\r?\n\{')
-    source, start_count = start.subn(lambda match: match[0] + b'\n    (void)replay_route_mode[0];', source)
-    if mode_count != 1 or start_count != 1:
-        raise RuntimeError('This revision uses a different route build layout. Update the Track Lab route adapter.')
-    app.write_bytes(source)
-    return sha(app)
-
-
 def overlay_working_sources(tree):
     tracked_and_new = subprocess.check_output(
         ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *FIRMWARE_DIRS],
@@ -313,9 +293,7 @@ def main():
     p.add_argument('--revision',default='HEAD',help='Committed firmware revision to replay (default: HEAD)')
     p.add_argument('--working-tree',action='store_true',
                    help='Overlay current firmware sources on HEAD for an unpublished --scratch run')
-    p.add_argument('--route-mode',choices=['numbered','photo'],default='numbered',
-                   help='Firmware route mode for live replay (default: numbered)')
-    p.add_argument('--map-id',help='Override the Track Lab model map (photo baseline: dimensions-v2)')
+    p.add_argument('--map-id',help='Override the Track Lab model map')
     p.add_argument('--expect-model-sha256',help='Require this SHA-256 for the input ground-model.json')
     p.add_argument('--expect-executable-sha256',help='Require this SHA-256 for the built host executable')
     p.add_argument('--scratch',type=Path,help='Run once, write an unpublished diagnostic to this directory')
@@ -355,9 +333,6 @@ def main():
         p.error('Live replay requires --lab. --audit-output applies only to --audit-telemetry.')
     if args.table is not None and not args.table.is_file():
         p.error(f'--table must name an existing file: {args.table}')
-    photo = args.route_mode == 'photo'
-    if photo and (args.table is not None or args.profile == 'probe50'):
-        p.error('Photo replay uses the firmware 40 rps setting and accepts no numbered speed table')
     lab=args.lab.resolve()
     required = ('mygo.py', 'plant.py', 'mygo_archive.py', 'mygo_vision.py', 'course_map.py', 'ground-model.json')
     missing = [name for name in required if not (lab/name).is_file()]
@@ -375,16 +350,11 @@ def main():
     model_config = json.loads(model.read_bytes())
     if args.map_id is not None:
         model_config['map_id'] = args.map_id
-    elif photo:
-        model_config['map_id'] = 'dimensions-v2'
     cfg=with_course(model_config)
     course=load_course(cfg['map_id'])
     vertices=course['vertices_m']
     gates=[(m['x'],m['y'],m['heading']) for m in course['markers']]
-    turns = ''.join('R' if (b[0]-a[0])*(c[1]-b[1]) > (b[1]-a[1])*(c[0]-b[0]) else 'L'
-                    for a,b,c in zip(vertices,vertices[1:],vertices[2:]))
-    if not photo:
-        turns = TURNS
+    turns = TURNS
     if len(vertices) != len(TURNS)+2 or len(gates) != 24:
         p.error('The full-course scorer requires a 24-marker route with 22 bends')
     if args.camera_timing=='sprint':
@@ -410,37 +380,29 @@ def main():
     if args.revision == 'HEAD' and not args.scratch and subprocess.check_output(
             ['git','status','--porcelain','--','app','control','board'],cwd=PROJECT,timeout=15).strip():
         raise RuntimeError('Commit the local route before publishing a revision-labelled replay')
-    batch=lab/'output/mygo-runs'/(stamp.strftime('%Y%m%d-%H%M%S')+'-'+rev[:7]+'-'+args.route_mode+'-'+uuid4().hex[:6])
+    batch=lab/'output/mygo-runs'/(stamp.strftime('%Y%m%d-%H%M%S')+'-'+rev[:7]+'-numbered-'+uuid4().hex[:6])
     (lab/'output').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory(dir=lab/'output') as staging:
         tree,_,_,guard=mygo.sources(Path(tmp),rev,PROJECT)
         source_dirty = overlay_working_sources(tree) if args.working_tree else None
         table=tree/'control/numbered_speed.inc'
         planner_sha256 = None
-        app_sha256 = None
-        if photo:
-            app_sha256 = select_photo_build(tree)
-        elif args.table is None:
+        if args.table is None:
             from plan_numbered_speed import generate,PROFILES
             params=PROFILES[args.profile]
             generate(*params[:6],table,params[6],vertices,cfg if args.profile=='field-sprint40' else None)
             planner_sha256=sha(Path(__file__).with_name('plan_numbered_speed.py'))
         else:
             shutil.copyfile(args.table,table)
-        route_plan_sha256 = sha(tree/'control/route_plan.c') if photo else None
-        profile_sha256 = route_plan_sha256 if photo else sha(table)
+        profile_sha256 = sha(table)
         exe=mygo.build(Path(tmp),tree,1,guard,True,numbered_course=True)
-        if photo and PHOTO_BUILD_MARKER not in exe.read_bytes():
-            raise RuntimeError('Track Lab executable does not contain the compiled photo-mode marker')
         exe_sha = sha(exe)
         if args.expect_executable_sha256 is not None and exe_sha != args.expect_executable_sha256.lower():
             p.error(f'Host executable SHA-256 mismatch. Got {exe_sha}')
         stage=Path(staging)/'batch'
         dest=args.scratch or stage/'run-01'
         dest.mkdir(parents=True,exist_ok=True)
-        if photo:
-            label='照片转向表 · 40 圈/秒'
-        elif args.table is None:
+        if args.table is None:
             label={'balanced40':'40 圈/秒 · 15 秒目标','sprint40':'40 圈/秒 · 冲刺对照',
                    'field-sprint40':'40 圈/秒 · d481535 冲刺实测适配','probe50':'50 圈/秒 · 10 秒探索'}[args.profile]
         else:
@@ -455,20 +417,18 @@ def main():
         if args.yaw_response: label+=f' · 偏航响应 {args.yaw_response:.0%}'
         scenario=dict(label=f'MyGo {rev[:7]} · {course["id"]} · 红线 1–24 · {label}',version=rev,enabled=1,
                       press_s3=True,limit_ms=100000,high_speed=True,clock_step_ms=1,trace_period_ms=5)
-        case = 'mygo-photo-40' if photo else ('mygo-numbered-50' if args.profile=='probe50' else 'mygo-numbered-40')
+        case = 'mygo-numbered-50' if args.profile=='probe50' else 'mygo-numbered-40'
         virtual_board = lab/'mygo_board.c'  # Identified by the archived Track Lab reproduce.py.
-        provenance=dict(revision=rev,case=case,route_mode=args.route_mode,
-                        compile_defines={'MYGO_ROUTE_PLAN_MODE': int(photo), 'MYGO_NUMBERED_COURSE': 1},
-                        route_mode_evidence='compiled-app-marker' if photo else 'firmware-default',
+        provenance=dict(revision=rev,case=case,route_mode='numbered',
+                        compile_defines={'MYGO_NUMBERED_COURSE': 1},
                         source='working-tree' if args.working_tree else 'revision',
                         working_tree_status=source_dirty,firmware_source_sha256=firmware_source_hash(tree),
-                        adapted_app_sha256=app_sha256,speed_profile='photo40' if photo else args.profile,
+                        speed_profile=args.profile,
                         camera_timing=args.camera_timing,camera_overrides=overrides,
                         **{key: cfg.get(key) for key in timing},
-                        table_source=None if photo else ('fixed' if args.table is not None else 'generated'),
-                        table_filename=None if photo else (args.table.name if args.table is not None else table.name),
+                        table_source='fixed' if args.table is not None else 'generated',
+                        table_filename=args.table.name if args.table is not None else table.name,
                         profile_sha256=profile_sha256,planner_sha256=planner_sha256,
-                        route_plan_sha256=route_plan_sha256,
                         virtual_board_sha256=sha(virtual_board) if virtual_board.is_file() else None,
                         plant_sha256=sha(lab/'plant.py'),host_executable_sha256=exe_sha,
                         model_sha256=model_sha,resolved_config_sha256=json_sha(cfg),
@@ -480,14 +440,11 @@ def main():
                         imu_period_ms=cfg['imu_period_ms'],gyro_limit_dps=cfg['gyro_limit_dps'])
         run=mygo.simulate(exe,cfg,dest,case,scenario,None if args.scratch else compile_probe(Path(tmp),tree))
         summary = run['summary']
-        if photo and (run.get('case') != case or summary.get('case') != case or run.get('version') != rev):
-            raise RuntimeError('Track Lab did not return the requested photo case and firmware revision')
         for key in timing:
             if key in overrides and summary.get(key) != cfg[key]:
                 raise RuntimeError(f'Track Lab did not confirm {key}={cfg[key]}; summary reported {summary.get(key)!r}')
         result=score(run,vertices,gates,turns)
-        if not photo:
-            result['ideal_fixed_path_floor_at_1g_s']=ideal_travel_floor(table,
+        result['ideal_fixed_path_floor_at_1g_s']=ideal_travel_floor(table,
                         50 if args.profile=='probe50' else 40,cfg['diameter_m'],cfg['effective_track_m'],9.81)
         result['provenance']=provenance
         run['provenance']=provenance

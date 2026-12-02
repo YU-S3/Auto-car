@@ -91,10 +91,5 @@ _Static_assert(MYGO_SPEED_SCALE_PERMILLE >= 200 && MYGO_SPEED_SCALE_PERMILLE <= 
 
 /* Initial photo geometry from the PC model. Validate effective distances,
  * projected error and the minimum observable speed on the target vehicle. */
-#define PHOTO_PREVIEW_ROW              16
-#define PHOTO_CONFIRM_ROW              24
-#define PHOTO_RANGE_ERROR_MM           25
-#define PHOTO_CONFIRM_BAND_MM          150
-#define PHOTO_FALLBACK_MM_S            280
 
 #endif

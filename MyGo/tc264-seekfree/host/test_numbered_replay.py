@@ -1,9 +1,26 @@
 import json
 import math
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 from numbered_replay import archived_geometry, first_bend_metrics, score
+
+
+class ReplayCliTest(unittest.TestCase):
+    def test_cli_exposes_one_live_route(self):
+        command = [sys.executable, '-B', str(Path(__file__).with_name('numbered_replay.py'))]
+        help_result = subprocess.run([*command, '--help'], capture_output=True, text=True,
+                                     check=True, timeout=15)
+        self.assertIn('--lab', help_result.stdout)
+        self.assertIn('--audit-telemetry', help_result.stdout)
+        self.assertNotIn('--route-mode', help_result.stdout)
+
+        photo_result = subprocess.run([*command, '--route-mode', 'photo'], capture_output=True,
+                                      text=True, timeout=15)
+        self.assertEqual(photo_result.returncode, 2)
+        self.assertIn('unrecognized arguments: --route-mode photo', photo_result.stderr)
 
 
 class ReplayAuditTest(unittest.TestCase):
