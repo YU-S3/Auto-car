@@ -154,23 +154,23 @@ static void test_staged_speed_short_leg_and_budget_allocator(void) {
 
     /* Stage 0: high yaw rate caps speed to recovery_speed. */
     f.exit_frames = 1;
-    float v0 = exit_speed(&f, exit->station_mm + 40.f, 3.0f, 3.0f, recovery, lamp_v, 1, .010f);
+    float v0 = exit_speed(&f, exit->station_mm + 40.f, 3.0f, 3.0f, lamp_v, 1, .010f);
     assert(f.exit_speed_stage == 0 && v0 <= recovery + 1e-4f);
 
     /* Stage 1: steady + far-only allows gentle early acceleration, capped at 1.25 * recovery. */
     f.exit_frames = 1;
     f.exit_near_measured = 0;
-    float v1 = exit_speed(&f, exit->station_mm + 60.f, 3.0f, 0.2f, recovery, lamp_v, 1, .020f);
+    float v1 = exit_speed(&f, exit->station_mm + 60.f, 3.0f, 0.2f, lamp_v, 1, .020f);
     assert(f.exit_speed_stage == 1 && v1 > recovery && v1 <= 1.25f * recovery + 1e-4f);
 
     /* Past 300 mm over a near lamp (not clean straight): stays safely capped, no crash. */
     f.exit_frames = 0;
     f.exit_released = 0;
-    float v_lamp = exit_speed(&f, exit->station_mm + 340.f, 3.0f, 0.2f, recovery, lamp_v, 1, .010f);
+    float v_lamp = exit_speed(&f, exit->station_mm + 340.f, 3.0f, 0.2f, lamp_v, 1, .010f);
     assert(!f.exit_released && v_lamp <= recovery + 1e-4f);
 
     /* Once clean straight returns past 300 mm, exit releases smoothly. */
-    float v_clean = exit_speed(&f, exit->station_mm + 360.f, 3.0f, 0.2f, recovery, clean_v, 1, .010f);
+    float v_clean = exit_speed(&f, exit->station_mm + 360.f, 3.0f, 0.2f, clean_v, 1, .010f);
     assert(f.exit_released == 1 && v_clean > recovery);
 
     /* Short leg (bend 14 -> bend 15): next-bend braking envelope caps speed below 3.0 m/s. */
@@ -183,8 +183,9 @@ static void test_staged_speed_short_leg_and_budget_allocator(void) {
     short_f.exit_frames = 2;
     short_f.exit_near_measured = 1;
     short_f.speed_command = 2.8f;
-    float v_short = exit_speed(&short_f, path[short_f.bend_exit].station_mm + 10.f,
-                               3.0f, 0.1f, 2.0f, clean_v, 1, .010f);
+    float station_mm = path[short_f.bend_exit].station_mm + 10.f;
+    float short_limit = approach_speed_limit(&short_f, station_mm, 2.0f, 3.0f);
+    float v_short = exit_speed(&short_f, station_mm, short_limit, 0.1f, clean_v, 1, .010f);
     assert(v_short < 1.8f);
 
     /* Yaw-priority battery budget allocation & anti-windup: compare abundant vs tight budget. */
@@ -209,12 +210,56 @@ static void test_staged_speed_short_leg_and_budget_allocator(void) {
     assert(alloc_lo.speed_integral <= 0.5f + 1e-6f);
 }
 
+/* A released first exit must still slow the car before the second bend. */
+static void test_first_to_second_bend_braking(void) {
+    CourseFollower f = {.edge = turning_edge(0), .initialized = 1};
+    RouteControl r = {.heading_mdeg = 90000};
+    begin_bend(&f, &r);
+    f.exit_released = 1;
+    f.speed_command = 3.223f;
+    f.previous_heading = 3.14159265f / 2.f;
+    const int next = turning_edge(1);
+    const RouteView line = {1, STRAIGHT_CENTRE_X, STRAIGHT_CENTRE_X, -1, -1, -1, 140, 50};
+    const int delta[2] = {0, 0};
+    const int wheels[2] = {39000, 39000};
+    int goal[2];
+
+    int first_braking = f.bend_exit;
+    while (path[first_braking].station_mm < 2400) ++first_braking;
+    int late_braking = first_braking;
+    while (path[late_braking].station_mm < 3000) ++late_braking;
+    const int stations[] = {first_braking, late_braking, next - 1};
+    float previous_target = f.speed_command;
+    for (unsigned i = 0; i < sizeof(stations) / sizeof(stations[0]); ++i) {
+        f.edge = stations[i];
+        f.x = .001f * path[f.edge].x_mm;
+        f.y = .001f * path[f.edge].y_mm;
+        f.vy = 3.223f;
+        course_control(&f, &r, line, delta, wheels, 0, 100 + i * 2, 2, 1, 1, 1, goal);
+        assert(r.phase == (i == 0 ? STRAIGHT : APPROACH));
+        assert(f.exit_released && f.next_bend == next && r.corners == 1);
+        assert(f.speed_command < previous_target);
+        /* The speed table can flatten at the bend entry. Require braking
+         * feedforward along the two approach samples before that plateau. */
+        if (i < 2) assert(f.accel_rps2 < 0.f);
+        previous_target = f.speed_command;
+    }
+    assert(previous_target <= scaled_speed(.001f * path[next].speed_mm_s) + .01f);
+
+    f.edge = next;
+    f.x = .001f * path[next].x_mm;
+    f.y = .001f * path[next].y_mm;
+    course_control(&f, &r, line, delta, wheels, 0, 106, 2, 1, 1, 1, goal);
+    assert(r.phase == PIVOT && f.bend_id == 2 && !f.exit_released);
+}
+
 int main(void) {
     test_yaw_settling(0, 1);
     test_yaw_settling(3, -1);
     test_adjacent_bends_and_blending();
     test_exit_vision_and_85ms_cadence();
     test_staged_speed_short_leg_and_budget_allocator();
-    puts("PASS: signed yaw prediction, settled centering, 85 ms far-to-near exit, staged recovery, short-leg brake and yaw-priority budget");
+    test_first_to_second_bend_braking();
+    puts("PASS: signed yaw prediction, settled centering, 85 ms far-to-near exit, staged recovery, short-leg brake, first-to-second braking and yaw-priority budget");
     return 0;
 }

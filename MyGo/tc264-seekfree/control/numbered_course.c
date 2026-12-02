@@ -203,16 +203,29 @@ static float exit_steer(CourseFollower *f, float s, float ground_speed, float ra
     return f->exit_visual_weight * (clip(4.f * f->exit_innovation, -.6f, .6f) + lateral);
 }
 
-/* Keep recovering speed provisional until the body and the line agree.
- * The forward/backward wheel limits in the compiled table still apply. */
-static float exit_speed(CourseFollower *f, float s, float table_speed, float rate,
-                        float ground_speed, RouteView v, int fresh_line, float seconds) {
+/* Limit the whole approach to the next bend, including after exit recovery. */
+static float approach_speed_limit(const CourseFollower *f, float station_mm,
+                                  float ground_speed, float table_speed) {
+    if (path[f->edge].turning || f->next_bend >= LAST) return table_speed;
+
+    const Knot *entry = &path[f->next_bend];
+    const float remaining_m = .001f * (entry->station_mm - station_mm);
+    const float reserve_m = .001f * COURSE_RELOC_MAX_MM + COURSE_EXIT_PREDICTION_S * ground_speed;
+    const float entry_speed = scaled_speed(.001f * entry->speed_mm_s);
+    const float braking_room = fmaxf(0.f, remaining_m - reserve_m);
+    const float limit = sqrtf(entry_speed * entry_speed + 2.f * COURSE_LINK_BRAKE_MPS2 * braking_room);
+    return fminf(table_speed, limit);
+}
+
+/* Keep recovering speed provisional until the body and the line agree. */
+static float exit_speed(CourseFollower *f, float s, float speed_limit, float rate,
+                        RouteView v, int fresh_line, float seconds) {
     f->exit_speed_stage = 0;
-    if (!f->bend_id) return table_speed;
+    if (!f->bend_id) return speed_limit;
     const Knot *exit = &path[f->bend_exit];
     float entry = path[f->bend_entry].station_mm;
     float from_exit = s - exit->station_mm;
-    if (s < mix(entry, exit->station_mm, .70f)) return table_speed;
+    if (s < mix(entry, exit->station_mm, .70f)) return speed_limit;
     float recovery_speed = scaled_speed(.001f * exit->speed_mm_s);
     int steady = fabsf(f->exit_heading_error) <= COURSE_EXIT_HEADING_RAD &&
                  fabsf(rate) <= COURSE_EXIT_YAW_RAD_S;
@@ -228,19 +241,11 @@ static float exit_speed(CourseFollower *f, float s, float table_speed, float rat
         f->exit_speed_stage = 2;
     }
     if (from_exit > COURSE_EXIT_SEARCH_MM && f->exit_released)
-        return fminf(table_speed, f->speed_command + COURSE_EXIT_ACCEL_MPS2 * seconds);
+        return fminf(speed_limit, f->speed_command + COURSE_EXIT_ACCEL_MPS2 * seconds);
 
-    float cap = table_speed;
+    float cap = speed_limit;
     if (f->exit_speed_stage == 0) cap = fminf(cap, recovery_speed);
     if (f->exit_speed_stage == 1) cap = fminf(cap, 1.25f * recovery_speed);
-    if (!path[f->edge].turning && f->next_bend < LAST) {
-        float to_next = .001f * (path[f->next_bend].station_mm - s);
-        float lead = .001f * COURSE_RELOC_MAX_MM + COURSE_EXIT_PREDICTION_S * ground_speed;
-        float next_speed = scaled_speed(.001f * path[f->next_bend].speed_mm_s);
-        float next_cap = sqrtf(next_speed*next_speed +
-                              2.f * COURSE_LINK_BRAKE_MPS2 * fmaxf(0.f, to_next - lead));
-        cap = fminf(cap, next_cap);
-    }
     float max_accel = f->exit_speed_stage == 2 ? COURSE_EXIT_ACCEL_MPS2 : COURSE_EXIT_EARLY_ACCEL_MPS2;
     return fminf(cap, f->speed_command + max_accel * seconds);
 }
@@ -357,7 +362,8 @@ void course_control(CourseFollower *f,RouteControl *r,RouteView v,
     omega = clip(omega + exit_steer(f,s,ground_speed,yaw_rate,now,seconds), -18.f, 18.f);
     float table_speed = scaled_speed(ref.speed);
     float next_speed = scaled_speed(next.speed);
-    float target_speed = exit_speed(f,s,table_speed,yaw_rate,ground_speed,v,fresh_line,seconds);
+    float speed_limit = approach_speed_limit(f, s, ground_speed, table_speed);
+    float target_speed = exit_speed(f, s, speed_limit, yaw_rate, v, fresh_line, seconds);
     float wheel_max_rps = NUMBERED_WHEEL_LIMIT_MRPS * .001f;
     float yaw_wheel_rps = fabsf(omega) * half_track / circumference;
     target_speed = fminf(target_speed, fmaxf(.05f,wheel_max_rps-yaw_wheel_rps)*rolling_per_rev);
