@@ -90,4 +90,13 @@ static inline int vision_box_ry(int y)
     return bound(ry, 9, 17);
 }
 
+/* PC 初始投影表。更改安装位置后使用实板标尺替换。 */
+static inline int vision_ground_range_mm(int row)
+{
+    static const int range_mm[] = {550, 428, 342, 278, 228, 189, 156, 129, 107, 87, 70, 56, 44};
+    row = bound(row, 0, 119);
+    int bin = row / 10;
+    return range_mm[bin] + (range_mm[bin + 1] - range_mm[bin]) * (row % 10) / (bin == 11 ? 9 : 10);
+}
+
 #endif

@@ -54,6 +54,10 @@ int vision_adaptive_cut(const Pixel *im){
 
 /* 计算远/中/近三带自适应二值化阈值；单带对比度不足时回退至全图有效阈值 */
 void vision_band_thresholds(const Pixel *im,int thresh[3]){
+    vision_frame_thresholds(im, thresh);
+}
+
+int vision_frame_thresholds(const Pixel *im, int thresh[3]){
     int global_t=vision_adaptive_cut(im);
     thresh[0]=band_cut(im,0,40,2);
     thresh[1]=band_cut(im,40,80,2);
@@ -61,6 +65,7 @@ void vision_band_thresholds(const Pixel *im,int thresh[3]){
     for(int b=0;b<3;b++){
         if(thresh[b]>=256)thresh[b]=global_t;
     }
+    return global_t;
 }
 
 int vision_row_threshold(const int thresh[3],int y){
@@ -246,9 +251,13 @@ static int far_axis_x(int y,long long sw,long long sx,long long sy,long long num
 }
 
 ExitStripe vision_exit_stripe(const Pixel *im,int near_hint,int far_hint){
-    ExitStripe exit={near_hint,far_hint,0,0};
     int thresh[3];
     vision_band_thresholds(im,thresh);
+    return vision_exit_stripe_thresholds(im, near_hint, far_hint, thresh);
+}
+
+ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_hint,const int thresh[3]){
+    ExitStripe exit={near_hint,far_hint,0,0};
 
     short rx[FIT_FAR_END_K+1];
     unsigned char rw[FIT_FAR_END_K+1];
@@ -507,9 +516,14 @@ static int verify_arm_extension(const Pixel *im,int edge_x,int arm_y,int dir,con
 }
 
 JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*service)(void)){
-    JunctionView jv={0,-1,-1,0,0,0,0};
     int thresh[3];
     vision_band_thresholds(im,thresh);
+    return vision_junction_thresholds(im, v, thresh, 24, service);
+}
+
+JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,
+                                        void (*service)(void)){
+    JunctionView jv={0,-1,-1,0,0,0,0};
     if(thresh[1]>=256 && thresh[2]>=256)return jv;
 
     int near_x=v->near_x, far_x=v->far_x;
@@ -519,7 +533,7 @@ JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*se
 
     /* 沿引导线轴线自近向远扫描左/右横向出臂突增 */
     int cand_y=-1, cand_x=near_x, max_l=0, max_r=0;
-    for(int y=96;y>=24;y-=2){
+    for(int y=96;y>=far_row;y-=2){
         if(service && (y&7)==0)service();
         int cx=bound(far_x+(near_x-far_x)*(y-58)/40,6,WIDTH-7);
         int t=vision_row_threshold(thresh,y);
@@ -569,10 +583,14 @@ JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*se
 /* ==================== 单帧主视觉提取 ==================== */
 
 RouteView route_view_guided(const Pixel *im,int far_only,void (*service)(void)){
-    RouteView v={0,48,48,-1,-1,-1,0,0};
     int thresh[3];
-    vision_band_thresholds(im,thresh);
-    int t=vision_adaptive_cut(im);
+    int t = vision_frame_thresholds(im, thresh);
+    return vision_route_thresholds(im, far_only, thresh, t, service);
+}
+
+RouteView vision_route_thresholds(const Pixel *im,int far_only,const int thresh[3],int t,
+                                  void (*service)(void)){
+    RouteView v={0,48,48,-1,-1,-1,0,0};
     v.threshold=t;
     int x=48, nx=0,nn=0,fx=0,fn=0,upper_x=0,upper_n=0;
     int centre[HEIGHT];

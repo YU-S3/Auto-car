@@ -40,6 +40,65 @@ typedef struct {
     int cruise_rps;               /* 本段限速 (rev/s)；0 表示采用当前速度档默认巡航速 */
 } RouteStep;
 
+/* Photo stages run on the control tick. Angles and yaw rates are left-positive. */
+#include <stdint.h>
+
+enum RoutePhotoPhase {
+    PHOTO_STRAIGHT = 0, PHOTO_APPROACH, PHOTO_PIVOT, PHOTO_RECOVERY,
+    PHOTO_TERMINAL, PHOTO_PARKED, PHOTO_FAULT
+};
+
+enum RoutePhotoReason {
+    PHOTO_REASON_NONE = 0, PHOTO_REASON_CANDIDATE, PHOTO_REASON_CANDIDATE_LOST,
+    PHOTO_REASON_BRAKING_WINDOW, PHOTO_REASON_TURN_ENTER, PHOTO_REASON_TURN_SETTLED,
+    PHOTO_REASON_TURN_LIMIT, PHOTO_REASON_EXIT_CONFIRMED, PHOTO_REASON_EXIT_LIMIT,
+    PHOTO_REASON_STOP_REACHED, PHOTO_REASON_STOP_LIMIT, PHOTO_REASON_NO_STOP_DISTANCE,
+    PHOTO_REASON_ROUTE_INVALID
+};
+
+typedef struct {
+    uint32_t frame_seq, captured_ms, uncertainty_ms;
+    int step_idx, capture_odo, capture_heading_mdeg;
+    JunctionView junction;
+    int junction_range_mm, junction_error_mm, junction_strong; /* nonpositive range is invalid */
+    int exit_far, exit_near; /* qualified against local corridor; near requires measured support */
+    int exit_heading_mdeg, exit_yaw_ref_mdeg_s; /* absolute tangent and relative steering correction */
+} RoutePhotoObservation;
+
+typedef struct {
+    uint32_t now_ms;
+    int odo, heading_mdeg, yaw_mdeg_s, yaw_valid;
+    int speed_mm_s, cruise_mm_s, observe_limit_mm_s;
+    int line_yaw_ref_mdeg_s;
+    int exit_progress_valid, exit_progress_mm; /* projection along exit tangent from corner apex */
+} RoutePhotoInput;
+
+typedef struct {
+    enum RoutePhotoPhase phase;
+    enum RoutePhotoReason reason;
+    int mean_mm_s, yaw_ref_mdeg_s, exit_heading_mdeg, exit_confirmations;
+} RoutePhotoCommand;
+
+typedef struct {
+    enum RoutePhotoPhase phase;
+    enum RoutePhotoReason reason;
+    uint32_t phase_start_ms, corner_frame_seq;
+    int phase_start_odo, corner_odo, exit_heading_mdeg;
+    int origin_heading_mdeg, reference_heading_mdeg, pivot_start_heading_mdeg, direction;
+    int pending, have_frame;
+    RoutePhotoObservation observation;
+    uint32_t last_frame_seq, last_capture_ms;
+    int corner_frames, corner_strong, corner_error_mm, corner_capture_odo;
+    uint32_t corner_capture_ms, corner_uncertainty_ms;
+    int exit_have_history, exit_confirmations, exit_near;
+    int exit_observed_heading_mdeg, exit_yaw_ref_mdeg_s;
+    int exit_capture_odo;
+    uint32_t exit_capture_ms, exit_uncertainty_ms;
+    int next_brake;
+    uint32_t next_brake_ms;
+    int terminal_ready, terminal_origin_odo, terminal_projection_mm;
+} RoutePhotoState;
+
 /* 路线引擎运行时状态 */
 typedef struct {
     const RouteStep *steps;
@@ -51,6 +110,7 @@ typedef struct {
     int cand_frames;          /* 多帧单调下移确认计数器 */
     int last_cand_cy;         /* 上一确认帧的路口行号 cy */
     int finished;             /* 1=已完成全部步骤（达到 ROUTE_STOP） */
+    RoutePhotoState photo;
 } RoutePlanState;
 
 /* 默认 4 弯外圈标准路线表（不绑定特定场地长度） */
@@ -76,5 +136,12 @@ const RouteStep *route_plan_current(const RoutePlanState *st);
 int route_plan_update(RoutePlanState *st, const JunctionView *jv, int odo,
                       int heading_mdeg, int dt_ms,
                       int *out_action, int *out_target_heading_mdeg);
+
+/* Cache capture-aligned evidence. Only the control tick changes phase or step.
+ * Odometers use right-wheel-equivalent encoder counts (lap_odo); positive is forward.
+ * Speeds and ranges are mm/s and mm, times are ms, headings and yaw are mdeg and mdeg/s.
+ * Each frame is submitted once with its actual capture time and route step ID. */
+void route_plan_submit_photo(RoutePlanState *st, const RoutePhotoObservation *obs);
+RoutePhotoCommand route_plan_tick_photo(RoutePlanState *st, const RoutePhotoInput *input);
 
 #endif

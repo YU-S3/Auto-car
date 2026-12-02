@@ -34,10 +34,27 @@ bool board_imu_sample(int accel_mg[3], int gyro_cdps[3]);
 
 /* ==================== 相机采集 ==================== */
 
+/* 连续采集在禁驱台架完成验证前默认关闭。 */
+#ifndef MYGO_CAMERA_CONTINUOUS
+#define MYGO_CAMERA_CONTINUOUS 0
+#endif
+
+typedef struct {
+    uint32_t sequence;
+    uint32_t start_ms;
+    uint32_t end_ms;
+} BoardCameraField;
+
 /* 通过软件 SCCB 校验并配置裸 MT9V034 为含行消隐模式，并配置 ERU/DMA4/5 链路 */
 bool board_camera_init(void);
 
-/* 非阻塞检查 DMA 采集状态：成功时输出主场图像及可选下一场图像 (has_next)、帧序号和完成时刻 */
+/* 场边界为 STM 毫秒时钟下观察到的 FRAME_VALID 上升沿。
+ * 按采集顺序输出：单场用 fields[0]，成对时 fields[1] 对应较新场。 */
+bool board_camera_take_fields(uint8_t frame[BOARD_FRAME_BYTES],
+                              uint8_t next_frame[BOARD_FRAME_BYTES], bool *has_next,
+                              BoardCameraField fields[2]);
+
+/* 旧接口返回最后一个输出场的序号与结束时刻。 */
 bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES],
                        uint8_t next_frame[BOARD_FRAME_BYTES], bool *has_next,
                        uint32_t *sequence, uint32_t *completed_ms);

@@ -65,6 +65,13 @@ int vision_adaptive_cut(const Pixel *im);
 
 /* 计算远/中/近三带自适应二值化阈值（抑制近端反光与大元件拉偏远端阈值） */
 void vision_band_thresholds(const Pixel *im, int thresh[3]);
+/* Compute one frame's thresholds once and share them across the feature passes. */
+int vision_frame_thresholds(const Pixel *im, int thresh[3]);
+RouteView vision_route_thresholds(const Pixel *im, int far_only, const int thresh[3], int global,
+                                  void (*service)(void));
+JunctionView vision_junction_thresholds(const Pixel *im, const RouteView *v, const int thresh[3],
+                                        int far_row, void (*service)(void));
+ExitStripe vision_exit_stripe_thresholds(const Pixel *im, int near_hint, int far_hint, const int thresh[3]);
 
 /* 查询第 y 行对应的自适应分割阈值 */
 int vision_row_threshold(const int thresh[3], int y);

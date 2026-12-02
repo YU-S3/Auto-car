@@ -9,15 +9,24 @@
 #include "zf_common_debug.h"
 #include "zf_driver_uart.h"
 
-/* 相机 VSYNC 触发的 DMA 通道 4 完成/标记中断：双核模式下交由 CPU1 响应，零抢占 CPU0 实时控制环 */
 #if MYGO_DUAL_CORE
-IFX_INTERRUPT(camera_marker_isr, 1, DMA_INT_PRIO)
+#define MYGO_CAMERA_VECTOR_TABLE 1
 #else
-IFX_INTERRUPT(camera_marker_isr, 0, DMA_INT_PRIO)
+#define MYGO_CAMERA_VECTOR_TABLE 0
 #endif
+
+/* 双核模式下相机 DMA 中断与图像解包均由 CPU1 执行。 */
+IFX_INTERRUPT(camera_marker_isr, MYGO_CAMERA_VECTOR_TABLE, DMA_INT_PRIO)
 {
     board_camera_marker_isr();
 }
+
+#if MYGO_CAMERA_CONTINUOUS
+IFX_INTERRUPT(camera_block_isr, MYGO_CAMERA_VECTOR_TABLE, MYGO_CAMERA_BLOCK_INT_PRIO)
+{
+    board_camera_block_isr();
+}
+#endif
 
 IFX_INTERRUPT(uart0_tx_isr, 0, UART0_TX_INT_PRIO)
 {

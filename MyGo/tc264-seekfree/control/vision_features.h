@@ -11,6 +11,8 @@
 #include "vision.h"
 
 /* 对单帧执行基础巡线 + 轮廓分析，按 edge_mode 搜索出弯长边/遮挡元件，并可选输出图标类别 */
+int vision_analyse_features(const Pixel *im, RouteView *v, int edge_mode, int *icon,
+                            void (*service)(void));
 int vision_analyse(const Pixel *im, RouteView *v, int edge_mode, int *icon,
                    void (*service)(void));
 

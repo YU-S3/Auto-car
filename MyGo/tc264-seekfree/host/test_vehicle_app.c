@@ -48,6 +48,17 @@ bool board_camera_take(uint8_t pixels[BOARD_FRAME_BYTES],
     *completed = fake_completed;
     return true;
 }
+#if defined(MYGO_CAMERA_FIELD_METADATA) || MYGO_CAMERA_CONTINUOUS
+bool board_camera_take_fields(uint8_t pixels[BOARD_FRAME_BYTES],
+                              uint8_t next_pixels[BOARD_FRAME_BYTES], bool *has_next,
+                              BoardCameraField fields[2])
+{
+    uint32_t sequence, completed;
+    if (!board_camera_take(pixels, next_pixels, has_next, &sequence, &completed)) return false;
+    fields[0] = (BoardCameraField){sequence, completed - 10u, completed};
+    return true;
+}
+#endif
 bool board_drive_init(void) { return true; }
 void board_drive_cut(void) { cut = true; output[0] = output[1] = output[2] = 0; }
 void board_wheels_off(void) { output[0] = output[1] = 0; }
@@ -65,8 +76,13 @@ static void tick(Vehicle *v)
 {
     fake_ms += WHEEL_PERIOD_MS;
 #if MYGO_ROUTE_PLAN_MODE
-    if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS)
-        v->photo_line_ms = v->last_decision;
+    if (v->route.phase == STRAIGHT && !v->plan.steps)
+        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, v->route.heading_mdeg);
+    if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS) {
+        v->photo_line_ms = v->photo_view_ms = v->last_decision;
+        v->photo_view = v->view;
+        v->fresh_view_ms = v->last_decision;
+    }
 #endif
     control_tick(v, fake_ms);
 }
@@ -174,25 +190,45 @@ int main(void)
     assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
     assert(cut && output[0] == 0 && output[1] == 0);
 #else
-    /* 3a. 阶段 3.2：验证照片路线表 (MYGO_NUMBERED_PHOTO_PLAN) 切入左转弯 */
+    /* First observation brakes. An independent, spatially matching frame
+       authorizes a left turn when the wheel-control tick reaches the window. */
     route_plan_init(&planned.plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, 0);
-    int act = ROUTE_STRAIGHT, th = 0;
-    JunctionView jv = {1, 45, 50, PORT_DOWN | PORT_LEFT, 16, 0, 90};
-    assert(route_plan_update(&planned.plan, &jv, 5000, 0, 15, &act, &th) == 0);
-    jv.cy = 56;
-    assert(route_plan_update(&planned.plan, &jv, 5200, 0, 15, &act, &th) == 1);
-    assert(act == ROUTE_LEFT && th == 90000);
-    enter_phase(&planned.route, PIVOT, 0, 0);
-    planned.route.turn_dir = 1;
-    planned.last_decision = fake_ms;
+    planned.photo_gap_ms = 40;
+    planned.photo_history_head = planned.photo_history_count = 0;
+    photo_record_pose(&planned, fake_ms);
+    VisionPacket candidate = {
+        .captured = true, .cam_sequence = 10, .photo_step = 0, .observed_ms = fake_ms,
+        .junction = {.detected = 1, .cx = 45, .cy = 60, .ports = PORT_DOWN | PORT_LEFT,
+                     .arm_left = 21, .confidence = 75},
+    };
+    photo_accept_vision(&planned, &candidate, fake_ms);
+    tick(&planned);
+    assert(planned.route.phase == APPROACH && planned.plan.photo.corner_frames == 1);
+    assert(planned.photo_corner_sequence == 10);
+
+    planned.count[0] = mygo_mm_to_counts(49) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
+    planned.count[1] = mygo_mm_to_counts(49);
+    tick(&planned);
+    candidate.cam_sequence = 11;
+    candidate.observed_ms = fake_ms;
+    candidate.junction.cy = 80;
+    photo_accept_vision(&planned, &candidate, fake_ms);
+    tick(&planned);
+    assert(planned.route.phase == PIVOT && planned.photo_corner_sequence == 11);
+    assert(planned.route.turn_dir == 1 && planned.target[1] > planned.target[0]);
+
+    /* A new decision is not required to settle the turn. Without an exit
+       observation the independent recovery budget must cut all outputs. */
+    planned.route.heading_mdeg = 90000;
     planned.fresh_view_ms = fake_ms;
     tick(&planned);
-    assert(planned.route.phase == PIVOT && output[1] >= output[0]);
+    assert(planned.photo_phase == PHOTO_RECOVERY && planned.plan.step_idx == 0);
     planned.view.valid = 0;
-    fake_ms += 441;
+    fake_ms += 710;
     planned.imu_ms = planned.fresh_view_ms = fake_ms;
     tick(&planned);
     assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
+    assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
 #endif
     fake_delta[0] = fake_delta[1] = 0;
 
@@ -253,6 +289,20 @@ int main(void)
     fake_frame = 2;
     vision_tick(&waiting, fake_ms);
     assert(waiting.route.fresh == 0 && waiting.frame_sequence == 1);
+#if MYGO_CAMERA_CONTINUOUS
+    /* Two fields 10 ms apart both publish, despite the legacy 12/55 ms gate. */
+    fake_ms += 10u;
+    fake_frame = 3;
+    fake_completed = fake_ms;
+    vision_tick(&waiting, fake_ms);
+    assert(waiting.frame_sequence == 3);
+    const bool first_buffer = vision_worker.previous_in_next;
+    fake_ms += 10u;
+    fake_frame = 4;
+    fake_completed = fake_ms;
+    vision_tick(&waiting, fake_ms);
+    assert(waiting.frame_sequence == 4 && vision_worker.previous_in_next != first_buffer);
+#endif
 
     /* 5. 验证双核无锁 Ping-Pong VisionMailbox / ControlHintMailbox 原子收发 */
     VisionMailbox mbox = {0};
@@ -281,7 +331,7 @@ int main(void)
     assert(rx.cam_sequence == 12u && rx.view.valid == COMPONENT_STEM);
 
     ControlHintMailbox hbox = {0};
-    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 0, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u};
+    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 0, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u, -1};
     ControlHint h_out = {0};
     control_hint_publish(&hbox, &h_in);
     assert(control_hint_read(&hbox, &h_out));

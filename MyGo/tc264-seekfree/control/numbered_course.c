@@ -134,13 +134,6 @@ static float settle_yaw(CourseFollower *f, float station_mm, float heading, floa
     return omega;
 }
 
-static int corner_range_mm(int elbow_y) {
-    static const int range_mm[]={550,428,342,278,228,189,156,129,107,87,70,56,44};
-    int row=elbow_y<0?0:elbow_y>119?119:elbow_y;
-    int bin=row/10;
-    return range_mm[bin]+(range_mm[bin+1]-range_mm[bin])*(row%10)/(bin==11?9:10);
-}
-
 static float metres_per_pixel(int row) {
     return .020f / vision_expected_width(row);
 }
@@ -159,7 +152,7 @@ static float exit_steer(CourseFollower *f, float s, float ground_speed, float ra
                       cosf(heading) * (.001f * exit->y_mm - f->y);
         float scale = 1.f / cosf(f->exit_heading_error);
         float tangent = tanf(f->exit_heading_error);
-        float near_z = .001f * corner_range_mm(98), far_z = .001f * corner_range_mm(58);
+        float near_z = .001f * vision_ground_range_mm(98), far_z = .001f * vision_ground_range_mm(58);
         float near_left = cross * scale + near_z * tangent;
         float far_left = cross * scale + far_z * tangent;
         f->exit_near_hint = (int)lroundf(STRAIGHT_CENTRE_X - near_left / metres_per_pixel(98));
@@ -178,7 +171,7 @@ static float exit_steer(CourseFollower *f, float s, float ground_speed, float ra
         if (fresh) {
             float relative = atan2f((STRAIGHT_CENTRE_X-obs->stripe.far_x)*metres_per_pixel(58) -
                                     (STRAIGHT_CENTRE_X-obs->stripe.near_x)*metres_per_pixel(98),
-                                    .001f*(corner_range_mm(58)-corner_range_mm(98)));
+                                    .001f*(vision_ground_range_mm(58)-vision_ground_range_mm(98)));
             float observed = obs->heading_mdeg * (3.14159265f / 180000.f) + relative;
             float expected = 3.14159265f - .001f * path[f->bend_exit].heading_mrad;
             float innovation = wrap_angle(observed - expected);
@@ -310,7 +303,7 @@ void course_control(CourseFollower *f,RouteControl *r,RouteView v,
             while(bend_end<LAST && path[bend_end].turning) ++bend_end;
             float apex_s=path[f->next_bend].station_mm+
                          .61f*(path[bend_end].station_mm-path[f->next_bend].station_mm);
-            float err_mm=(apex_s-s)-(float)corner_range_mm(v.elbow_y);
+            float err_mm=(apex_s-s)-(float)vision_ground_range_mm(v.elbow_y);
             if(fabsf(err_mm)<=COURSE_RELOC_GATE_MM) {
                 float corr_mm=clip(.5f*err_mm,-COURSE_RELOC_MAX_MM,COURSE_RELOC_MAX_MM);
                 f->x+=cosf(here.heading)*.001f*corr_mm;

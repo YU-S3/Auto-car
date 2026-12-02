@@ -47,6 +47,12 @@ typedef struct {
     RouteView view;          /* 最终提取并融合后的视觉视图 */
     JunctionView junction;   /* 四方向路口检测结果（供照片路线表模式判断弯口与分支） */
     bool captured;           /* true=成功采集并分析有效相机帧；false=采集超时占位通知 */
+    uint32_t observed_ms;    /* 主观测场的时间代理，板端以场起止中点近似 */
+    uint32_t support_ms;     /* 融合使用的最老证据时间 */
+    uint32_t uncertainty_ms;
+    uint32_t gap_ms;         /* 相邻结果交付间隔 */
+    uint32_t exit_observed_ms, exit_sequence, exit_uncertainty_ms;
+    int photo_step;
 } VisionPacket;
 
 typedef struct {
@@ -115,6 +121,7 @@ typedef struct {
     int exit_bend, exit_near_hint, exit_far_hint;
     int yaw_cdps;
     uint32_t sampled_ms;
+    int photo_step;
 } ControlHint;
 
 typedef struct {

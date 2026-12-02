@@ -61,10 +61,12 @@
 #define LCF_HEAP1_OFFSET    (LCF_USTACK1_OFFSET - LCF_HEAP_SIZE)
 
 #define LCF_INTVEC0_START   0x800F4000
+#define LCF_INTVEC1_START   0x800F8000
 #define LCF_TRAPVEC0_START  0x80000100
 #define LCF_TRAPVEC1_START  0x800F6000
 
 #define INTTAB0             (LCF_INTVEC0_START)
+#define INTTAB1             (LCF_INTVEC1_START)
 #define TRAPTAB0            (LCF_TRAPVEC0_START)
 #define TRAPTAB1            (LCF_TRAPVEC1_START)
 
@@ -360,12 +362,16 @@ derivative tc26B
     {
         "_lc_u_int_tab" = (LCF_INTVEC0_START);
         "__INTTAB_CPU0" = (LCF_INTVEC0_START);
-        "__INTTAB_CPU1" = (LCF_INTVEC0_START);
-        
-        // interrupt vector tables for tc0, tc1, tc2 
+        "__INTTAB_CPU1" = (LCF_INTVEC1_START);
+
+        // TASKING locates __vector_table(0/1) sections via the corresponding inttab include.
         group int_tab_tc0 (ordered)
         {
 #           include "inttab0.lsl"
+        }
+        group int_tab_tc1 (ordered)
+        {
+#           include "inttab1.lsl"
         }
         
         group trapvec_tc0 (ordered, run_addr=LCF_TRAPVEC0_START)

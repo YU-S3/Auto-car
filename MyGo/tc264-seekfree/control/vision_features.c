@@ -487,8 +487,12 @@ static int matched_upper_fit(const Pixel *a,const Pixel *b,RouteView *v,RouteVie
 
 /* 先验无关的特征提取：先在决策前提取基础视图，再按需进行图标分类、出弯长边和遮挡元件分析 */
 int vision_analyse(const Pixel *im,RouteView *v,int edge_mode,int *icon,void (*service)(void)){
-    ScanRow rows[HEIGHT];
     *v=route_view_guided(im,(edge_mode&FIND_FAR_ONLY)!=0,service);
+    return vision_analyse_features(im, v, edge_mode, icon, service);
+}
+
+int vision_analyse_features(const Pixel *im,RouteView *v,int edge_mode,int *icon,void (*service)(void)){
+    ScanRow rows[HEIGHT];
     if(icon)*icon=NO_ICON;
     if(!(edge_mode&(FIND_EXIT|FIND_COMPONENT)) && (!MYGO_ENABLE_ICON_CLASS || !icon))return 0;
     scan_contours(im,v->threshold,rows,service);

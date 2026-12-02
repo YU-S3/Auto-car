@@ -86,6 +86,12 @@ static int wheel_effort(WheelLoop *w,int goal,int dt,int trim,int breakaway,
     return w->duty;
 }
 
+int wheel_effort_observed(WheelLoop *w, int goal, int dt, int trim, int breakaway, int *requested)
+{
+    SpeedProfile profile = mygo_active_speed_profile();
+    return wheel_effort(w, goal, dt, trim, breakaway, &profile, requested);
+}
+
 int speed_update_profiled(WheelLoop *w,int goal,int steps,int cpr,int dt,int trim,
                           int breakaway,const SpeedProfile *prof,int *requested){
     SpeedProfile active=prof?*prof:mygo_active_speed_profile();

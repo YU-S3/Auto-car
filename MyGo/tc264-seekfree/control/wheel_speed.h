@@ -41,6 +41,8 @@ int wheel_balance(const WheelLoop wheel[2], const int goal[2]);
 /* Keep the numbered allocator's encoder and direction state current without running a second PI. */
 void wheel_observe(WheelLoop *w, int steps, int cpr, int dt);
 void wheel_record_target(WheelLoop *w, int goal, int dt);
+/* Run PI with the velocity estimate already updated this control tick. */
+int wheel_effort_observed(WheelLoop *w, int goal, int dt, int trim, int breakaway, int *requested);
 
 /* 更新单轮滤波转速并运行带前馈、积分抗饱和与正向斜率限幅的 PI 闭环，返回占空比 (‰) */
 int speed_update(WheelLoop *w, int goal, int steps, int cpr, int dt, int trim,
