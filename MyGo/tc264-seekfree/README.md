@@ -1,9 +1,9 @@
 # MyGo TC264D 视觉智能车固件
 
-MyGo 使用单一比赛控制器执行红线 1–24 的精测编号路线。`control/numbered_course.c` 负责路线进度、转弯与停车，`control/numbered_speed.inc` 提供规划轨迹及速度表。
+MyGo 当前统一使用**最新照片路线规划器**作为单一比赛路线控制器：`control/route_plan.c` 按照片导出的拓扑序列与路口端口执行“直道 → 逼近 → 枢轴转弯 → 双帧出弯恢复 → 终点投影停车”，搭配 `control/pose_history.h` 曝光位姿对齐、`control/chassis_allocator.h` 二阶跟踪微分器 (`StraightTD`) 与偏航优先底盘分配器，并针对 12 月 2 日实测瓶颈加入无段距先验下的 **376 mm 相机视距物理制动上限**。
 
 > [!IMPORTANT]
-> **当前固件暂不能直接烧录上车。** ADS/TASKING 目标构建尚未验证，当前没有新版 HEX 或链接 `.map`，台架和实车验收待完成。
+> **当前固件暂不能直接烧录上车。** ADS/TASKING 目标构建尚未验证，当前没有新版 HEX 或链接 `.map`，台架、外部 Track Lab 闭环复测和实车验收待完成。
 
 [本车硬件](docs/hardware.md) · [参数标定](docs/calibration.md) · [实车归档](../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
 
@@ -18,7 +18,7 @@ MyGo 使用单一比赛控制器执行红线 1–24 的精测编号路线。`con
 | --- | --- |
 | `MYGO_HIGH_SPEED_MODE=1` | 将控制节拍从 5 ms 改为 2 ms，并将 IMU 默认输出速率从 104 Hz 改为 416 Hz。 |
 | `MYGO_CAMERA_CONTINUOUS` | TC264 目标构建（`__TASKING__`）默认使用 `1`，启用连续环形 DMA 和逐场滑动双场处理。设为 `0` 可选择批采。主机默认使用 `0`。 |
-| `MYGO_SPEED_SCALE_PERMILLE` | 将规划速度按 `200..1000` 千分比缩放，默认 `1000`。 |
+| `MYGO_SPEED_SCALE_PERMILLE` | 将规划速度按 `200..1000` 千分比缩放，默认 `1000`；实测盲跑受视距与交付带宽约束自动限速。 |
 | `MYGO_ENABLE_IPS=1` | 启用上电和停车状态显示。启用前核对 P15.4 背光接线。 |
 
 ## 从哪里读代码
@@ -26,18 +26,18 @@ MyGo 使用单一比赛控制器执行红线 1–24 的精测编号路线。`con
 | 路径 | 职责 |
 | --- | --- |
 | `user/` | ADS 的 CPU0/CPU1 入口和中断接线。CPU0 运行控制，CPU1 负责相机与视觉。 |
-| `app/vehicle_app.c` | 调度编号路线、轮速、视觉和安全检查。批采模式下视觉间隔下限为 55/12 ms，连续采集模式下每个新场立即进入滑动双场处理。记录故障、帧序号、相机和视觉计时直方图及最大控制间隔。 |
+| `app/vehicle_app.c` | 调度照片路线状态机、轮速、视觉、时序位姿对齐和安全检查。批采模式下视觉间隔下限为 55/12 ms，连续采集模式下每个新场立即进入滑动双场处理。记录故障、帧序号、相机和视觉计时直方图及最大控制间隔。 |
 | `board/` | 引脚与定时资源、IMU/编码器/ADC 采样、相机 DMA 和输出切断。逐飞接口和 iLLD 寄存器访问集中在此处。 |
-| `control/` | 编号路线控制、视觉、轮速闭环、底盘输出分配和动力学参数。 |
+| `control/` | 照片路线规划器 (`route_plan.c`)、96 槽位姿环 (`pose_history.h`)、直道 `StraightTD` 与偏航优先底盘分配器 (`chassis_allocator.h`)、视觉巡线与四方向路口识别 (`vision.c` / `vision_features.c`)、轮速状态与动力学标定。 |
 | `docs/` | 硬件适配说明、标定与第三方声明。 |
-| `host/` | 应用调度、视觉和编号转弯回归，以及编号赛道闭环回放工具。ADS 配置排除该目录。 |
+| `host/` | 应用调度、视觉与照片路线单元测试，以及闭环回放/离线审计工具。ADS 配置排除该目录。 |
 
-数据流为 `board_camera → vision → numbered_course → board_drive`。相机采集期间，应用继续更新轮速。DMA 交还缓冲后，相机适配按现版规则解包为 96×120 灰度图。编码器和陀螺仪估算位置，直路上用可靠的视觉白线修正方向。`PARKED` 和 `FAULT` 会切断执行器并保持终态，重置后重新完成静置校准和 S3 起步流程。
+数据流为 `board_camera → vision (巡线/路口/出弯) → pose_history + route_plan → StraightTD + chassis_allocate → board_drive`。相机采集期间，应用继续更新轮速。DMA 交还缓冲后，相机适配按现版规则解包为 96×120 灰度图。`PARKED` 和 `FAULT` 会切断执行器并保持终态，重置后重新完成静置校准和 S3 起步流程。
 
 ## 内存与外设选择
 
 - 实车 MT9V034 的 SCCB 为 SDA P32.4 / SCL P33.13，PCLK P14.3 / VSYNC P33.7，灰度数据 P00.0–P00.7。该裸传感器模式带行消隐，沿用实车采集边沿、行解包和图像方向。
-- 相机在 CPU1 DSPR 段使用约 **48,160 B** 原始区、描述符及标记，CPU1 DSPR 另有两张各 **11,520 B** 的解包图，CPU0 的诊断环使用约 **3,328 B**。对齐、模块状态、逐飞库、栈和 CSA 另外以 `.map` 为准。旧版 PSPR 的 16 KiB 与启动扇区的 16 KiB 各自核算。新版使用常规 PFlash 布局。
+- 相机在 CPU1 DSPR 段使用约 **48,160 B** 原始区、描述符及标记，CPU1 DSPR 另有两张各 **11,520 B** 的解包图，CPU0 的诊断环使用约 **2,880 B**。对齐、模块状态、逐飞库、栈和 CSA 另外以 `.map` 为准。旧版 PSPR 的 16 KiB 与启动扇区的 16 KiB 各自核算。新版使用常规 PFlash 布局。
 - 保留 TOM PWM 的实车引脚与输出切断顺序。IMU 用逐飞 RB 初始化和 SPI，编码器和 ADC 使用 iLLD 保留现场计数模式及非阻塞采样。用硬件确认采图方向、编码器倍率、ADC 定标和输出电平后再改变驱动后端。
 
 | 资源 | 当前实车映射 |
@@ -61,24 +61,25 @@ foreach ($fast in 0, 1) {
             "-DMYGO_CAMERA_CONTINUOUS=$cont" "$project/host/test_vehicle_app.c" `
             "$project/control/vision.c" "$project/control/vision_features.c" `
             "$project/control/outer_lap.c" "$project/control/wheel_speed.c" `
-            "$project/control/numbered_course.c" "$project/board/board_display.c" -lm -o $appTest
+            "$project/control/route_plan.c" "$project/board/board_display.c" -lm -o $appTest
         if ($LASTEXITCODE -ne 0) { throw 'app test build failed' }
         & $appTest
         if ($LASTEXITCODE -ne 0) { throw 'app test failed' }
     }
 }
 
-$turnTest = Join-Path $env:TEMP 'mygo-test-numbered-turn.exe'
-gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_numbered_turn.c" `
-    "$project/control/outer_lap.c" "$project/control/vision.c" -lm -o $turnTest
-if ($LASTEXITCODE -ne 0) { throw 'turn test build failed' }
-& $turnTest
-if ($LASTEXITCODE -ne 0) { throw 'turn test failed' }
+$photoTest = Join-Path $env:TEMP 'mygo-test-photo-route.exe'
+gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_photo_route.c" `
+    "$project/control/route_plan.c" "$project/control/vision.c" -lm -o $photoTest
+if ($LASTEXITCODE -ne 0) { throw 'photo test build failed' }
+& $photoTest
+if ($LASTEXITCODE -ne 0) { throw 'photo test failed' }
 
 $visTest = Join-Path $env:TEMP 'mygo-test-vision-opt.exe'
 gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_vision_opt.c" `
     "$project/control/vision.c" "$project/control/vision_features.c" `
-    "$project/control/outer_lap.c" "$project/control/wheel_speed.c" -o $visTest
+    "$project/control/outer_lap.c" "$project/control/wheel_speed.c" `
+    "$project/control/route_plan.c" -lm -o $visTest
 if ($LASTEXITCODE -ne 0) { throw 'vision test build failed' }
 & $visTest
 if ($LASTEXITCODE -ne 0) { throw 'vision test failed' }
@@ -87,21 +88,13 @@ python -B "$project/host/test_numbered_replay.py"
 if ($LASTEXITCODE -ne 0) { throw 'replay test failed' }
 ```
 
-- `test_vehicle_app` 用模拟时钟、IMU 和输出验证控制节拍、双核邮箱、静置校准、风机先起、编号路线控制、相机调度及 `NO_LINE` / `TILT_LIMIT` 停驱。STM 比较器的实际切断延迟仍需台架测量。
-- `test_numbered_turn` 验证弯尾预测收偏航、连续 PWM 过渡、85 ms 双帧确认、分级回速、短直段下一弯制动上限与偏航优先电池预算。
-- `test_vision_opt` 验证三带阈值、抗元器件干扰的 RANSAC、Far-to-Near 与走廊远端出口提取。可按顺序传入解包灰度场二进制文件和逐场标签文本，额外检查 186 帧历史实车样本。
-- `test_numbered_replay.py` 验证编号回放命令行与离线审计。
+- `test_vehicle_app` 用模拟时钟、IMU 和输出验证控制节拍、双核邮箱、静置校准、S3 发车、风机先起、照片路线控制、376 mm 视距制动上限、`NO_LINE` / `TILT_LIMIT` 停驱与连续双场发布。STM 比较器的实际切断延迟仍需台架测量。
+- `test_photo_route` 验证候选弯口制动包络、延迟/乱序/跨步帧拒收、左右镜像 50 ms 预测收角、双帧出口确认与末段投影停车。
+- `test_vision_opt` 验证三带阈值、抗元器件干扰的 RANSAC、四方向路口端口检测、Far-to-Near 与走廊远端出口提取。可按顺序传入解包灰度场二进制文件和逐场标签文本，额外检查 186 帧历史实车样本。
+- `test_numbered_replay.py` 验证回放命令行参数与离线审计兼容性。
 
-## 编号赛道闭环回放
+## 闭环回放与离线审计
 
 完整回放需要外部 Track Lab 目录、GCC、NumPy、SciPy 和 Pillow。运行 `python -B MyGo/tc264-seekfree/host/numbered_replay.py --help` 查看选项。`--lab` 指定外部 Track Lab 目录，`--audit-telemetry` 可单独审计已有的 `telemetry.json` 或 `debug.json`。
-
-`host/plan_numbered_speed.py` 从实拍底图坐标生成弧长、位置、航向、曲率和速度表。速度规划分别约束两轮的驱动和无动力滑行能力，每个直角平滑改变曲率，连续短路段共用一份速度表。回放默认按配置重新生成速度表，也可用 `--table` 指定固件内置表。
-
-回放模型的轮胎直径为 23 mm，有效轮距为 142 mm，左轮每圈 4002 计数，右轮 4209 计数。轮胎实际抓地力及高速右弯响应需实车验证。
-
-默认 `field-sprint40` 对应 40 圈/秒直道目标和 48 圈/秒单轮目标上限。`--profile sprint40` 放宽弯中侧向加速度预算，`--profile probe50` 使用 50 圈/秒直道目标和 65 圈/秒单轮上限。`--lateral-limit 9.81` 在模型中将车身侧向加速度限制在约 1 g，`--voltage 8.25 --yaw-response 0.9` 可用于比较电池与偏航响应。模型对侧向加速度的限制通过车身偏航实现。成绩从首个非零轮驱输出计时到停稳，并另存从上电起算的时间、各阶段用时和侧向加速度峰值。
-
-审计独立核对 24 个编号的穿越方向及顺序（横向容差 75 mm）、22 次实际转向和停车位置。弯道前后的 120 mm 从直段中心误差统计中剔除。相机周期和首场延迟按回放工况设定。逐帧数据、相机图集、轨迹图和验收明细保存在回放目录。
 
 [台架执行与回放记录](../../docs/superpowers/plans/2026-12-01-mygo-tc264-corner-execution.md) · [转弯算法计划](../../docs/superpowers/plans/2026-12-01-mygo-turn-algorithm.md)

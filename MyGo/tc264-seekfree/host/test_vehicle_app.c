@@ -1,10 +1,9 @@
 /**
  * @file test_vehicle_app.c
- * @brief 主机调度与安全互锁单元测试：使用模拟板级输入验证 vehicle_app.c 行为。
+ * @brief 主机调度与安全互锁单元测试：使用模拟板级输入验证 vehicle_app.c 单一照片路线控制行为。
  */
 #include <assert.h>
 #include <stdio.h>
-#include <string.h>
 
 #include "../app/vehicle_app.c"
 
@@ -14,6 +13,7 @@ static bool fake_expired, fake_key, cut;
 static uint32_t fake_frame, fake_completed;
 static int fake_delta[2];
 static int fake_accel[3] = {0, 0, 1000};
+static int fake_gyro[3];
 static int output[3];
 
 bool board_io_init(void) { return true; }
@@ -25,18 +25,18 @@ void board_encoder_delta(int delta[2])
     delta[0] = fake_delta[0];
     delta[1] = fake_delta[1];
 }
-bool board_imu_sample(int accel[3], int gyro[3])
+bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
 {
-    accel[0] = fake_accel[0];
-    accel[1] = fake_accel[1];
-    accel[2] = fake_accel[2];
-    gyro[0] = gyro[1] = gyro[2] = 0;
+    for (int i = 0; i < 3; ++i) {
+        accel_mg[i] = fake_accel[i];
+        gyro_cdps[i] = fake_gyro[i];
+    }
     return true;
 }
+
 bool board_camera_init(void) { return true; }
-bool board_camera_take(uint8_t pixels[BOARD_FRAME_BYTES],
-                       uint8_t next_pixels[BOARD_FRAME_BYTES], bool *has_next,
-                       uint32_t *sequence, uint32_t *completed)
+bool board_camera_take(uint8_t pixels[BOARD_FRAME_BYTES], uint8_t next_pixels[BOARD_FRAME_BYTES],
+                       bool *has_next, uint32_t *sequence, uint32_t *completed)
 {
     if (has_next) *has_next = false;
     (void)next_pixels;
@@ -49,12 +49,13 @@ bool board_camera_take(uint8_t pixels[BOARD_FRAME_BYTES],
     *completed = fake_completed;
     return true;
 }
-#if defined(MYGO_CAMERA_FIELD_METADATA) || MYGO_CAMERA_CONTINUOUS
+#if MYGO_CAMERA_CONTINUOUS || defined(MYGO_CAMERA_FIELD_METADATA)
 bool board_camera_take_fields(uint8_t pixels[BOARD_FRAME_BYTES],
-                              uint8_t next_pixels[BOARD_FRAME_BYTES], bool *has_next,
+                              uint8_t next_pixels[BOARD_FRAME_BYTES],
+                              bool *has_next,
                               BoardCameraField fields[2])
 {
-    uint32_t sequence, completed;
+    uint32_t sequence = 0, completed = 0;
     if (!board_camera_take(pixels, next_pixels, has_next, &sequence, &completed)) return false;
     fields[0] = (BoardCameraField){sequence, completed - 10u, completed};
     return true;
@@ -76,12 +77,19 @@ bool board_drive_expired(void) { return fake_expired; }
 static void tick(Vehicle *v)
 {
     fake_ms += WHEEL_PERIOD_MS;
+    if (v->route.phase == STRAIGHT && !v->plan.steps)
+        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, v->route.heading_mdeg);
+    if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS) {
+        v->photo_line_ms = v->photo_view_ms = v->last_decision;
+        v->photo_view = v->view;
+        v->fresh_view_ms = v->last_decision;
+    }
     control_tick(v, fake_ms);
 }
 
 int main(void)
 {
-    /* 1. 验证 5 ms 周期计数、静置零偏标定与 450 ms 风机先起后再允许轮组出力 */
+    /* 1. 验证控制节拍计数、静置零偏标定、风机先起及看门狗超时切断 */
     Vehicle test = {0};
     test.next_tick = WHEEL_PERIOD_MS;
     for (int n = 0; n < 32; ++n) tick(&test);
@@ -108,7 +116,7 @@ int main(void)
     assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
     assert(test.route.phase == FAULT && test.route.fault == DRIVE_EXPIRED);
 
-    /* 3. 验证规划路线执行（course_control + course_allocate + 丢线超时保护 + 视觉纵向重定位） */
+    /* 2. 验证照片路线在连续高速采样无段距先验下的视距制动上限，以及候选入弯→枢轴→出弯恢复超时切断 */
     cut = false;
     fake_expired = false;
     Vehicle planned = {0};
@@ -123,57 +131,54 @@ int main(void)
     planned.route.phase = STRAIGHT;
     planned.last_decision = fake_ms;
     planned.fresh_view_ms = fake_ms;
+    route_plan_init(&planned.plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, 0);
+    planned.photo_gap_ms = 20;
+    planned.photo_uncertainty_ms = 15;
     tick(&planned);
     assert(planned.route.phase == STRAIGHT && planned.route.fault == 0);
     assert(output[0] > 0 && output[1] > 0 && planned.target[0] > 0 && planned.target[1] > 0);
+    /* 无段距先验时必须受 376 mm 相机视距物理制动上限约束，防止冲过第二弯制动窗 */
+    assert(planned.photo_mean > 0 && planned.photo_mean <= 1200);
 
-    /* 3a. 阶段 3.1：直道末段识别拐角时触发每弯一次的有界纵向重定位（<= 30 mm） */
-    Vehicle reloc = planned;
-    reloc.course.edge = 100;
-    reloc.course.x = 0.216f;
-    reloc.course.y = 0.0f;
-    reloc.frame_sequence = 10u;
-    reloc.view.elbow_y = 60;
-    reloc.last_decision = fake_ms;
-    reloc.fresh_view_ms = fake_ms;
-    tick(&reloc);
-    assert(reloc.course.reloc_count == 1u);
-    assert(reloc.course.last_reloc_mm >= 25 && reloc.course.last_reloc_mm <= 30);
-    reloc.frame_sequence = 11u;
-    reloc.last_decision = fake_ms;
-    reloc.fresh_view_ms = fake_ms;
-    tick(&reloc);
-    assert(reloc.course.reloc_count == 1u);
+    planned.photo_gap_ms = 40;
+    planned.photo_uncertainty_ms = 0;
+    pose_history_reset(&planned.photo_poses);
+    photo_record_pose(&planned, fake_ms);
+    VisionPacket candidate = {
+        .captured = true, .cam_sequence = 10, .photo_step = 0, .observed_ms = fake_ms,
+        .junction = {.detected = 1, .cx = 45, .cy = 60, .ports = PORT_DOWN | PORT_LEFT,
+                     .arm_left = 21, .confidence = 75},
+    };
+    photo_accept_vision(&planned, &candidate, fake_ms);
+    tick(&planned);
+    assert(planned.route.phase == APPROACH && planned.plan.photo.corner_frames == 1);
+    assert(planned.photo_corner_sequence == 10);
 
-    /* 3b. 阶段 4.1：验证长直道允许 DRS 降阻，临近弯道自动退出 DRS */
-#if MYGO_ENABLE_DRS
-    Vehicle drs = planned;
-    drs.course.edge = 25;
-    drs.course.x = 1.371f;
-    drs.course.y = 0.0f;
-    drs.frame_sequence = 20u;
-    drs.last_decision = fake_ms;
-    drs.fresh_view_ms = fake_ms;
-    tick(&drs);
-    assert(course_drs_eligible(&drs.course, &drs.route) == 1);
-    drs.course.edge = 105;
-    drs.course.x = 0.300f;
-    drs.frame_sequence = 21u;
-    drs.last_decision = fake_ms;
-    drs.fresh_view_ms = fake_ms;
-    tick(&drs);
-    assert(course_drs_eligible(&drs.course, &drs.route) == 0);
-#endif
+    planned.count[0] = mygo_mm_to_counts(49) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
+    planned.count[1] = mygo_mm_to_counts(49);
+    tick(&planned);
+    candidate.cam_sequence = 11;
+    candidate.observed_ms = fake_ms;
+    candidate.junction.cy = 80;
+    photo_accept_vision(&planned, &candidate, fake_ms);
+    tick(&planned);
+    assert(planned.route.phase == PIVOT && planned.photo_corner_sequence == 11);
+    assert(planned.route.turn_dir == 1 && planned.target[1] > planned.target[0]);
 
-    fake_ms += 450;
-    planned.imu_ms = fake_ms;
+    /* 转角到达目标航向后自动进入出弯恢复阶段；若超时未见有效出弯线必须独立切断全部输出 */
+    planned.route.heading_mdeg = 90000;
     planned.fresh_view_ms = fake_ms;
     tick(&planned);
+    assert(planned.photo_phase == PHOTO_RECOVERY && planned.plan.step_idx == 0);
+    planned.view.valid = 0;
+    fake_ms += 710;
+    planned.imu_ms = planned.fresh_view_ms = fake_ms;
+    tick(&planned);
     assert(planned.route.phase == FAULT && planned.route.fault == NO_LINE);
-    assert(cut && output[0] == 0 && output[1] == 0);
+    assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
     fake_delta[0] = fake_delta[1] = 0;
 
-    /* 3b. 验证短暂颠簸不误触发，持续倾仰/翘头 >= TILT_HOLD_MS 触发 TILT_LIMIT 停驱 */
+    /* 3. 验证短暂颠簸不误触发，持续倾仰/翘头 >= TILT_HOLD_MS 触发 TILT_LIMIT 停驱 */
     cut = false;
     Vehicle tilted = {0};
     tilted.next_tick = fake_ms + WHEEL_PERIOD_MS;
@@ -231,7 +236,7 @@ int main(void)
     vision_tick(&waiting, fake_ms);
     assert(waiting.route.fresh == 0 && waiting.frame_sequence == 1);
 #if MYGO_CAMERA_CONTINUOUS
-    /* Two fields 10 ms apart both publish, despite the legacy 12/55 ms gate. */
+    /* 连续采图模式下即使两场仅间隔 10 ms（低于旧 12/55 ms 门限）也均应立即发布 */
     fake_ms += 10u;
     fake_frame = 3;
     fake_completed = fake_ms;
@@ -245,15 +250,15 @@ int main(void)
     assert(waiting.frame_sequence == 4 && vision_worker.previous_in_next != first_buffer);
 #endif
 
-    /* 5. Drive the actual mailbox consumer through S3 arming and release. */
+    /* 5. 驱动真实视觉邮箱消费路径，校验 S3 待机消抖、短按屏蔽与有效释放发车 */
     Vehicle start = {.imu_seen = true, .bias_samples = 32};
     VisionPacket ready = {.captured = true, .view = clean_view};
     for (int i = 0; i < 16; ++i) {
         fake_ms += 40u;
         start.imu_ms = fake_ms;
         ready.cam_sequence++;
-        ready.completed_ms = ready.observed_ms = fake_ms;
-        /* Hold S3 initially, exercise a short tap, then make a valid press. */
+        ready.completed_ms = ready.observed_ms = ready.support_ms = fake_ms;
+        /* 上电初期先模拟按住 S3，再插入 1 次 <40 ms 短按干扰，最后执行有效按压并释放发车 */
         fake_key = i < 3 || i == 11 || i == 13 || i == 14;
         vision_mailbox_publish(&vision_mbox, &ready);
         consume_vision_mailbox(&start, fake_ms);
@@ -288,12 +293,12 @@ int main(void)
     assert(rx.cam_sequence == 12u && rx.view.valid == COMPONENT_STEM);
 
     ControlHintMailbox hbox = {0};
-    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u};
+    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u, 1};
     ControlHint h_out = {0};
     control_hint_publish(&hbox, &h_in);
     assert(control_hint_read(&hbox, &h_out));
-    assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready);
+    assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready && h_out.photo_step == 1);
 
-    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, S3 start, fan lead, expiry cut, numbered route control, NO_LINE & TILT_LIMIT protection, stale and duplicate frames");
+    puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, S3 start, fan lead, expiry cut, photo route control, NO_LINE & TILT_LIMIT protection, stale and duplicate frames");
     return 0;
 }

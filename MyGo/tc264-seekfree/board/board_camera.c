@@ -248,7 +248,7 @@ static void start_pixels(void)
         desc->CHCFGR.U = DMA_HIGH_PRIORITY | RAW_BLOCK_BYTES |
                          (has_next ? DMA_CONTINUOUS : 0);
         desc->SHADR.U = has_next ? dma_address(&descriptors[(i + 1) % RAW_BLOCKS]) : 0;
-        /* SIT reports each newly loaded descriptor. SCH remains 0 so only PCLK moves pixels. */
+        /* 置位 SIT 以在每次新描述符装入时产生块中断，保持 SCH=0 确保仅由 PCLK 搬运像素 */
         desc->CHCSR.U = MYGO_CAMERA_CONTINUOUS ? DMA_SIGNAL_BLOCK : 0;
     }
     __dsync();
@@ -302,8 +302,7 @@ void board_camera_block_isr(void)
     pixel_block_position += RAW_BLOCK_BYTES;
 }
 
-/* Called with camera-core interrupts masked. DMA can still run. Reject a descriptor
- * transition in progress or pending ISR so the address always belongs to this epoch. */
+/* 在屏蔽相机核中断条件下读取当前像素写入位置；若描述符正切换或中断挂起则拒绝，确保地址属于当前块周期 */
 static bool pixel_writer(uint32_t *position, uint32_t *offset)
 {
     const volatile Ifx_DMA_CH *pixels = &MODULE_DMA.CH[CAMERA_PCLK_DMA];
@@ -357,7 +356,7 @@ void board_camera_marker_isr(void)
     camera_stats.vsync_edges += pending;
     sensor_sequence += pending;
     if (lost_edge || (pending == 0 && coalesced)) {
-        /* A hardware-lost edge has unknown multiplicity. Reserve a gap and resync. */
+        /* 硬件丢失边沿的次数未知，预留帧序号间隔并重新同步场序列 */
         ++sensor_sequence;
     }
     uint32_t now = board_now_ms();
@@ -370,7 +369,7 @@ void board_camera_marker_isr(void)
         return;
     }
     if (camera_state != CAMERA_CAPTURING) {
-        return; /* DMA4 still counts the sensor while batch pixels are stopped. */
+        return; /* 批采像素已暂停期间，DMA4 仍保持统计传感器场同步沿 */
     }
     if (DMA_TSR5.B.TRL) {
         ++camera_stats.pixel_request_losses;
@@ -406,7 +405,7 @@ void board_camera_marker_isr(void)
     }
     boundary.position = writing - since_edge;
     if (boundary_count == 0 && boundary.position == 0) {
-        return; /* The first edge can precede pixel DMA enable. */
+        return; /* 首个 VSYNC 沿可能早于像素 DMA5 使能到达 */
     }
     if (boundary_count != 0) {
         boundaries[0] = boundaries[1];
@@ -526,7 +525,7 @@ bool board_camera_init(void)
 #if MYGO_CAMERA_CONTINUOUS
     IfxSrc_init(&CAMERA_BLOCK_IRQ, CAMERA_TOS, MYGO_CAMERA_BLOCK_INT_PRIO);
 #endif
-    /* CPU0 configures the sender; the camera owner starts both DMA channels. */
+    /* CPU0 完成中断路由配置，由负责相机的目标核自行启动两路 DMA */
     return true;
 }
 
@@ -576,7 +575,7 @@ static bool take_latest_field(uint8_t *frame, BoardCameraField fields[2])
         return false;
     }
     if (age < length + DMA_WRITE_GUARD_BYTES) {
-        return false; /* The producer has yet to move safely past the final byte. */
+        return false; /* DMA 写指针尚未安全越过本场末尾字节与保护裕量 */
     }
 
     uint32_t started = board_now_ms();

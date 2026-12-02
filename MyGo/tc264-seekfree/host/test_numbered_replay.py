@@ -16,11 +16,13 @@ class ReplayCliTest(unittest.TestCase):
         self.assertIn('--lab', help_result.stdout)
         self.assertIn('--audit-telemetry', help_result.stdout)
         self.assertNotIn('--route-mode', help_result.stdout)
+        self.assertNotIn('--profile', help_result.stdout)
+        self.assertNotIn('--table', help_result.stdout)
 
-        photo_result = subprocess.run([*command, '--route-mode', 'photo'], capture_output=True,
-                                      text=True, timeout=15)
-        self.assertEqual(photo_result.returncode, 2)
-        self.assertIn('unrecognized arguments: --route-mode photo', photo_result.stderr)
+        retired_result = subprocess.run([*command, '--route-mode', 'numbered'], capture_output=True,
+                                        text=True, timeout=15)
+        self.assertEqual(retired_result.returncode, 2)
+        self.assertIn('unrecognized arguments: --route-mode numbered', retired_result.stderr)
 
 
 class ReplayAuditTest(unittest.TestCase):

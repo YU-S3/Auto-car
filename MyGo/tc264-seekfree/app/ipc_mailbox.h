@@ -37,14 +37,22 @@ typedef struct {
     uint32_t seq;            /* 邮箱发布单调递增序号 */
     uint32_t cam_sequence;   /* 对应板级相机帧序号 */
     uint32_t completed_ms;   /* VSYNC 采图完成时刻 (ms) */
+    uint32_t captured_ms;    /* CPU1 视觉处理完成时刻 (ms) */
     int sampled_heading;     /* 与图像采样大致对齐的车体航向角 (mdeg) */
     int odo;                 /* 对应采样里程锚点 */
     int icon;                /* 识别图标类别（调试日志用） */
-    ExitStripe exit_stripe;
-    int exit_bend;
+    int paired_edges;        /* 双场/轮廓特征结果 (0 / OBJECT_GUIDE / MATCHING_FIELDS / 1) */
+    ExitStripe exit_stripe;  /* 出弯走廊白线远近支撑观测 */
+    int exit_bend;           /* 当前搜索的目标出弯步骤编号 */
     RouteView view;          /* 最终提取并融合后的视觉视图 */
+    JunctionView junction;   /* 四方向路口检测结果（供照片路线判断弯口、端口与测距） */
     bool captured;           /* true=成功采集并分析有效相机帧；false=采集超时占位通知 */
-    uint32_t observed_ms;    /* 主观测场的时间代理，板端以场起止中点近似 */
+    uint32_t observed_ms;    /* 主观测场的时间代理，板端以场起止中点近似 (ms) */
+    uint32_t support_ms;     /* 融合使用的最老证据时间 (ms) */
+    uint32_t uncertainty_ms; /* 观测时间不确定度 (ms) */
+    uint32_t gap_ms;         /* 相邻视觉结果交付间隔 (ms) */
+    uint32_t exit_observed_ms, exit_sequence, exit_uncertainty_ms; /* 出弯条纹采图时刻、帧号与时间不确定度 */
+    int photo_step;          /* 该帧视觉提取时对应的路线步索引 */
 } VisionPacket;
 
 typedef struct {
@@ -109,9 +117,10 @@ typedef struct {
     uint32_t fresh_view_ms;  /* 最近一次有效视图时刻 */
     uint32_t reset_gen;      /* 单元测试或重启世代计数 */
     bool camera_ready;       /* 相机初始化完成标志 */
-    int exit_bend, exit_near_hint, exit_far_hint;
-    int yaw_cdps;
-    uint32_t sampled_ms;
+    int exit_bend, exit_near_hint, exit_far_hint; /* 预期出弯步号及 y=98/58 像素搜索参考列 */
+    int yaw_cdps;            /* 最新陀螺仪竖直轴角速度 (cdps) */
+    uint32_t sampled_ms;     /* 控制提示发布时刻 (ms) */
+    int photo_step;          /* 当前执行的照片路线步索引 */
 } ControlHint;
 
 typedef struct {

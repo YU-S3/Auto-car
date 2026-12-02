@@ -1,6 +1,6 @@
 /**
  * @file chassis_allocator.h
- * @brief Chassis PWM allocation with yaw priority and voltage compensation.
+ * @brief 偏航优先底盘物理 PWM 分配器（含电压前馈、可选偏航 LESO）与直道二阶跟踪微分器 (TD)。
  */
 #ifndef MYGO_CHASSIS_ALLOCATOR_H
 #define MYGO_CHASSIS_ALLOCATOR_H
@@ -8,20 +8,65 @@
 #include <math.h>
 #include "course_dynamics.h"
 
+/* ==================== 二阶线性跟踪微分器 (TD) ==================== */
+
+/* 直道横向偏差滤波与平滑微分状态（抑制像素抖动与画龙） */
 typedef struct {
-    float target_rps;      /* Target mean wheel speed (rev/s) */
-    float accel_rps2;      /* Feedforward mean wheel acceleration (rev/s^2) */
-    float yaw_goal;        /* Target yaw rate (rad/s, left-positive) */
-    float yaw_slope;       /* Feedforward yaw acceleration (rad/s^2) */
-    float turn_mix;        /* Straight-to-pivot dynamics blend [0=straight, 1=pivot] */
-    int breakaway_left;    /* Low-speed static breakaway floor left (permille, 0=off) */
-    int breakaway_right;   /* Low-speed static breakaway floor right (permille, 0=off) */
+    float v1;         /* 跟踪滤波后的横向位置输出 (mm) */
+    float v2;         /* 平滑微分后的横向速度估计 (mm/s) */
+    int initialized;  /* 首帧初始化标志 */
+} StraightTD;
+
+static inline void straight_td_reset(StraightTD *td)
+{
+    td->v1 = 0.f;
+    td->v2 = 0.f;
+    td->initialized = 0;
+}
+
+/* 临界阻尼二阶线性跟踪微分器：dv1/dt = v2, dv2/dt = w^2*(u - v1) - 2*zeta*w*v2 */
+static inline void straight_td_update(StraightTD *td, float input,
+                                      float freq_hz, float damp, float dt_s)
+{
+    if (!td->initialized) {
+        td->v1 = input;
+        td->v2 = 0.f;
+        td->initialized = 1;
+        return;
+    }
+    if (dt_s <= 0.f) return;
+    if (dt_s > 0.020f) dt_s = 0.020f;
+    const float omega = 6.2831853f * freq_hz;
+    const float ddy = omega * omega * (input - td->v1) - 2.f * damp * omega * td->v2;
+    td->v2 += dt_s * ddy;
+    td->v1 += dt_s * td->v2;
+}
+
+/* 带死区滞回的滤波误差：|v1| <= deadband 时输出 0，仅靠陀螺阻尼稳住直道中心 */
+static inline float straight_td_deadband_error(const StraightTD *td, float deadband)
+{
+    if (!td->initialized || fabsf(td->v1) <= deadband) return 0.f;
+    return td->v1 > 0.f ? (td->v1 - deadband) : (td->v1 + deadband);
+}
+
+/* ==================== 统一底盘物理 PWM 分配器 ==================== */
+
+/* 底盘分配目标指令（SI 物理量 + 低速起转静摩擦补偿） */
+typedef struct {
+    float target_rps;      /* 目标平均轮速 (rps, 转/秒) */
+    float accel_rps2;      /* 前馈平均轮加速度 (rps^2) */
+    float yaw_goal;        /* 目标偏航角速度 (rad/s, 左转为正) */
+    float yaw_slope;       /* 前馈偏航角加速度 (rad/s^2) */
+    float turn_mix;        /* 直道/弯道动力学混合系数 [0=纯直道, 1=纯弯道] */
+    int breakaway_left;    /* 左轮低速静摩擦起转基准占空比 (‰, 0=关闭) */
+    int breakaway_right;   /* 右轮低速静摩擦起转基准占空比 (‰, 0=关闭) */
 } ChassisTarget;
 
+/* 底盘分配器跨周期内部状态 */
 typedef struct {
-    float speed_integral;  /* Mean speed PI integral state */
-    float eso_rate;        /* Yaw LESO estimated angular rate (rad/s) */
-    float eso_dist;        /* Yaw LESO estimated total disturbance (rad/s^2) */
+    float speed_integral;  /* 平均轮速 PI 积分项 */
+    float eso_rate;        /* 偏航线性扩张状态观测器 (LESO) 估计角速度 (rad/s) */
+    float eso_dist;        /* 偏航 LESO 估计总扰动加速度 (rad/s^2) */
 } ChassisAllocator;
 
 static inline float chassis_clip(float v, float lo, float hi)
@@ -34,8 +79,39 @@ static inline float chassis_mix(float a, float b, float u)
     return a + u * (b - a);
 }
 
-/* Yaw-priority physical PWM allocation with voltage feedforward, conditional anti-windup,
- * reverse-error gentle integral leak, battery sag budget, and low-speed breakaway floor. */
+/* 复位底盘分配器积分项及 LESO 状态 */
+static inline void chassis_allocator_reset(ChassisAllocator *a)
+{
+    a->speed_integral = 0.f;
+    a->eso_rate = 0.f;
+    a->eso_dist = 0.f;
+}
+
+/* 可选偏航线性扩张状态观测器 (LESO) 在线更新（默认由 MYGO_ENABLE_YAW_ESO 开关控制） */
+static inline void chassis_eso_update(ChassisAllocator *a, float yaw_goal,
+                                      int yaw_cdps, int turning, float dt_s)
+{
+#if MYGO_ENABLE_YAW_ESO
+    const float meas_rate = (float)yaw_cdps / 5729.58f;
+    const float err_eso = meas_rate - a->eso_rate;
+    const float b1 = 2.f * COURSE_YAW_ESO_BW;
+    const float b2 = COURSE_YAW_ESO_BW * COURSE_YAW_ESO_BW;
+    const float tau = turning ? COURSE_YAW_TAU_PIVOT_BASE_S : COURSE_YAW_TAU_STRAIGHT_S;
+    const float accel_cmd = (yaw_goal - meas_rate) / (tau > .012f ? tau : .012f);
+    a->eso_rate += dt_s * (a->eso_dist + accel_cmd + b1 * err_eso);
+    a->eso_dist = chassis_clip(a->eso_dist + dt_s * (b2 * err_eso),
+                               -COURSE_YAW_ESO_CLAMP, COURSE_YAW_ESO_CLAMP);
+#else
+    (void)a;
+    (void)yaw_goal;
+    (void)yaw_cdps;
+    (void)turning;
+    (void)dt_s;
+#endif
+}
+
+/* 偏航优先物理 PWM 分配：融合电压前馈、条件抗积分饱和、反向大误差积分泄放、
+ * 电池压降总预算限幅以及低速段静摩擦起转地板补偿。 */
 static inline void chassis_allocate(ChassisAllocator *a, const ChassisTarget *t,
                                     float mean_rps, int yaw_cdps, int cv,
                                     int budget, int dt_ms, int duty[2])

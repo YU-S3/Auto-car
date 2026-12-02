@@ -1,6 +1,6 @@
 /**
  * @file vision.h
- * @brief 单帧灰度图巡线、三带抗反光分割与抗元器件中线拟合接口（96×120 网格）。
+ * @brief 单帧灰度图巡线、三带抗反光分割、抗元器件中线拟合与通用四方向路口识别接口（96×120 网格）。
  *
  * 图像坐标系约定：行 y=0 为图像顶部（远端），y=119 为图像底部（靠近车头）；
  * 列 x=0..95 从左到右，直道巡航参考中心为 STRAIGHT_CENTRE_X (45)。
@@ -37,6 +37,25 @@ typedef struct {
 enum { PAIRED_GAP=5, COMPONENT_STEM=6 };  /* RouteView.valid 扩展取值：双场断线间隙 / 元件窄茎 */
 enum { FIND_EXIT=1, FIND_COMPONENT=2, FIND_FAR_ONLY=4 }; /* vision_analyse 的搜索模式位掩码 */
 
+/* 路口四方向出线端口掩码 */
+enum {
+    PORT_DOWN  = 1, /* 下方来路端口 */
+    PORT_LEFT  = 2, /* 左侧出线端口 */
+    PORT_UP    = 4, /* 上方直行端口 */
+    PORT_RIGHT = 8  /* 右侧出线端口 */
+};
+
+/* 四方向路口检测结果（供照片路线识别弯口、十字/T 型分支及测距） */
+typedef struct {
+    int detected;    /* 1=检测到有效左/右分支或拐点；0=无有效路口 */
+    int cx;          /* 路口基准像素中心列 */
+    int cy;          /* 路口拐点/十字交叉特征行号 */
+    int ports;       /* 四边出线端口掩码 (PORT_DOWN | PORT_LEFT | PORT_UP | PORT_RIGHT) */
+    int arm_left;    /* 候选行处向左延伸白臂像素宽 */
+    int arm_right;   /* 候选行处向右延伸白臂像素宽 */
+    int confidence;  /* 置信度评分 (0..100) */
+} JunctionView;
+
 /* ==================== 公共视觉原语与单帧入口 ==================== */
 
 /* 判断当前视图是否为满足全速直道巡航条件的可靠引导线 */
@@ -47,10 +66,13 @@ int vision_adaptive_cut(const Pixel *im);
 
 /* 计算远/中/近三带自适应二值化阈值（抑制近端反光与大元件拉偏远端阈值） */
 void vision_band_thresholds(const Pixel *im, int thresh[3]);
-/* Compute one frame's thresholds once and share them across the feature passes. */
+/* 一次性计算全图与三带阈值，供同一帧的多个特征提取通道共享复用 */
 int vision_frame_thresholds(const Pixel *im, int thresh[3]);
 RouteView vision_route_thresholds(const Pixel *im, int far_only, const int thresh[3], int global,
                                   void (*service)(void));
+/* 基于三带复用阈值与起始扫描行 far_row 执行四方向路口与臂延伸检测 */
+JunctionView vision_junction_thresholds(const Pixel *im, const RouteView *v, const int thresh[3],
+                                        int far_row, void (*service)(void));
 ExitStripe vision_exit_stripe_thresholds(const Pixel *im, int near_hint, int far_hint, const int thresh[3]);
 
 /* 查询第 y 行对应的自适应分割阈值 */
@@ -68,6 +90,10 @@ int vision_fit_centerline_opts(const Pixel *im, const int thresh[3], int far_onl
 
 /* 在 near_hint (y=98) 与 far_hint (y=58) 定义的走廊内，自远向近验证出弯引导线。 */
 ExitStripe vision_exit_stripe(const Pixel *im, int near_hint, int far_hint);
+
+/* 通用四方向路口/拐点检测（含自适应矩形框、框外臂延伸验证及二极管否决） */
+JunctionView vision_detect_junction(const Pixel *im, const RouteView *v,
+                                    void (*service)(void));
 
 /* 判断行内指定列是否亮于阈值 */
 int vision_stripe(const Pixel *row, int x, int t);

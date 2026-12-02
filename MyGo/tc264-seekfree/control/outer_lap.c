@@ -1,3 +1,7 @@
+/**
+ * @file outer_lap.c
+ * @brief 照片路线共用的丢线航向桥接、双场上沿历史校验、里程归一化与 S3 发车判定实现。
+ */
 #include "outer_lap.h"
 #include "outer_lap_params.h"
 #include "control_math.h"
@@ -80,11 +84,28 @@ int lap_odo(int left,int right){
             (left%LEFT_COUNTS_PER_REV)*ODOMETRY_CPR_DELTA/LEFT_COUNTS_PER_REV + right)/2;
 }
 
+/* 切换状态机阶段并复位阶段内临时计时与指令 */
+void enter_phase(RouteControl *s, int phase, int left, int right)
+{
+    (void)left;
+    (void)right;
+    s->phase = phase;
+    s->age_ms = 0;
+    s->misses = 0;
+    s->left_command = 0;
+    s->right_command = 0;
+    s->yaw_goal = 0;
+    s->unseen_ms = -1;
+    s->exit_lock_ms = 0;
+    if (!s->turn_dir) s->turn_dir = 1;
+    if (phase == PIVOT) s->pivot_start_mdeg = s->heading_mdeg;
+}
+
 void trip(RouteControl *s,int why){
     s->fault=why;s->phase=FAULT;s->left_command=s->right_command=0;
 }
 
-/* Wait for two usable views and a deliberate S3 press-and-release. */
+/* 待机阶段连续捕获 2 帧有效白线且电压正常后，等待 S3 松开 >=300 ms 再按下 >=40 ms 并释放发车 */
 void route_start_update(RouteControl *s, RouteView view, int captured, int pressed,
                         int cv, int dt)
 {
@@ -106,10 +127,9 @@ void route_start_update(RouteControl *s, RouteView view, int captured, int press
         s->press_ms = bound(s->press_ms + dt, 0, 500);
     } else if (s->press_state == 2 && !pressed) {
         if (s->press_ms >= 40) {
-            s->phase = STRAIGHT;
-            s->age_ms = s->misses = s->yaw_goal = s->exit_lock_ms = 0;
-            s->unseen_ms = -1;
+            s->std_heading_mdeg = s->heading_mdeg;
             s->turn_dir = 1;
+            enter_phase(s, STRAIGHT, 0, 0);
         } else {
             s->press_state = 1;
         }

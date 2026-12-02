@@ -1,4 +1,4 @@
-"""Replay the numbered competition route in Track Lab, or audit saved telemetry offline."""
+"""在 Track Lab 中回放最新照片路线规划固件，或离线审计已保存的遥测文件。"""
 import argparse
 import hashlib
 import json
@@ -18,7 +18,7 @@ TURNS = 'LLLRLLLLLRRLLRLRRRLLLL'
 HEADINGS = dict(E=0, S=math.pi / 2, W=math.pi, N=-math.pi / 2)
 TURN_GATE_RADIUS_M = 0.16
 FIRMWARE_DIRS = ('app', 'board', 'control', 'user')
-FIRMWARE_SUFFIXES = frozenset(('.c', '.h', '.inc'))
+FIRMWARE_SUFFIXES = frozenset(('.c', '.h'))
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -133,21 +133,6 @@ def driving_metrics(run,vertices):
     return dict(driving_s=round(run['summary']['time_s']-start,4),phase_s={k:round(v,4) for k,v in phases.items()},
                 peak_lateral_mps2=round(ay_max,3),peak_bend_offset_m=round(corner_offset,4),
                 min_voltage=min(f['volts'] for f in frames if f['t']>=start))
-
-def ideal_travel_floor(profile, cruise_rps, diameter, track, lateral_limit):
-    """Optimistic fixed-path bound, ignoring start, braking and motor lag.
-    Use the smaller absolute curvature at the ends of each linear interval."""
-    src=profile.read_text(encoding='ascii')
-    max_wheel=int(re.search(r'NUMBERED_WHEEL_LIMIT_MRPS = (\d+)',src)[1])*.001
-    knots=[tuple(map(int,line.strip(' {},\n').split(','))) for line in src.splitlines()
-           if line.lstrip().startswith('{')]
-    floor=0.
-    for a,b in zip(knots,knots[1:]):
-        k=min(abs(a[4]),abs(b[4]))*.001 if a[4]*b[4]>0 else 0.
-        vmax=min(cruise_rps,max_wheel/(1+track*k*.5))*math.pi*diameter
-        if k: vmax=min(vmax,math.sqrt(lateral_limit/k))
-        floor+=(b[0]-a[0])*.001/vmax
-    return round(floor,3)
 
 def archived_geometry(run):
     geometry = run['numbered_course']
@@ -293,13 +278,10 @@ def main():
     p.add_argument('--revision',default='HEAD',help='Committed firmware revision to replay (default: HEAD)')
     p.add_argument('--working-tree',action='store_true',
                    help='Overlay current firmware sources on HEAD for an unpublished --scratch run')
-    p.add_argument('--map-id',help='Override the Track Lab model map')
+    p.add_argument('--map-id',help='Override the Track Lab model map (photo baseline: dimensions-v2)')
     p.add_argument('--expect-model-sha256',help='Require this SHA-256 for the input ground-model.json')
     p.add_argument('--expect-executable-sha256',help='Require this SHA-256 for the built host executable')
     p.add_argument('--scratch',type=Path,help='Run once, write an unpublished diagnostic to this directory')
-    p.add_argument('--profile',choices=['balanced40','sprint40','field-sprint40','probe50'],default='field-sprint40',
-                   help='Select the 40/50 rps replay preset and the table generator profile when --table is omitted')
-    p.add_argument('--table',type=Path,help='Use an existing numbered_speed.inc verbatim in the temporary build')
     p.add_argument('--lateral-limit',type=float,help='Optional plant body lateral acceleration cap in m/s²')
     p.add_argument('--camera-timing',choices=['sprint','field'],default='field',
                    help='Use calibrated ground-model timing or the historical 15 ms sprint comparison')
@@ -331,8 +313,6 @@ def main():
         p.error('--working-tree requires --scratch and the default HEAD revision')
     if args.lab is None or args.audit_output is not None:
         p.error('Live replay requires --lab. --audit-output applies only to --audit-telemetry.')
-    if args.table is not None and not args.table.is_file():
-        p.error(f'--table must name an existing file: {args.table}')
     lab=args.lab.resolve()
     required = ('mygo.py', 'plant.py', 'mygo_archive.py', 'mygo_vision.py', 'course_map.py', 'ground-model.json')
     missing = [name for name in required if not (lab/name).is_file()]
@@ -380,33 +360,20 @@ def main():
     if args.revision == 'HEAD' and not args.scratch and subprocess.check_output(
             ['git','status','--porcelain','--','app','control','board'],cwd=PROJECT,timeout=15).strip():
         raise RuntimeError('Commit the local route before publishing a revision-labelled replay')
-    batch=lab/'output/mygo-runs'/(stamp.strftime('%Y%m%d-%H%M%S')+'-'+rev[:7]+'-numbered-'+uuid4().hex[:6])
+    batch=lab/'output/mygo-runs'/(stamp.strftime('%Y%m%d-%H%M%S')+'-'+rev[:7]+'-photo-'+uuid4().hex[:6])
     (lab/'output').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory(dir=lab/'output') as staging:
         tree,_,_,guard=mygo.sources(Path(tmp),rev,PROJECT)
         source_dirty = overlay_working_sources(tree) if args.working_tree else None
-        table=tree/'control/numbered_speed.inc'
-        planner_sha256 = None
-        if args.table is None:
-            from plan_numbered_speed import generate,PROFILES
-            params=PROFILES[args.profile]
-            generate(*params[:6],table,params[6],vertices,cfg if args.profile=='field-sprint40' else None)
-            planner_sha256=sha(Path(__file__).with_name('plan_numbered_speed.py'))
-        else:
-            shutil.copyfile(args.table,table)
-        profile_sha256 = sha(table)
-        exe=mygo.build(Path(tmp),tree,1,guard,True,numbered_course=True)
+        route_plan_sha256 = sha(tree/'control/route_plan.c')
+        exe=mygo.build(Path(tmp),tree,1,guard,True)
         exe_sha = sha(exe)
         if args.expect_executable_sha256 is not None and exe_sha != args.expect_executable_sha256.lower():
             p.error(f'Host executable SHA-256 mismatch. Got {exe_sha}')
         stage=Path(staging)/'batch'
         dest=args.scratch or stage/'run-01'
         dest.mkdir(parents=True,exist_ok=True)
-        if args.table is None:
-            label={'balanced40':'40 圈/秒 · 15 秒目标','sprint40':'40 圈/秒 · 冲刺对照',
-                   'field-sprint40':'40 圈/秒 · d481535 冲刺实测适配','probe50':'50 圈/秒 · 10 秒探索'}[args.profile]
-        else:
-            label=f'{args.profile} · 固定速度表 {profile_sha256[:8]}'
+        label='照片路线 · 40 圈/秒档'
         label+=f' · 相机 {cfg["camera_period_ms"]} ms / 帧龄 {cfg["capture_age_ms"]} ms'
         if 'camera_phase_ms' in cfg:
             label+=f' · 交付相位 {cfg["camera_phase_ms"]} ms'
@@ -417,18 +384,16 @@ def main():
         if args.yaw_response: label+=f' · 偏航响应 {args.yaw_response:.0%}'
         scenario=dict(label=f'MyGo {rev[:7]} · {course["id"]} · 红线 1–24 · {label}',version=rev,enabled=1,
                       press_s3=True,limit_ms=100000,high_speed=True,clock_step_ms=1,trace_period_ms=5)
-        case = 'mygo-numbered-50' if args.profile=='probe50' else 'mygo-numbered-40'
+        case = 'mygo-photo-40'
         virtual_board = lab/'mygo_board.c'  # Identified by the archived Track Lab reproduce.py.
-        provenance=dict(revision=rev,case=case,route_mode='numbered',
-                        compile_defines={'MYGO_NUMBERED_COURSE': 1},
+        provenance=dict(revision=rev,case=case,route_mode='photo',
+                        compile_defines={},
                         source='working-tree' if args.working_tree else 'revision',
                         working_tree_status=source_dirty,firmware_source_sha256=firmware_source_hash(tree),
-                        speed_profile=args.profile,
+                        speed_profile='photo40',
                         camera_timing=args.camera_timing,camera_overrides=overrides,
                         **{key: cfg.get(key) for key in timing},
-                        table_source='fixed' if args.table is not None else 'generated',
-                        table_filename=args.table.name if args.table is not None else table.name,
-                        profile_sha256=profile_sha256,planner_sha256=planner_sha256,
+                        route_plan_sha256=route_plan_sha256,
                         virtual_board_sha256=sha(virtual_board) if virtual_board.is_file() else None,
                         plant_sha256=sha(lab/'plant.py'),host_executable_sha256=exe_sha,
                         model_sha256=model_sha,resolved_config_sha256=json_sha(cfg),
@@ -444,8 +409,6 @@ def main():
             if key in overrides and summary.get(key) != cfg[key]:
                 raise RuntimeError(f'Track Lab did not confirm {key}={cfg[key]}; summary reported {summary.get(key)!r}')
         result=score(run,vertices,gates,turns)
-        result['ideal_fixed_path_floor_at_1g_s']=ideal_travel_floor(table,
-                        50 if args.profile=='probe50' else 40,cfg['diameter_m'],cfg['effective_track_m'],9.81)
         result['provenance']=provenance
         run['provenance']=provenance
         run['replay_inputs'] = dict(model=cfg, scenario=scenario)

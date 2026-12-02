@@ -446,6 +446,140 @@ int vision_fit_centerline(const Pixel *im,const int thresh[3],
     return vision_fit_centerline_opts(im,thresh,0,near_x,far_x,support_out,service);
 }
 
+/* ==================== 通用四方向路口与臂延伸检测 ==================== */
+
+/* 检查垂直线段 x=col, y=[y0..y1] 上是否存在 1 条有效窄引导线（并返回命中行 y） */
+static int probe_vert_arm(const Pixel *im,int col,int y0,int y1,int t,int *hit_y){
+    if(col<1 || col>=WIDTH-1)return 0;
+    y0=bound(y0,1,HEIGHT-2);
+    y1=bound(y1,1,HEIGHT-2);
+    int runs=0, cur=0, best_y=-1;
+    for(int y=y0;y<=y1;y++){
+        if(im[y*WIDTH+col]>=t){
+            cur++;
+        }else if(cur){
+            if(cur>=2 && cur<=22){runs++;best_y=y-1-cur/2;}
+            cur=0;
+        }
+    }
+    if(cur>=2 && cur<=22){runs++;best_y=y1-cur/2;}
+    if(runs==1){
+        if(hit_y)*hit_y=best_y;
+        return 1;
+    }
+    return 0;
+}
+
+/* 检查水平线段 y=row, x=[x0..x1] 上是否存在 1 条有效窄引导线 */
+static int probe_horiz_arm(const Pixel *im,int row,int x0,int x1,int t){
+    if(row<1 || row>=HEIGHT-1)return 0;
+    x0=bound(x0,1,WIDTH-2);
+    x1=bound(x1,1,WIDTH-2);
+    const Pixel *r=im+row*WIDTH;
+    int runs=0, cur=0;
+    for(int x=x0;x<=x1;x++){
+        if(r[x]>=t)cur++;
+        else if(cur){
+            if(cur>=2 && cur<=22)runs++;
+            cur=0;
+        }
+    }
+    if(cur>=2 && cur<=22)runs++;
+    return runs==1;
+}
+
+/* 臂延伸验证：要求水平出线臂在矩形框外继续延伸 >= 8 px 或直达视野边缘，排除三极管斜腿/开关斜刀/箭头 */
+static int verify_arm_extension(const Pixel *im,int edge_x,int arm_y,int dir,const int thresh[3]){
+    int steps=0, hits=0, cur_y=arm_y;
+    for(int d=3;d<=11;d+=4){
+        int x=edge_x+dir*d;
+        if(x<=2 || x>=WIDTH-3){
+            /* 若框外 2..3 px 即抵近图像边界，至少前一步有支撑即视为延伸至边缘 */
+            return hits>=1 || steps==0;
+        }
+        steps++;
+        int found=0, t=vision_row_threshold(thresh,cur_y);
+        for(int dy=-3;dy<=3;dy++){
+            int yy=bound(cur_y+dy,2,HEIGHT-3);
+            if(im[yy*WIDTH+x]>=t){
+                /* 水平臂在 x 列处的粗细应沿垂直方向测量，要求为 2..22 px 的独立窄线 */
+                int u=yy,dn=yy;
+                while(u>0 && im[(u-1)*WIDTH+x]>=t)u--;
+                while(dn+1<HEIGHT && im[(dn+1)*WIDTH+x]>=t)dn++;
+                int h=dn-u+1;
+                if(h>=2 && h<=22){cur_y=(u+dn)/2;found=1;break;}
+            }
+        }
+        if(found)hits++;
+    }
+    return hits>=2;
+}
+
+JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*service)(void)){
+    int thresh[3];
+    vision_band_thresholds(im,thresh);
+    return vision_junction_thresholds(im, v, thresh, 24, service);
+}
+
+JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,
+                                        void (*service)(void)){
+    JunctionView jv={0,-1,-1,0,0,0,0};
+    if(thresh[1]>=256 && thresh[2]>=256)return jv;
+
+    int near_x=v->near_x, far_x=v->far_x;
+    if(!v->valid){
+        if(!vision_fit_centerline(im,thresh,&near_x,&far_x,0,service))return jv;
+    }
+
+    /* 沿引导线轴线自近向远扫描左/右横向出臂突增 */
+    int cand_y=-1, cand_x=near_x, max_l=0, max_r=0;
+    for(int y=96;y>=far_row;y-=2){
+        if(service && (y&7)==0)service();
+        int cx=bound(far_x+(near_x-far_x)*(y-58)/40,6,WIDTH-7);
+        int t=vision_row_threshold(thresh,y);
+        int l=0,r=0,w=vision_width_at(im,y,cx,t,&l,&r);
+        if(w<12)continue;
+        if(l>=18 || r>=18){
+            if(cand_y<0){cand_y=y;cand_x=cx;}
+            if(l>max_l)max_l=l;
+            if(r>max_r)max_r=r;
+        }else if(cand_y>=0){
+            break;
+        }
+    }
+    if(cand_y<0)return jv;
+
+    /* 存在紧邻二极管三角标志时直接否决，防止误将元件横杠当成岔口 */
+    if(v->diode_y>=0 && magnitude_i(v->diode_y-cand_y)<=18)return jv;
+
+    int rx=vision_box_rx(cand_y), ry=vision_box_ry(cand_y);
+    int bx0=bound(cand_x-rx,1,WIDTH-2), bx1=bound(cand_x+rx,1,WIDTH-2);
+    int by0=bound(cand_y-ry,1,HEIGHT-2), by1=bound(cand_y+ry,1,HEIGHT-2);
+
+    int ports=0;
+    if(by1<HEIGHT-2 && probe_horiz_arm(im,by1,bx0,bx1,vision_row_threshold(thresh,by1)))ports|=PORT_DOWN;
+    if(by0>1 && probe_horiz_arm(im,by0,bx0,bx1,vision_row_threshold(thresh,by0)))ports|=PORT_UP;
+
+    int ly=cand_y, ry_hit=cand_y;
+    if(max_l>=16 && probe_vert_arm(im,bx0,by0,by1,vision_row_threshold(thresh,cand_y),&ly)){
+        if(verify_arm_extension(im,bx0,ly,-1,thresh))ports|=PORT_LEFT;
+    }
+    if(max_r>=16 && probe_vert_arm(im,bx1,by0,by1,vision_row_threshold(thresh,cand_y),&ry_hit)){
+        if(verify_arm_extension(im,bx1,ry_hit,1,thresh))ports|=PORT_RIGHT;
+    }
+
+    if(!(ports & (PORT_LEFT | PORT_RIGHT)))return jv;
+    jv.detected=1;
+    jv.cx=cand_x;
+    jv.cy=cand_y;
+    jv.ports=ports;
+    jv.arm_left=max_l;
+    jv.arm_right=max_r;
+    jv.confidence=((ports&PORT_DOWN)?25:0)+((ports&PORT_UP)?25:0)+
+                  ((ports&(PORT_LEFT|PORT_RIGHT))?50:0);
+    return jv;
+}
+
 /* ==================== 单帧主视觉提取 ==================== */
 
 RouteView route_view_guided(const Pixel *im,int far_only,void (*service)(void)){

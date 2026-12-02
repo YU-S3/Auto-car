@@ -1,6 +1,6 @@
 /**
  * @file course_dynamics.h
- * @brief 规划路线（numbered_course）车辆动力学标定常量与运行期全局速度缩放配置。
+ * @brief 照片路线（route_plan）车辆动力学标定常量与运行期全局速度缩放配置。
  *
  * 参数来源：2026-11-30 实车 1.70 m 手推标定、顶拍轨迹拟合及单弯台账模型（ground-model.json）。
  * 更换轮胎、电池或场地后，统一在本文件调整动力学参数并同步记录到 docs/calibration.md。
@@ -11,8 +11,7 @@
 /* ==================== 运行期安全速度缩放开关 ==================== */
 /* 全局速度缩放倍率（千分比，200..1000）：
  *   - 1000 = 100% 原速执行（默认值，对应 40 圈/秒规划表）；
- *   - 实车首次试跑可传 -DMYGO_SPEED_SCALE_PERMILLE=400 / 600 / 800 逐级阶梯提速，
- *     无需重新生成 numbered_speed.inc。 */
+ *   - 实车首次试跑可传 -DMYGO_SPEED_SCALE_PERMILLE=400 / 600 / 800 逐级阶梯提速。 */
 #ifndef MYGO_SPEED_SCALE_PERMILLE
 #define MYGO_SPEED_SCALE_PERMILLE 1000
 #endif
@@ -77,7 +76,8 @@ _Static_assert(MYGO_SPEED_SCALE_PERMILLE >= 200 && MYGO_SPEED_SCALE_PERMILLE <= 
 #define COURSE_OFFSET_STRAIGHT        (-0.19390f)
 #define COURSE_STRAIGHT_DIFF_SPAN     0.115f
 
-/* Initial turn-exit tuning. Convert integrated headings and gyro to radians. */
+/* ==================== 弯尾预测收角与出弯走廊接管标定 ==================== */
+/* 累计航向与陀螺仪采样在调用前均统一换算为弧度 (rad) 与弧度/秒 (rad/s) */
 #define COURSE_EXIT_PREDICTION_S      0.050f
 #define COURSE_EXIT_YAW_KP            8.f
 #define COURSE_TURN_MIX_S             0.080f
@@ -89,7 +89,12 @@ _Static_assert(MYGO_SPEED_SCALE_PERMILLE >= 200 && MYGO_SPEED_SCALE_PERMILLE <= 
 #define COURSE_EXIT_ACCEL_MPS2         4.f
 #define COURSE_LINK_BRAKE_MPS2         6.f
 
-/* Initial photo geometry from the PC model. Validate effective distances,
- * projected error and the minimum observable speed on the target vehicle. */
+/* ==================== 照片路线视觉标定与视距门限 ==================== */
+/* 与相机安装高度及地面投影表配合使用的弯口前瞻、强确认行及最小观测限速常量 */
+#define PHOTO_PREVIEW_ROW              16    /* 拐角/路口预检测起始行号（y=16 对应地面约 376 mm） */
+#define PHOTO_CONFIRM_ROW              24    /* 拐角强确认最小行号（y=24 对应地面约 311 mm） */
+#define PHOTO_RANGE_ERROR_MM           25    /* 地面投影测距单边保守误差裕量 (mm) */
+#define PHOTO_CONFIRM_BAND_MM          150   /* 连续两帧确认弯口所需的物理确认带宽 (mm) */
+#define PHOTO_FALLBACK_MM_S            280   /* 无有效视觉流时退化为纯盲走兜底限速 (mm/s) */
 
 #endif

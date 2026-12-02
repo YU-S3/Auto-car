@@ -81,7 +81,7 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille);
 /* 验证风机 TOM 比较值、引脚复用及 P21.2 电气高低电平翻转是否正常 */
 bool board_fan_signal_ok(void);
 
-/* Sample an active fan probe from the foreground between control ticks. */
+/* 在控制节拍间隙由主循环调用，采样并刷新负压风机脉冲监测窗口 */
 void board_fan_service(void);
 
 /* 查询 STM0 CMP1 硬件驱动看门狗是否曾超时触发 */

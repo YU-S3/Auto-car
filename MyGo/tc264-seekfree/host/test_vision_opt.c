@@ -10,6 +10,7 @@
 #include "../control/control_math.h"
 #include "../control/outer_lap.h"
 #include "../control/outer_lap_params.h"
+#include "../control/route_plan.h"
 #include "../control/vision.h"
 #include "../control/wheel_speed.h"
 
@@ -116,7 +117,9 @@ static void test_component_robustness(void)
         draw_rect(im, cx - 8 + k, 80 + k, cx - 6 + k, 81 + k, 220);
     }
     v = route_view(im);
+    JunctionView jv = vision_detect_junction(im, &v, 0);
     assert(v.valid > 0 && v.elbow_y < 0);
+    assert(!jv.detected); /* 非对称三极管绝不可被判成左/右直角路口 */
     assert(magnitude_i(v.near_x - cx) <= 5 && magnitude_i(v.far_x - cx) <= 5);
 
     /* 2.4 实心三角二极管（高反光实心三角形） */
@@ -127,9 +130,54 @@ static void test_component_robustness(void)
         draw_rect(im, cx - half, 66 - dy, cx + half, 66 - dy, 220);
     }
     v = route_view(im);
+    jv = vision_detect_junction(im, &v, 0);
     assert(v.valid > 0 && v.elbow_y < 0);
+    assert(!jv.detected);
 }
 
+/* ==================== 3. 四方向路口与臂延伸检测测试 ==================== */
+static void test_junction_detection(void)
+{
+    Pixel im[HEIGHT * WIDTH];
+    int cx = 48, cy = 72;
+
+    /* 3.1 左直角 L 弯（有下方来线 + 向左出线至边界，无上方出线、无右出线） */
+    draw_bg(im, 35, 35);
+    draw_line_seg(im, cy, 118, cx, cx, 220);
+    draw_rect(im, 2, cy - 3, cx, cy + 3, 220);
+    RouteView v = route_view(im);
+    JunctionView jv = vision_detect_junction(im, &v, 0);
+    assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_LEFT));
+    assert(!(jv.ports & PORT_UP) && !(jv.ports & PORT_RIGHT));
+
+    /* 3.2 右直角弯（下 + 右至边界） */
+    draw_bg(im, 35, 35);
+    draw_line_seg(im, cy, 118, cx, cx, 220);
+    draw_rect(im, cx, cy - 3, WIDTH - 3, cy + 3, 220);
+    v = route_view(im);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_RIGHT));
+    assert(!(jv.ports & PORT_LEFT) && !(jv.ports & PORT_UP));
+
+    /* 3.3 T 型三岔口（下 + 左 + 上） */
+    draw_bg(im, 35, 35);
+    draw_line_seg(im, 6, 118, cx, cx, 220);
+    draw_rect(im, 2, cy - 3, cx, cy + 3, 220);
+    v = route_view(im);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(jv.detected && (jv.ports & (PORT_DOWN | PORT_LEFT | PORT_UP)) == (PORT_DOWN | PORT_LEFT | PORT_UP));
+    assert(!(jv.ports & PORT_RIGHT));
+
+    /* 3.4 十字交叉口（下 + 左 + 上 + 右） */
+    draw_bg(im, 35, 35);
+    draw_line_seg(im, 6, 118, cx, cx, 220);
+    draw_rect(im, 2, cy - 3, WIDTH - 3, cy + 3, 220);
+    v = route_view(im);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(jv.detected && jv.ports == (PORT_DOWN | PORT_LEFT | PORT_UP | PORT_RIGHT));
+}
+
+/* ==================== 4. 照片路线路口窗口与航向桥接验证 ==================== */
 static void test_guide_bridge(void)
 {
     /* 4.1 物理桥接上限：200mm 谨慎桥接 >= 11000 计数，解决 1129 仿真 5148 计数失线 */
@@ -140,6 +188,40 @@ static void test_guide_bridge(void)
     assert(rc.guide_horizon_ms == BRIDGE_MS);
     assert(guide_limit(&rc, 300, 6000) == 0); /* 跨越连续元件 > 5148 计数放行 */
 
+    /* 4.2 复杂路线表：直穿十字 -> 右转 -> 再过同一十字左转 -> 停车，并验证非窗口屏蔽假拐点 */
+    const RouteStep complex_plan[4] = {
+        { ROUTE_STRAIGHT, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 10 },
+        { ROUTE_RIGHT,    PORT_DOWN | PORT_RIGHT, SEG_GAP, 300, 80, 80, 270000, 20 },
+        { ROUTE_LEFT,     PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 20 },
+        { ROUTE_STOP,     0, SEG_NONE, 200, 0, 50, 0, 10 }
+    };
+    RoutePlanState st;
+    route_plan_init(&st, complex_plan, 4, 0, 0);
+
+    JunctionView cross = {1, 48, 64, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, 30, 30, 100};
+    JunctionView false_left = {1, 48, 70, PORT_DOWN | PORT_LEFT, 25, 0, 75};
+    int action = 0, tgt_hdg = 0;
+
+    /* 在里程 150mm (< 300mm 窗口下沿) 时，即使出现假拐点信号也不得触发 */
+    assert(route_plan_update(&st, &false_left, mygo_mm_to_counts(150), 0, 55, &action, &tgt_hdg) == 0);
+    assert(st.step_idx == 0);
+
+    /* 在 380mm 窗口内连续两帧下移确认十字路口直穿 */
+    cross.cy = 58;
+    assert(route_plan_update(&st, &cross, mygo_mm_to_counts(380), 0, 55, &action, &tgt_hdg) == 0);
+    cross.cy = 72;
+    assert(route_plan_update(&st, &cross, mygo_mm_to_counts(400), 0, 55, &action, &tgt_hdg) == 1);
+    assert(st.step_idx == 1 && !st.executing_turn);
+
+    /* 第 2 步右转在窗口内确认并按标准航向角 270° 收敛完成 */
+    JunctionView rturn = {1, 48, 60, PORT_DOWN | PORT_RIGHT, 0, 30, 75};
+    int odo2 = mygo_mm_to_counts(400) + mygo_mm_to_counts(280);
+    route_plan_update(&st, &rturn, odo2, 0, 55, &action, &tgt_hdg);
+    rturn.cy = 74;
+    assert(route_plan_update(&st, &rturn, odo2 + 1200, 0, 55, &action, &tgt_hdg) == 1);
+    assert(st.executing_turn && action == ROUTE_RIGHT && tgt_hdg == 270000);
+    assert(route_plan_update(&st, &rturn, odo2 + 4000, 272000, 55, &action, &tgt_hdg) == 1);
+    assert(st.step_idx == 2 && !st.executing_turn);
 }
 
 static void test_bulb_and_far_to_near(void)
@@ -196,7 +278,7 @@ static void test_exit_stripe(void)
         int near_x = 48 + side * 26;
         draw_bg(im, 68, 35);
         draw_line_seg(im, 8, 116, 48 + side * 12, 48 + side * 30, 220);
-        /* A stronger stripe elsewhere does not interfere with the outgoing corridor. */
+        /* 走廊外更亮的干扰条纹不得抢占预期出弯走廊 */
         draw_line_seg(im, 8, 116, 48 - side * 22, 48 - side * 22, 240);
         ExitStripe exit = vision_exit_stripe(im, near_x, far_x);
         assert(exit.far_support >= 8 && exit.near_support >= 5);
@@ -204,7 +286,7 @@ static void test_exit_stripe(void)
         assert(magnitude_i(exit.near_x - near_x) <= 2);
     }
 
-    /* Upper-only guide, with a separate narrow component edge within the expected corridor. */
+    /* 仅上方存在远端引导线，且预期走廊外另有孤立窄元件边缘 */
     draw_bg(im, 45, 40);
     draw_line_seg(im, 8, 54, 68, 68, 220);
     draw_line_seg(im, 88, 106, 71, 71, 220);
@@ -214,14 +296,14 @@ static void test_exit_stripe(void)
     assert(exit.far_x == 68 && exit.near_x == 68);
     assert(vision_exit_stripe(im, 27, 27).far_support == 0);
 
-    /* The extrapolated near reference may be outside the image during acquisition. */
+    /* 出弯捕获初段，外推得到的近端参考列允许落在图像边界之外 */
     draw_bg(im, 45, 40);
     draw_line_seg(im, 8, 62, 36, 113, 220);
     exit = vision_exit_stripe(im, 99, 73);
     assert(exit.far_support >= 8 && exit.near_support == 0);
     assert(magnitude_i(exit.far_x - 73) <= 2 && exit.near_x >= WIDTH);
 
-    /* A single wide, bright lamp region and its short tip cannot anchor the exit. */
+    /* 单个高亮宽灯泡区域及其短尖端不得被误锚定为出弯线 */
     draw_bg(im, 35, 35);
     draw_rect(im, 49, 18, 85, 46, 240);
     draw_rect(im, 64, 10, 70, 17, 240);
@@ -235,14 +317,14 @@ static void test_exit_stripe(void)
     draw_line_seg(im, 8, 116, 28, 28, 60);
     assert(vision_exit_stripe(im, 28, 28).far_support == 0);
 
-    /* Aligned marks with large gaps cannot be combined into one far stripe. */
+    /* 存在大段空白断隔的共线亮点不得拼接成同一条远端出弯线 */
     draw_bg(im, 40, 40);
     draw_line_seg(im, 10, 20, 28, 28, 220);
     draw_line_seg(im, 32, 38, 28, 28, 220);
     draw_line_seg(im, 51, 64, 28, 28, 220);
     assert(vision_exit_stripe(im, 28, 28).far_support == 0);
 
-    /* RANSAC samples the even rows, but a stripe must also exist between them. */
+    /* RANSAC 在偶数行采样拟合，但相邻奇数行间同样必须存在连续实体亮带 */
     draw_bg(im, 40, 40);
     for (int y = 10; y <= 56; y += 2) {
         draw_line_seg(im, y, y, 28, 28, 220);
@@ -292,10 +374,11 @@ int main(int argc, char **argv)
 {
     test_three_band_threshold();
     test_component_robustness();
+    test_junction_detection();
     test_guide_bridge();
     test_bulb_and_far_to_near();
     test_exit_stripe();
-    puts("PASS: 3-band Otsu, component RANSAC, Far-to-Near, exit stripe and guide bridging");
+    puts("PASS: 3-band Otsu, component RANSAC, junction ports, Far-to-Near, exit stripe and guide bridging");
     if (argc == 3) {
         test_archived_fields(argv[1], argv[2]);
     }

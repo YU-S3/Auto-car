@@ -6,7 +6,7 @@
  *   - 左轮编码器：GPT120 T4，计数 P02.8、方向 P00.9（取反使前进为正）
  *   - 右轮编码器：GPT120 T6，计数 P20.3、方向 P20.0
  *   - 电池电压：VADC G0 AN11 背景连续扫描，换算 0..4095 -> 0..3630 cV
- *   - IMU660RB：QSPI0 (P20.11~P20.14)，104 Hz、±2 g、±1000 °/s
+ *   - IMU660RB：QSPI0 (P20.11~P20.14)，低速 104 Hz / 高速 416 Hz、±2 g、±1000 °/s
  *   - 发车/急停按键 S3：P20.7（上拉输入，低电平有效）
  */
 #include "board.h"
@@ -42,8 +42,8 @@ enum {
     IMU_DATA_READY = 0x03,
     IMU_ID = 0x6b,
     IMU_CTRL3 = 0x44,       /* 开启 BDU 块数据更新保护与寄存器地址自增 */
-    IMU_ACC_CONFIG = MYGO_IMU_ODR_416HZ ? 0x60 : 0x40,  /* 416/104 Hz, ±2 g */
-    IMU_GYR_CONFIG = MYGO_IMU_ODR_416HZ ? 0x68 : 0x48   /* 416/104 Hz, ±1000 dps */
+    IMU_ACC_CONFIG = MYGO_IMU_ODR_416HZ ? 0x60 : 0x40,  /* 加速度计 416/104 Hz，量程 ±2 g */
+    IMU_GYR_CONFIG = MYGO_IMU_ODR_416HZ ? 0x68 : 0x48   /* 陀螺仪 416/104 Hz，量程 ±1000 °/s */
 };
 
 static uint32_t ticks_per_ms;
