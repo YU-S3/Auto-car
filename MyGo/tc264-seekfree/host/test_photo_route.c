@@ -245,6 +245,55 @@ static void test_terminal_overrun_and_counter_wrap(void)
     assert(out.phase == PHOTO_PIVOT && st.photo.corner_frame_seq == 0);
 }
 
+static void test_weak_candidate_anti_hijack(void)
+{
+    RoutePlanState st;
+    route_plan_init(&st, left_plan, 2, 0, 0);
+    /* 先跟踪到 300 mm 处远端候选（仅 1 帧） */
+    RoutePhotoCommand out = observe(&st, input(20, 20, 0, 0, 1000),
+                                    corner(1, 10, 0, 0, PORT_DOWN | PORT_LEFT, 300, 1));
+    assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 1);
+
+    /* 单帧近处突发伪目标使距离骤缩至危险区 (< 115 mm)：仅写入备用槽，不得覆写主候选或报故障 6 */
+    out = observe(&st, input(40, 40, 0, 0, 1000),
+                  corner(2, 35, 40, 0, PORT_DOWN | PORT_LEFT, 30, 1));
+    assert(out.phase == PHOTO_APPROACH && out.reason != PHOTO_REASON_BRAKING_WINDOW);
+    assert(st.photo.corner_frame_seq == 1 && st.photo.alt_corner_frames == 1);
+
+    /* 下一帧恢复远端真弯跟踪，备用槽自动清空并顺利完成双帧确认 */
+    out = observe(&st, input(60, 60, 0, 0, 1000),
+                  corner(3, 55, 60, 0, PORT_DOWN | PORT_LEFT, 240, 1));
+    assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 2);
+    assert(st.photo.corner_frame_seq == 3 && st.photo.alt_corner_frames == 0);
+}
+
+static void test_elegant_pivot_profile(void)
+{
+    RoutePlanState st;
+    begin_turn(&st, left_plan, 0);
+    /* 首拍（elapsed = 0 ms）：受入弯斜坡软启动限幅，偏航速率参考不得直接打满 470°/s */
+    RoutePhotoCommand first_tick = tick(&st, 154, 190, 0, 0, 650);
+    assert(first_tick.phase == PHOTO_PIVOT);
+    assert(first_tick.yaw_ref_mdeg_s > 0 && first_tick.yaw_ref_mdeg_s <= 190000);
+    assert(first_tick.mean_mm_s == 650);
+
+    /* 弯中过半（elapsed = 120 ms, 已转 45°, remaining = 45°）：偏航斜坡已完全放开 */
+    RoutePhotoCommand mid_tick = tick(&st, 274, 240, 45000, 350000, 650);
+    assert(mid_tick.phase == PHOTO_PIVOT);
+    assert(mid_tick.yaw_ref_mdeg_s > 200000);
+    assert(mid_tick.mean_mm_s == 650);
+
+    /* 弯末收口（remaining = 10°）：均速平滑降向恢复速度 450 mm/s 且偏航请求柔和收敛 */
+    RoutePhotoCommand late_tick = tick(&st, 350, 275, 80000, 150000, 560);
+    assert(late_tick.phase == PHOTO_PIVOT);
+    assert(late_tick.mean_mm_s > 450 && late_tick.mean_mm_s < 600);
+    assert(late_tick.yaw_ref_mdeg_s < 40000);
+
+    /* 到位且角速率衰减至稳态门槛内后无过冲切入 PHOTO_RECOVERY */
+    RoutePhotoCommand settle_tick = tick(&st, 390, 290, 88500, 25000, 460);
+    assert(settle_tick.phase == PHOTO_RECOVERY && settle_tick.reason == PHOTO_REASON_TURN_SETTLED);
+}
+
 int main(void)
 {
     test_braking_and_wrong_corner();
@@ -253,6 +302,8 @@ int main(void)
     test_exit_qualification_and_travel_limit();
     test_slow_exit_pair_with_pivot_preview();
     test_terminal_overrun_and_counter_wrap();
+    test_weak_candidate_anti_hijack();
+    test_elegant_pivot_profile();
     puts("photo route regression passed");
     return 0;
 }

@@ -222,6 +222,11 @@ enum {
     PHOTO_TURN_LIMIT_MS = 1200,
     PHOTO_TURN_LIMIT_MM = 310,
     PHOTO_TURN_YAW_LIMIT_MDEG_S = 470000,
+    PHOTO_TURN_RAMP_MS = 60,
+    PHOTO_TURN_RAMP_START_MDEG_S = 180000,
+    PHOTO_TURN_DAMP_ANGLE_MDEG = 35000,
+    PHOTO_TURN_END_PREDICTION_MS = 80,
+    PHOTO_TURN_TAPER_ANGLE_MDEG = 25000,
     PHOTO_PREDICTION_MS = 50,
     PHOTO_SETTLE_ANGLE_MDEG = 7500,
     PHOTO_SETTLE_RATE_MDEG_S = 45000,
@@ -336,6 +341,7 @@ static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
     int center_odo = obs->capture_odo + mygo_mm_to_counts(obs->junction_range_mm);
     if (!route_plan_in_window(st, center_odo)) return;
     if (p->phase == PHOTO_STRAIGHT) {
+        p->alt_corner_frames = 0;
         photo_phase(p, PHOTO_APPROACH, PHOTO_REASON_CANDIDATE, in);
     } else if (p->corner_frames &&
                (magnitude_i(photo_travel_mm(center_odo, p->corner_odo)) >
@@ -344,8 +350,31 @@ static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
                 obs->captured_ms - p->corner_capture_ms > PHOTO_CORNER_PAIR_MS)) {
         /* 已双帧强确认的弯口估测在过期前予以锁定；相互矛盾的弱观测或偏移几何不能篡改已锁定的转向窗口 */
         if (p->corner_frames >= 2 && p->corner_strong) return;
-        p->corner_frames = 0;
-        p->corner_strong = 0;
+        /* 若主候选仅 1 帧仍在跟踪远处弯口，而新候选突然大幅跳近 (>120 mm) 且直落近端危险区，
+         * 先写入备用槽要求连续两帧自洽确认，避免近处单帧伪目标抢占并瞬时触发故障 6 */
+        int jump_closer_mm = photo_travel_mm(p->corner_odo, center_odo);
+        int near_range_min = photo_travel_mm(center_odo, in->odo) - obs->junction_error_mm;
+        if (jump_closer_mm > 120 && near_range_min < PHOTO_TURN_LEAD_MM) {
+            int alt_agree = p->alt_corner_frames &&
+                            obs->captured_ms - p->alt_corner_ms <= PHOTO_CORNER_PAIR_MS &&
+                            magnitude_i(photo_travel_mm(center_odo, p->alt_corner_odo)) <=
+                                PHOTO_CORNER_AGREE_MM + obs->junction_error_mm;
+            if (!alt_agree) {
+                p->alt_corner_odo = center_odo;
+                p->alt_corner_ms = obs->captured_ms;
+                p->alt_corner_frames = 1;
+                return;
+            }
+            p->corner_frames = 1;
+            p->corner_strong = 0;
+            p->alt_corner_frames = 0;
+        } else {
+            p->corner_frames = 0;
+            p->corner_strong = 0;
+            p->alt_corner_frames = 0;
+        }
+    } else {
+        p->alt_corner_frames = 0;
     }
     p->next_brake = 0;
     p->corner_frame_seq = obs->frame_seq;
@@ -367,6 +396,7 @@ static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int fro
     ++st->step_idx;
     p->corner_frames = 0;
     p->corner_strong = 0;
+    p->alt_corner_frames = 0;
     p->reference_heading_mdeg = p->exit_heading_mdeg;
     const RouteStep *next = route_plan_current(st);
     if (!next) {
@@ -401,6 +431,7 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
         } else {
             p->corner_frames = 0;
             p->corner_strong = 0;
+            p->alt_corner_frames = 0;
             photo_phase(p, PHOTO_STRAIGHT, PHOTO_REASON_CANDIDATE_LOST, in);
         }
         return;
@@ -478,16 +509,40 @@ static void photo_pivot(RoutePlanState *st, const RoutePhotoInput *in,
         photo_phase(p, PHOTO_FAULT, PHOTO_REASON_TURN_LIMIT, in);
         return;
     }
-    out->mean_mm_s = lower_speed(out->mean_mm_s, PHOTO_TURN_SPEED_MM_S);
+    int turn_speed = PHOTO_TURN_SPEED_MM_S;
+    if (remaining < PHOTO_TURN_TAPER_ANGLE_MDEG) {
+        int rem_taper = bound(remaining, 0, PHOTO_TURN_TAPER_ANGLE_MDEG);
+        turn_speed = PHOTO_RECOVERY_SPEED_MM_S +
+                     rem_taper * (PHOTO_TURN_SPEED_MM_S - PHOTO_RECOVERY_SPEED_MM_S) /
+                         PHOTO_TURN_TAPER_ANGLE_MDEG;
+    }
+    out->mean_mm_s = lower_speed(out->mean_mm_s, turn_speed);
     out->yaw_ref_mdeg_s = 0;
     if (!in->yaw_valid) {
         out->mean_mm_s = 0;
         return;
     }
 
+    uint32_t elapsed = in->now_ms - p->phase_start_ms;
+    int yaw_cap = elapsed < PHOTO_TURN_RAMP_MS
+        ? PHOTO_TURN_RAMP_START_MDEG_S +
+              (int)((int64_t)(PHOTO_TURN_YAW_LIMIT_MDEG_S - PHOTO_TURN_RAMP_START_MDEG_S) *
+                    (int)elapsed / PHOTO_TURN_RAMP_MS)
+        : PHOTO_TURN_YAW_LIMIT_MDEG_S;
+    int pred_ms = PHOTO_PREDICTION_MS;
+    int gain10 = 80;
+    if (remaining < PHOTO_TURN_DAMP_ANGLE_MDEG) {
+        /* 弯末柔顺收口：渐进延长角度预测窗并平滑降增益，抑止过冲摆头并平顺收敛至恢复速度 */
+        int rem_damp = bound(remaining, 0, PHOTO_TURN_DAMP_ANGLE_MDEG);
+        pred_ms = PHOTO_TURN_END_PREDICTION_MS -
+                  rem_damp * (PHOTO_TURN_END_PREDICTION_MS - PHOTO_PREDICTION_MS) /
+                      PHOTO_TURN_DAMP_ANGLE_MDEG;
+        gain10 = 55 + rem_damp * 25 / PHOTO_TURN_DAMP_ANGLE_MDEG;
+    }
     int forward_rate = bound(p->direction * in->yaw_mdeg_s, 0, 1000000);
-    int predicted = remaining - PHOTO_PREDICTION_MS * forward_rate / 1000;
-    out->yaw_ref_mdeg_s = p->direction * bound(8 * predicted, -140000, PHOTO_TURN_YAW_LIMIT_MDEG_S);
+    int predicted = remaining - pred_ms * forward_rate / 1000;
+    out->yaw_ref_mdeg_s = p->direction *
+                          bound((int)((int64_t)gain10 * predicted / 10), -140000, yaw_cap);
     /* 弯道末段提前捕获的远端出弯线可用于预热恢复历史；正式推进路线步仍要求进入 RECOVERY 后再获一次带近端实测的捕获 */
     if (obs && turned >= 60000 && magnitude_i(error) <= PHOTO_EXIT_ANGLE_MDEG &&
         magnitude_i(in->yaw_mdeg_s) <= 2 * PHOTO_SETTLE_RATE_MDEG_S)

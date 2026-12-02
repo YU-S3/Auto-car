@@ -110,6 +110,8 @@ typedef struct {
     uint32_t last_frame_seq, last_capture_ms;
     int corner_frames, corner_strong, corner_error_mm, corner_capture_odo;
     uint32_t corner_capture_ms, corner_uncertainty_ms;
+    int alt_corner_odo, alt_corner_frames;
+    uint32_t alt_corner_ms;
     int exit_have_history, exit_confirmations, exit_near;
     int exit_observed_heading_mdeg, exit_yaw_ref_mdeg_s;
     int exit_capture_odo;

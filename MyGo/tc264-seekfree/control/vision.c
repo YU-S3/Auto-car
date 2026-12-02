@@ -453,16 +453,17 @@ static int probe_vert_arm(const Pixel *im,int col,int y0,int y1,int t,int *hit_y
     if(col<1 || col>=WIDTH-1)return 0;
     y0=bound(y0,1,HEIGHT-2);
     y1=bound(y1,1,HEIGHT-2);
+    int max_h=(y1>=72)?26:22;
     int runs=0, cur=0, best_y=-1;
     for(int y=y0;y<=y1;y++){
         if(im[y*WIDTH+col]>=t){
             cur++;
         }else if(cur){
-            if(cur>=2 && cur<=22){runs++;best_y=y-1-cur/2;}
+            if(cur>=2 && cur<=max_h){runs++;best_y=y-1-cur/2;}
             cur=0;
         }
     }
-    if(cur>=2 && cur<=22){runs++;best_y=y1-cur/2;}
+    if(cur>=2 && cur<=max_h){runs++;best_y=y1-cur/2;}
     if(runs==1){
         if(hit_y)*hit_y=best_y;
         return 1;
@@ -488,31 +489,86 @@ static int probe_horiz_arm(const Pixel *im,int row,int x0,int x1,int t){
     return runs==1;
 }
 
-/* 臂延伸验证：要求水平出线臂在矩形框外继续延伸 >= 8 px 或直达视野边缘，排除三极管斜腿/开关斜刀/箭头 */
-static int verify_arm_extension(const Pixel *im,int edge_x,int arm_y,int dir,const int thresh[3]){
-    int steps=0, hits=0, cur_y=arm_y;
-    for(int d=3;d<=11;d+=4){
-        int x=edge_x+dir*d;
-        if(x<=2 || x>=WIDTH-3){
-            /* 若框外 2..3 px 即抵近图像边界，至少前一步有支撑即视为延伸至边缘 */
-            return hits>=1 || steps==0;
-        }
-        steps++;
-        int found=0, t=vision_row_threshold(thresh,cur_y);
-        for(int dy=-3;dy<=3;dy++){
-            int yy=bound(cur_y+dy,2,HEIGHT-3);
-            if(im[yy*WIDTH+x]>=t){
-                /* 水平臂在 x 列处的粗细应沿垂直方向测量，要求为 2..22 px 的独立窄线 */
-                int u=yy,dn=yy;
-                while(u>0 && im[(u-1)*WIDTH+x]>=t)u--;
-                while(dn+1<HEIGHT && im[(dn+1)*WIDTH+x]>=t)dn++;
-                int h=dn-u+1;
-                if(h>=2 && h<=22){cur_y=(u+dn)/2;found=1;break;}
+/* 空心闭合元件（灯泡/空心电阻）检测：在候选行 cy 下方多行检查是否出现“跨轴分离、中间有暗隙”的双侧壁轮廓 */
+static int is_hollow_ring_below(const Pixel *im,int cx,int cy,const int thresh[3]){
+    int outer_rx=vision_component_outer_rx(cy);
+    int left_bound=bound(cx-outer_rx,1,WIDTH-2);
+    int right_bound=bound(cx+outer_rx,1,WIDTH-2);
+    int hollow_rows=0;
+    for(int dy=8;dy<=24;dy+=4){
+        int y=cy+dy;
+        if(y>=HEIGHT-2)break;
+        const Pixel *row=im+y*WIDTH;
+        int t=vision_row_threshold(thresh,y);
+        int max_span=vision_max_component_span(y)+10;
+        int min_lx=WIDTH, max_rx=-1, runs=0, in_run=0;
+        for(int x=left_bound;x<=right_bound;x++){
+            if(row[x]>=t){
+                if(!in_run){runs++;in_run=1;}
+                if(x<min_lx)min_lx=x;
+                if(x>max_rx)max_rx=x;
+            }else{
+                in_run=0;
             }
         }
-        if(found)hits++;
+        int span=max_rx-min_lx+1;
+        if(runs>=2 && min_lx<cx-5 && max_rx>cx+5 && span>=18 && span<=max_span){
+            hollow_rows++;
+        }
     }
-    return hits>=2;
+    return hollow_rows>=2;
+}
+
+/* 连续窄臂外延追踪：自内框边界 edge_x 向外小步追踪，支持近景透视斜支路并验证必须穿出元件外包范围或直达图像边缘 */
+static int trace_branch_arm(const Pixel *im,int cand_x,int edge_x,int arm_y,int dir,int min_outer_dx,
+                            const int thresh[3]){
+    int steps=0, hits=0, misses=0, cur_y=arm_y, slope_y=0;
+    int cleared_outer=0, reached_edge=0;
+    for(int step=1;step<=16;step++){
+        int x=edge_x+dir*(step*3);
+        if(x<=2 || x>=WIDTH-3){
+            if(hits>=1 || steps==0)reached_edge=1;
+            break;
+        }
+        steps++;
+        int dy_lim=(cur_y>=72)?5:4;
+        int max_h=(cur_y>=72)?26:22;
+        int pred_y=bound(cur_y+slope_y,2,HEIGHT-3);
+        int found=0, best_y=cur_y;
+        int t=vision_row_threshold(thresh,pred_y);
+        for(int off=0;off<=dy_lim && !found;off++){
+            for(int s=-1;s<=1;s+=2){
+                if(off==0 && s>0)break;
+                int yy=pred_y+s*off;
+                if(yy<2 || yy>=HEIGHT-2)continue;
+                if(im[yy*WIDTH+x]>=t){
+                    int u=yy,dn=yy;
+                    while(u>0 && im[(u-1)*WIDTH+x]>=t)u--;
+                    while(dn+1<HEIGHT && im[(dn+1)*WIDTH+x]>=t)dn++;
+                    int h=dn-u+1;
+                    if(h>=2 && h<=max_h){
+                        best_y=(u+dn)/2;
+                        found=1;
+                        break;
+                    }
+                }
+            }
+        }
+        if(found){
+            slope_y=bound(best_y-cur_y,-4,4);
+            cur_y=best_y;
+            hits++;
+            misses=0;
+            if(magnitude_i(x-cand_x)>=min_outer_dx){
+                cleared_outer=1;
+                if(hits>=2)break;
+            }
+        }else if(++misses>=2){
+            break;
+        }
+    }
+    if(steps==0 && reached_edge)return 1;
+    return (cleared_outer || reached_edge) && (hits>=2 || (reached_edge && hits>=1));
 }
 
 JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*service)(void)){
@@ -520,6 +576,13 @@ JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*se
     vision_band_thresholds(im,thresh);
     return vision_junction_thresholds(im, v, thresh, 24, service);
 }
+
+typedef struct {
+    int y_bot;
+    int cx;
+    int max_l;
+    int max_r;
+} JunctionCand;
 
 JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,
                                         void (*service)(void)){
@@ -531,52 +594,81 @@ JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const
         if(!vision_fit_centerline(im,thresh,&near_x,&far_x,0,service))return jv;
     }
 
-    /* 沿引导线轴线自近向远扫描左/右横向出臂突增 */
-    int cand_y=-1, cand_x=near_x, max_l=0, max_r=0;
+    /* 沿引导线轴线自近向远枚举最多 4 个分离的横向出臂突增候选，防止近处元件截断前方真弯 */
+    JunctionCand cands[4];
+    int cand_count=0, in_band=0;
     for(int y=96;y>=far_row;y-=2){
         if(service && (y&7)==0)service();
         int cx=bound(far_x+(near_x-far_x)*(y-58)/40,6,WIDTH-7);
         int t=vision_row_threshold(thresh,y);
         int l=0,r=0,w=vision_width_at(im,y,cx,t,&l,&r);
-        if(w<12)continue;
-        if(l>=18 || r>=18){
-            if(cand_y<0){cand_y=y;cand_x=cx;}
-            if(l>max_l)max_l=l;
-            if(r>max_r)max_r=r;
-        }else if(cand_y>=0){
-            break;
+        if(w>=12 && (l>=18 || r>=18)){
+            if(!in_band){
+                if(cand_count<4){
+                    cands[cand_count].y_bot=y;
+                    cands[cand_count].cx=cx;
+                    cands[cand_count].max_l=l;
+                    cands[cand_count].max_r=r;
+                    cand_count++;
+                    in_band=1;
+                }else{
+                    break;
+                }
+            }else{
+                JunctionCand *cur=&cands[cand_count-1];
+                if(l>cur->max_l)cur->max_l=l;
+                if(r>cur->max_r)cur->max_r=r;
+            }
+        }else if(in_band && w>=2 && w<12){
+            in_band=0;
+        }else if(w<2){
+            in_band=0;
         }
     }
-    if(cand_y<0)return jv;
+    if(!cand_count)return jv;
 
-    /* 存在紧邻二极管三角标志时直接否决，防止误将元件横杠当成岔口 */
-    if(v->diode_y>=0 && magnitude_i(v->diode_y-cand_y)<=18)return jv;
+    for(int ci=0;ci<cand_count;ci++){
+        int cand_y=cands[ci].y_bot;
+        int cand_x=cands[ci].cx;
+        int max_l=cands[ci].max_l;
+        int max_r=cands[ci].max_r;
 
-    int rx=vision_box_rx(cand_y), ry=vision_box_ry(cand_y);
-    int bx0=bound(cand_x-rx,1,WIDTH-2), bx1=bound(cand_x+rx,1,WIDTH-2);
-    int by0=bound(cand_y-ry,1,HEIGHT-2), by1=bound(cand_y+ry,1,HEIGHT-2);
+        /* 跳过下方呈现“跨轴镂空双边”的闭合圆弧元件（如灯泡），继续检查前方真正弯口 */
+        if(is_hollow_ring_below(im,cand_x,cand_y,thresh))continue;
 
-    int ports=0;
-    if(by1<HEIGHT-2 && probe_horiz_arm(im,by1,bx0,bx1,vision_row_threshold(thresh,by1)))ports|=PORT_DOWN;
-    if(by0>1 && probe_horiz_arm(im,by0,bx0,bx1,vision_row_threshold(thresh,by0)))ports|=PORT_UP;
+        /* 二极管附近不再一刀切否决，改为要求侧臂必须明确穿透元件外包尺度或直达视野边缘 */
+        int near_diode=(v->diode_y>=0 && magnitude_i(v->diode_y-cand_y)<=18);
+        int rx=vision_box_rx(cand_y), ry=vision_box_ry(cand_y);
+        int outer_rx=vision_component_outer_rx(cand_y);
+        int min_outer_dx=near_diode ? outer_rx : (rx+10);
+        int bx0=bound(cand_x-rx,1,WIDTH-2), bx1=bound(cand_x+rx,1,WIDTH-2);
+        int by0=bound(cand_y-ry,1,HEIGHT-2), by1=bound(cand_y+ry,1,HEIGHT-2);
 
-    int ly=cand_y, ry_hit=cand_y;
-    if(max_l>=16 && probe_vert_arm(im,bx0,by0,by1,vision_row_threshold(thresh,cand_y),&ly)){
-        if(verify_arm_extension(im,bx0,ly,-1,thresh))ports|=PORT_LEFT;
+        int ports=0;
+        if(by1<HEIGHT-2 && probe_horiz_arm(im,by1,bx0,bx1,vision_row_threshold(thresh,by1)))ports|=PORT_DOWN;
+        if(by0>1 && probe_horiz_arm(im,by0,bx0,bx1,vision_row_threshold(thresh,by0)))ports|=PORT_UP;
+
+        int ly=cand_y, ry_hit=cand_y;
+        int left_req=near_diode ? 18 : 16;
+        int right_req=near_diode ? 18 : 16;
+        if(max_l>=left_req && probe_vert_arm(im,bx0,by0,by1,vision_row_threshold(thresh,cand_y),&ly)){
+            if(trace_branch_arm(im,cand_x,bx0,ly,-1,min_outer_dx,thresh))ports|=PORT_LEFT;
+        }
+        if(max_r>=right_req && probe_vert_arm(im,bx1,by0,by1,vision_row_threshold(thresh,cand_y),&ry_hit)){
+            if(trace_branch_arm(im,cand_x,bx1,ry_hit,1,min_outer_dx,thresh))ports|=PORT_RIGHT;
+        }
+
+        if(!(ports & (PORT_LEFT | PORT_RIGHT)))continue;
+        jv.detected=1;
+        jv.cx=cand_x;
+        jv.cy=cand_y;
+        jv.ports=ports;
+        jv.arm_left=max_l;
+        jv.arm_right=max_r;
+        jv.confidence=((ports&PORT_DOWN)?25:0)+((ports&PORT_UP)?25:0)+
+                      ((ports&(PORT_LEFT|PORT_RIGHT))?50:0);
+        return jv;
     }
-    if(max_r>=16 && probe_vert_arm(im,bx1,by0,by1,vision_row_threshold(thresh,cand_y),&ry_hit)){
-        if(verify_arm_extension(im,bx1,ry_hit,1,thresh))ports|=PORT_RIGHT;
-    }
-
-    if(!(ports & (PORT_LEFT | PORT_RIGHT)))return jv;
-    jv.detected=1;
-    jv.cx=cand_x;
-    jv.cy=cand_y;
-    jv.ports=ports;
-    jv.arm_left=max_l;
-    jv.arm_right=max_r;
-    jv.confidence=((ports&PORT_DOWN)?25:0)+((ports&PORT_UP)?25:0)+
-                  ((ports&(PORT_LEFT|PORT_RIGHT))?50:0);
     return jv;
 }
 

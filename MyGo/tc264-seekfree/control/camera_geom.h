@@ -90,6 +90,12 @@ static inline int vision_box_ry(int y)
     return bound(ry, 9, 17);
 }
 
+/* 元件外包清除半宽：覆盖 15 cm 印刷元器件外缘（y=92 处约 36 px）用于框外穿透检验 */
+static inline int vision_component_outer_rx(int y)
+{
+    return bound(vision_max_component_span(y) / 2 + 4, 16, 38);
+}
+
 /* PC 初始投影表。更改安装位置后使用实板标尺替换。 */
 static inline int vision_ground_range_mm(int row)
 {

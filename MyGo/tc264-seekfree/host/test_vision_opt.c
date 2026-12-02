@@ -332,6 +332,84 @@ static void test_exit_stripe(void)
     assert(vision_exit_stripe(im, 28, 28).far_support == 0);
 }
 
+/* ==================== 7. 灯泡误判与二极管旁斜支路对抗测试 ==================== */
+static void test_bulb_and_diode_junctions(void)
+{
+    Pixel im[HEIGHT * WIDTH];
+    int cx = 32;
+
+    /* 7.1 近端灯泡（y=72..114 闭合圆环 + 叉丝 + 中轴线）+ 远端 y=30 真实左直角 */
+    draw_bg(im, 50, 40);
+    draw_line_seg(im, 28, 118, cx, cx, 220);
+    draw_rect(im, 0, 28, cx, 32, 220);
+    for (int y = 74; y <= 114; y++) {
+        int dy = y - 94;
+        for (int x = cx - 24; x <= cx + 24; x++) {
+            int dx = x - cx;
+            int r2 = dx * dx * 100 / (24 * 24) + dy * dy * 100 / (20 * 20);
+            int cross_bar = (dy >= -18 && dy <= 18) &&
+                            (magnitude_i(dx - dy) <= 2 || magnitude_i(dx + dy) <= 2);
+            if ((r2 >= 68 && r2 <= 108) || cross_bar) {
+                if (x >= 0 && x < WIDTH) im[y * WIDTH + x] = 220;
+            }
+        }
+    }
+    int thr[3];
+    vision_frame_thresholds(im, thr);
+    RouteView v = route_view(im);
+    JunctionView jv = vision_junction_thresholds(im, &v, thr, 16, 0);
+    assert(jv.detected);
+    assert(jv.cy >= 24 && jv.cy <= 38); /* 跳过灯泡并准确锁定远端真弯 */
+    assert((jv.ports & (PORT_DOWN | PORT_LEFT)) == (PORT_DOWN | PORT_LEFT));
+
+    /* 7.2 直道上的孤立灯泡：不得误报为左右弯口 */
+    draw_bg(im, 50, 40);
+    draw_line_seg(im, 6, 118, cx, cx, 220);
+    for (int y = 74; y <= 114; y++) {
+        int dy = y - 94;
+        for (int x = cx - 24; x <= cx + 24; x++) {
+            int dx = x - cx;
+            int r2 = dx * dx * 100 / (24 * 24) + dy * dy * 100 / (20 * 20);
+            if (r2 >= 68 && r2 <= 108 && x >= 0 && x < WIDTH) im[y * WIDTH + x] = 220;
+        }
+    }
+    v = route_view(im);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(!jv.detected);
+
+    /* 7.3 中央二极管（▽+横杠）旁真实左下斜支路（对应 第 5 趟第 6 弯场景）：不得被 diode_y 否决 */
+    draw_bg(im, 55, 45);
+    cx = 40;
+    draw_line_seg(im, 6, 118, cx, cx, 220);
+    for (int dy = 0; dy <= 14; dy++) {
+        int half = 1 + dy;
+        draw_rect(im, cx - half, 72 - dy, cx + half, 72 - dy, 220);
+    }
+    draw_rect(im, cx - 14, 73, cx + 14, 75, 220);
+    for (int x = 0; x <= cx; x++) {
+        int y_arm = 78 + (cx - x) / 3;
+        draw_rect(im, x, y_arm - 3, x, y_arm + 3, 220);
+    }
+    v = route_view(im);
+    assert(v.diode_y >= 0);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_LEFT));
+    assert(jv.cy >= 72 && jv.cy <= 88);
+
+    /* 7.4 仅有二极管（▽+横杠，无真正延展出的支路）：不得误报 */
+    draw_bg(im, 55, 45);
+    draw_line_seg(im, 6, 118, cx, cx, 220);
+    for (int dy = 0; dy <= 14; dy++) {
+        int half = 1 + dy;
+        draw_rect(im, cx - half, 72 - dy, cx + half, 72 - dy, 220);
+    }
+    draw_rect(im, cx - 18, 73, cx + 18, 76, 220);
+    v = route_view(im);
+    assert(v.diode_y >= 0);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(!jv.detected);
+}
+
 static int archived_corner_candidate(RouteView view)
 {
     return view.valid == 1 && view.elbow_y >= 62 && view.elbow_y <= 96 && view.diode_y < 0;
@@ -378,6 +456,7 @@ int main(int argc, char **argv)
     test_guide_bridge();
     test_bulb_and_far_to_near();
     test_exit_stripe();
+    test_bulb_and_diode_junctions();
     puts("PASS: 3-band Otsu, component RANSAC, junction ports, Far-to-Near, exit stripe and guide bridging");
     if (argc == 3) {
         test_archived_fields(argv[1], argv[2]);
