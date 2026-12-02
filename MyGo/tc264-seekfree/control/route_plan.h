@@ -38,6 +38,7 @@ typedef struct {
     int window_after_mm;          /* 超过期望里程的容许/兜底窗口 (mm) */
     int target_heading_mdeg;      /* 动作完成后的标准目标航向 (0/90000/180000/270000 mdeg) */
     int cruise_rps;               /* 本段限速 (rev/s)；0 表示采用当前速度档默认巡航速 */
+    unsigned char forbidden_ports; /* 视觉观察到这些端口时拒绝本步骤 */
 } RouteStep;
 
 /* ==================== 照片路线阶段、原因、观测与指令结构体 ==================== */
@@ -69,7 +70,10 @@ enum RoutePhotoReason {
     PHOTO_REASON_STOP_REACHED,      /* 到达终点停稳 */
     PHOTO_REASON_STOP_LIMIT,        /* 末段冲过终点容限 */
     PHOTO_REASON_NO_STOP_DISTANCE,  /* 末段缺少停距参数或弯心参考无效 */
-    PHOTO_REASON_ROUTE_INVALID      /* 路线步配置非法或越界 */
+    PHOTO_REASON_ROUTE_INVALID,     /* 路线步配置非法或越界 */
+    PHOTO_REASON_STRAIGHT_PASSED,   /* 保持航向抵达直穿路口交接位置 */
+    PHOTO_REASON_STRAIGHT_LIMIT,    /* 直穿确认或里程推进超限 */
+    PHOTO_REASON_STRAIGHT_CONFLICT  /* 直穿锁定后同一位置出现明确拓扑冲突 */
 };
 
 /* 单帧对齐后的照片视觉观测（经由 pose_history 按曝光时刻插值对齐） */
@@ -89,6 +93,7 @@ typedef struct {
     int speed_mm_s, cruise_mm_s, observe_limit_mm_s; /* 实测地速、巡航目标、观测/视距限速上限 (mm/s) */
     int line_yaw_ref_mdeg_s;                         /* 直道巡线输出的偏航参考角速率 (mdeg/s) */
     int exit_progress_valid, exit_progress_mm;       /* 沿出弯方向相对弯心的实测前向投影进度有效标志及距离 (mm) */
+    int line_valid;                                   /* 当前直道循线观测有效且新鲜 */
 } RoutePhotoInput;
 
 /* 照片路线每个控制周期输出的速度与偏航控制指令 */
@@ -109,6 +114,7 @@ typedef struct {
     RoutePhotoObservation observation;
     uint32_t last_frame_seq, last_capture_ms;
     int corner_frames, corner_strong, corner_error_mm, corner_capture_odo;
+    int corner_obscured; /* 同一候选当前证据不足，等待重新双帧确认 */
     uint32_t corner_capture_ms, corner_uncertainty_ms;
     int alt_corner_odo, alt_corner_frames;
     uint32_t alt_corner_ms;
@@ -116,6 +122,10 @@ typedef struct {
     int exit_observed_heading_mdeg, exit_yaw_ref_mdeg_s;
     int exit_capture_odo;
     uint32_t exit_capture_ms, exit_uncertainty_ms;
+    int completed_turns;       /* 已完成并接回出口线的转弯数 */
+    int straight_locked;    /* 已锁定直穿路口的位置，继续按里程推进 */
+    int passed_straight;      /* 上一步为直穿路口 */
+    int passed_straight_odo, passed_straight_error_mm; /* 上一直穿路口的中心计数和定位误差 */
     int next_brake;
     uint32_t next_brake_ms;
     int terminal_ready, terminal_origin_odo, terminal_projection_mm;
@@ -139,7 +149,8 @@ typedef struct {
 extern const RouteStep MYGO_OUTER_LAP_PLAN[5];
 
 /* 24 路标赛道纯视觉+正交航向通用表（根据赛场照片转向序列生成，不依赖实拍像素底图坐标） */
-extern const RouteStep MYGO_NUMBERED_PHOTO_PLAN[23];
+enum { MYGO_NUMBERED_PHOTO_STEP_COUNT = 24 };
+extern const RouteStep MYGO_NUMBERED_PHOTO_PLAN[MYGO_NUMBERED_PHOTO_STEP_COUNT];
 
 /* ==================== 路线引擎控制接口 ==================== */
 

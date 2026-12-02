@@ -489,6 +489,19 @@ static int probe_horiz_arm(const Pixel *im,int row,int x0,int x1,int t){
     return runs==1;
 }
 
+/* 检查上框外连续 8 行。裁切、低对比度和杂线均保留为未知。 */
+static int forward_port_clear(const Pixel *im,int top,int left,int right,const int thresh[3]){
+    if(top<9 || left<=1 || right>=WIDTH-2)return 0;
+    for(int y=top-8;y<=top;y++){
+        int t=vision_row_threshold(thresh,y);
+        if(t>=256)return 0;
+        for(int x=left;x<=right;x++){
+            if(im[y*WIDTH+x]>=t)return 0;
+        }
+    }
+    return PORT_UP;
+}
+
 /* 空心闭合元件（灯泡/空心电阻）检测：在候选行 cy 下方多行检查是否出现“跨轴分离、中间有暗隙”的双侧壁轮廓 */
 static int is_hollow_ring_below(const Pixel *im,int cx,int cy,const int thresh[3]){
     int outer_rx=vision_component_outer_rx(cy);
@@ -522,15 +535,11 @@ static int is_hollow_ring_below(const Pixel *im,int cx,int cy,const int thresh[3
 /* 连续窄臂外延追踪：自内框边界 edge_x 向外小步追踪，支持近景透视斜支路并验证必须穿出元件外包范围或直达图像边缘 */
 static int trace_branch_arm(const Pixel *im,int cand_x,int edge_x,int arm_y,int dir,int min_outer_dx,
                             const int thresh[3]){
-    int steps=0, hits=0, misses=0, cur_y=arm_y, slope_y=0;
-    int cleared_outer=0, reached_edge=0;
+    int hits=0, misses=0, cur_y=arm_y, slope_y=0;
     for(int step=1;step<=16;step++){
-        int x=edge_x+dir*(step*3);
-        if(x<=2 || x>=WIDTH-3){
-            if(hits>=1 || steps==0)reached_edge=1;
-            break;
-        }
-        steps++;
+        int x=bound(edge_x+dir*(step*3),2,WIDTH-3);
+        if(dir*(x-edge_x)<=0)return 0;
+        int at_edge=x==2 || x==WIDTH-3;
         int dy_lim=(cur_y>=72)?5:4;
         int max_h=(cur_y>=72)?26:22;
         int pred_y=bound(cur_y+slope_y,2,HEIGHT-3);
@@ -559,16 +568,14 @@ static int trace_branch_arm(const Pixel *im,int cand_x,int edge_x,int arm_y,int 
             cur_y=best_y;
             hits++;
             misses=0;
-            if(magnitude_i(x-cand_x)>=min_outer_dx){
-                cleared_outer=1;
-                if(hits>=2)break;
-            }
+            /* 抵达边缘也必须实测到线，预测点跑出视野不能作为支路证据。 */
+            if(at_edge || (hits>=2 && magnitude_i(x-cand_x)>=min_outer_dx))return 1;
         }else if(++misses>=2){
             break;
         }
+        if(at_edge)break;
     }
-    if(steps==0 && reached_edge)return 1;
-    return (cleared_outer || reached_edge) && (hits>=2 || (reached_edge && hits>=1));
+    return 0;
 }
 
 JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*service)(void)){
@@ -586,7 +593,7 @@ typedef struct {
 
 JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,
                                         void (*service)(void)){
-    JunctionView jv={0,-1,-1,0,0,0,0};
+    JunctionView jv={.cx=-1,.cy=-1};
     if(thresh[1]>=256 && thresh[2]>=256)return jv;
 
     int near_x=v->near_x, far_x=v->far_x;
@@ -663,6 +670,7 @@ JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const
         jv.cx=cand_x;
         jv.cy=cand_y;
         jv.ports=ports;
+        jv.clear_ports=(ports&PORT_UP)?0:forward_port_clear(im,by0,bx0,bx1,thresh);
         jv.arm_left=max_l;
         jv.arm_right=max_r;
         jv.confidence=((ports&PORT_DOWN)?25:0)+((ports&PORT_UP)?25:0)+

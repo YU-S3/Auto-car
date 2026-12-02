@@ -481,6 +481,7 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
         .line_yaw_ref_mdeg_s = photo_line_ref(v, line, dt),
         .exit_progress_valid = anchored,
         .exit_progress_mm = (int)lroundf(along),
+        .line_valid = line,
     };
     const RoutePhotoCommand cmd = route_plan_tick_photo(&v->plan, &input);
     if (v->photo_pending_sequence && v->photo_pending_sequence == v->plan.photo.corner_frame_seq &&
@@ -511,10 +512,11 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     const int phase = cmd.phase == PHOTO_PIVOT ? PIVOT : cmd.phase == PHOTO_APPROACH ? APPROACH :
                       cmd.phase == PHOTO_TERMINAL ? FINAL_LINE : cmd.phase == PHOTO_PARKED ? PARKED : STRAIGHT;
     if (r->phase != phase) enter_phase(r, phase, v->count[0], v->count[1]);
-    if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED || cmd.phase == PHOTO_RECOVERY)
+    if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED || cmd.reason == PHOTO_REASON_STRAIGHT_PASSED ||
+        cmd.phase == PHOTO_RECOVERY)
         r->std_heading_mdeg = cmd.exit_heading_mdeg;
     if (cmd.phase == PHOTO_PIVOT) r->turn_dir = v->plan.photo.direction;
-    r->corners = v->plan.step_idx;
+    r->corners = v->plan.photo.completed_turns;
     const bool have_corner = photo_corner_vector(v, &along, &across);
     photo_exit_hint(v, cmd.phase == PHOTO_PIVOT || cmd.phase == PHOTO_RECOVERY, have_corner, across);
     r->yaw_goal = cmd.yaw_ref_mdeg_s / 10;
@@ -992,7 +994,7 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     v->photo_junction_row = pkt.junction.cy;
     if (was_wait && v->route.phase == STRAIGHT) {
         v->photo_start_ms = v->photo_line_ms = decide_now;
-        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, 23,
+        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT,
                         lap_odo(v->count[0], v->count[1]), v->route.heading_mdeg);
     } else if (usable && v->route.phase > WAIT && v->route.phase < PARKED) {
         photo_accept_vision(v, &pkt, decide_now);

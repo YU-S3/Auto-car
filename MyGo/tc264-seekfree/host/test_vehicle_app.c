@@ -78,7 +78,7 @@ static void tick(Vehicle *v)
 {
     fake_ms += WHEEL_PERIOD_MS;
     if (v->route.phase == STRAIGHT && !v->plan.steps)
-        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, v->route.heading_mdeg);
+        route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT, 0, v->route.heading_mdeg);
     if (v->view.valid && v->last_decision == fake_ms - WHEEL_PERIOD_MS) {
         v->photo_line_ms = v->photo_view_ms = v->last_decision;
         v->photo_view = v->view;
@@ -131,7 +131,7 @@ int main(void)
     planned.route.phase = STRAIGHT;
     planned.last_decision = fake_ms;
     planned.fresh_view_ms = fake_ms;
-    route_plan_init(&planned.plan, MYGO_NUMBERED_PHOTO_PLAN, 23, 0, 0);
+    route_plan_init(&planned.plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT, 0, 0);
     planned.photo_gap_ms = 20;
     planned.photo_uncertainty_ms = 15;
     tick(&planned);

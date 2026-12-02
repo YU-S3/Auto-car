@@ -9,40 +9,42 @@
 /* ==================== 默认外圈 4 弯路线表 ==================== */
 /* 外圈无场地里程先验 (dist_mm = 0)，依次执行 4 次左直角拐弯并在第 5 步停车。 */
 const RouteStep MYGO_OUTER_LAP_PLAN[5] = {
-    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0,  90000, 0 },
-    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0,      0, 0 },
-    { ROUTE_STOP, 0,                     SEG_NONE, 0, 0, 0,      0, 0 }
+    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0,  90000, 0, 0 },
+    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 0, 0, 0,      0, 0, 0 },
+    { ROUTE_STOP, 0,                     SEG_NONE, 0, 0, 0,      0, 0, 0 }
 };
 
-/* 24 路标 22 弯照片路线表（LLLRLLLLLRRLLRLRRRLLLL -> 累计 +8*90° 回正发车航向） */
-const RouteStep MYGO_NUMBERED_PHOTO_PLAN[23] = {
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,  90000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,      0, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,  90000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0,  90000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0,  90000, 0 },
-    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0,      0, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,  90000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0 },
-    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,      0, 0 },
+/* 24 路标照片路线表：22 次转向、1 次显式直穿和 1 次终点停车。 */
+const RouteStep MYGO_NUMBERED_PHOTO_PLAN[MYGO_NUMBERED_PHOTO_STEP_COUNT] = {
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,  90000, 0, 0 },
+    /* 左上弯后直穿第一个左侧三岔，保持向南航向。 */
+    { ROUTE_STRAIGHT, PORT_DOWN | PORT_UP | PORT_LEFT, SEG_NONE, 0, 0, 0, 90000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0, PORT_UP },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,      0, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,  90000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0,  90000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0,  90000, 0, 0 },
+    { ROUTE_RIGHT, PORT_DOWN | PORT_RIGHT, SEG_NONE, 0, 0, 0,      0, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,  90000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 180000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0, 270000, 0, 0 },
+    { ROUTE_LEFT,  PORT_DOWN | PORT_LEFT,  SEG_NONE, 0, 0, 0,      0, 0, PORT_UP },
     /* 实测末弯弯心 (4189, 0) 至终点中心 (1633, 0) 直距 2556 mm；
      * 照片控制器自观测弯心沿出弯方向投影计量末段停车距离。 */
-    { ROUTE_STOP,  0,                      SEG_NONE, 2556, 0, 0,   0, 0 }
+    { ROUTE_STOP,  0,                      SEG_NONE, 2556, 0, 0,   0, 0, 0 }
 };
 
 /* 计算带环绕的最小角度误差 [-180000, +180000] mdeg */
@@ -168,7 +170,8 @@ int route_plan_update(RoutePlanState *st, const JunctionView *jv, int odo,
                         (cur->action == ROUTE_RIGHT) ? PORT_RIGHT : 0;
     int matched = jv && jv->detected &&
                   ((jv->ports & cur->expected_ports) == cur->expected_ports) &&
-                  (!required_port || (jv->ports & required_port));
+                  (!required_port || (jv->ports & required_port)) &&
+                  !(jv->ports & cur->forbidden_ports);
 
     if (matched) {
         if (st->cand_frames == 0 || jv->cy >= st->last_cand_cy) {
@@ -208,6 +211,13 @@ enum {
     PHOTO_CORNER_PAIR_MS = 180,
     PHOTO_CORNER_HISTORY_MS = 240,
     PHOTO_CORNER_AGREE_MM = 40,
+    PHOTO_STRAIGHT_SITE_MARGIN_MM = 20, /* 定位误差之外留给同一岔口的抖动余量 */
+    PHOTO_STRAIGHT_NEAR_MM = 100,       /* 近邻候选需要额外的前向无路证据 */
+    PHOTO_STRAIGHT_LOCK_RANGE_MM = 160,
+    PHOTO_STRAIGHT_HANDOFF_MM = 35,     /* 接近岔心时交接下一步，保留近邻弯的相机视距 */
+    PHOTO_STRAIGHT_LIMIT_MS = 650,
+    PHOTO_STRAIGHT_LIMIT_MM = 180,
+    PHOTO_STRAIGHT_SPEED_MM_S = 450,
     PHOTO_CAPTURE_HEADING_MDEG = 25000,
     PHOTO_CORNER_MAX_RANGE_MM = 550,
     PHOTO_CORNER_MAX_ERROR_MM = 80,
@@ -316,36 +326,92 @@ static const RoutePhotoObservation *photo_take_observation(RoutePlanState *st, u
     return photo_recent(now, obs->captured_ms, obs->uncertainty_ms) ? obs : 0;
 }
 
-static int photo_junction_matches(const RouteStep *step, const RoutePhotoObservation *obs)
+enum PhotoJunctionMatch {
+    PHOTO_JUNCTION_UNCERTAIN,
+    PHOTO_JUNCTION_MATCH,
+    PHOTO_JUNCTION_CONFLICT
+};
+
+static int photo_junction_observable(const RoutePhotoObservation *obs)
 {
-    if (!step || step->action == ROUTE_STOP || !obs || !obs->junction.detected ||
-        obs->junction_range_mm <= 0 || obs->junction_range_mm > PHOTO_CORNER_MAX_RANGE_MM ||
-        obs->junction_error_mm < 0 || obs->junction_error_mm > PHOTO_CORNER_MAX_ERROR_MM) return 0;
+    return obs && obs->junction.detected && obs->junction_range_mm > 0 &&
+           obs->junction_range_mm <= PHOTO_CORNER_MAX_RANGE_MM &&
+           obs->junction_error_mm >= 0 && obs->junction_error_mm <= PHOTO_CORNER_MAX_ERROR_MM;
+}
+
+static enum PhotoJunctionMatch photo_junction_match(const RouteStep *step,
+                                                     const RoutePhotoObservation *obs)
+{
+    if (!step || step->action == ROUTE_STOP || !photo_junction_observable(obs))
+        return PHOTO_JUNCTION_UNCERTAIN;
     int required = PORT_DOWN;
     if (step->action == ROUTE_LEFT) required |= PORT_LEFT;
     if (step->action == ROUTE_RIGHT) required |= PORT_RIGHT;
     if (step->action == ROUTE_STRAIGHT) required |= PORT_UP;
     required |= step->expected_ports;
-    return (obs->junction.ports & required) == required;
+    if ((obs->junction.ports & step->forbidden_ports) || (obs->junction.clear_ports & required))
+        return PHOTO_JUNCTION_CONFLICT;
+    if ((obs->junction.ports & required) != required ||
+        (obs->junction.clear_ports & step->forbidden_ports) != step->forbidden_ports)
+        return PHOTO_JUNCTION_UNCERTAIN;
+    return PHOTO_JUNCTION_MATCH;
 }
 
 static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
                                      const RoutePhotoInput *in, const RoutePhotoObservation *obs)
 {
     RoutePhotoState *p = &st->photo;
-    if (!photo_junction_matches(step, obs) ||
+    if (!photo_junction_observable(obs) ||
         magnitude_i(wrap_heading_error_mdeg(obs->capture_heading_mdeg,
                                            p->reference_heading_mdeg)) > PHOTO_CAPTURE_HEADING_MDEG ||
         photo_travel_mm(in->odo, obs->capture_odo) < -6) return;
 
     int center_odo = obs->capture_odo + mygo_mm_to_counts(obs->junction_range_mm);
     if (!route_plan_in_window(st, center_odo)) return;
+    enum PhotoJunctionMatch match = photo_junction_match(step, obs);
+    if (p->passed_straight) {
+        int separation = photo_travel_mm(center_odo, p->passed_straight_odo);
+        int site_error = p->passed_straight_error_mm + obs->junction_error_mm + PHOTO_STRAIGHT_SITE_MARGIN_MM;
+        /* 位置仍可能重叠时按旧岔口处理。近邻弯初次确认还需强观测证明此处前向无路。
+         * 矛盾或不完整的观测仍交由同一候选的复核逻辑处理。 */
+        if (separation <= site_error ||
+            (match == PHOTO_JUNCTION_MATCH && separation <= PHOTO_STRAIGHT_NEAR_MM &&
+             (!obs->junction_strong || !(obs->junction.clear_ports & PORT_UP) ||
+              (obs->junction.ports & PORT_UP)))) return;
+    }
+    if (p->straight_locked) {
+        int site_error = p->corner_error_mm + obs->junction_error_mm + PHOTO_STRAIGHT_SITE_MARGIN_MM;
+        if (match == PHOTO_JUNCTION_CONFLICT &&
+            magnitude_i(photo_travel_mm(center_odo, p->corner_odo)) <= site_error)
+            photo_phase(p, PHOTO_FAULT, PHOTO_REASON_STRAIGHT_CONFLICT, in);
+        return;
+    }
+    int same_corner = p->corner_frames &&
+        magnitude_i(photo_travel_mm(center_odo, p->corner_odo)) <=
+            PHOTO_CORNER_AGREE_MM + (p->corner_error_mm + obs->junction_error_mm) / 2;
+    if (match != PHOTO_JUNCTION_MATCH) {
+        if (same_corner) {
+            /* 同一地面路口的拓扑变化使先前确认失效。证据不足时保留弯心供制动。 */
+            p->corner_obscured = 1;
+            p->alt_corner_frames = 0;
+            if (match == PHOTO_JUNCTION_CONFLICT) {
+                p->corner_frames = 0;
+                p->corner_strong = 0;
+                photo_phase(p, PHOTO_STRAIGHT, PHOTO_REASON_CANDIDATE_LOST, in);
+            }
+        }
+        return;
+    }
+    if (p->corner_obscured) {
+        p->corner_frames = 0;
+        p->corner_strong = 0;
+        p->corner_obscured = 0;
+    }
     if (p->phase == PHOTO_STRAIGHT) {
         p->alt_corner_frames = 0;
         photo_phase(p, PHOTO_APPROACH, PHOTO_REASON_CANDIDATE, in);
     } else if (p->corner_frames &&
-               (magnitude_i(photo_travel_mm(center_odo, p->corner_odo)) >
-                    PHOTO_CORNER_AGREE_MM + (p->corner_error_mm + obs->junction_error_mm) / 2 ||
+               (!same_corner ||
                 photo_travel_mm(obs->capture_odo, p->corner_capture_odo) < -6 ||
                 obs->captured_ms - p->corner_capture_ms > PHOTO_CORNER_PAIR_MS)) {
         /* 已双帧强确认的弯口估测在过期前予以锁定；相互矛盾的弱观测或偏移几何不能篡改已锁定的转向窗口 */
@@ -394,10 +460,17 @@ static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int fro
     st->step_start_odo = in->odo;
     st->step_start_heading_mdeg = in->heading_mdeg;
     ++st->step_idx;
+    p->completed_turns += from_turn;
+    p->passed_straight = !from_turn;
+    p->passed_straight_odo = p->corner_odo;
+    p->passed_straight_error_mm = p->corner_error_mm;
+    p->straight_locked = 0;
     p->corner_frames = 0;
     p->corner_strong = 0;
+    p->corner_obscured = 0;
     p->alt_corner_frames = 0;
     p->reference_heading_mdeg = p->exit_heading_mdeg;
+    const enum RoutePhotoReason reason = from_turn ? PHOTO_REASON_EXIT_CONFIRMED : PHOTO_REASON_STRAIGHT_PASSED;
     const RouteStep *next = route_plan_current(st);
     if (!next) {
         photo_phase(p, PHOTO_FAULT, PHOTO_REASON_ROUTE_INVALID, in);
@@ -407,9 +480,38 @@ static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int fro
                              in->exit_progress_mm <= PHOTO_TURN_LIMIT_MM + PHOTO_RECOVERY_LIMIT_MM);
         p->terminal_origin_odo = in->odo;
         p->terminal_projection_mm = from_turn ? in->exit_progress_mm : 0;
-        photo_phase(p, PHOTO_TERMINAL, PHOTO_REASON_EXIT_CONFIRMED, in);
+        photo_phase(p, PHOTO_TERMINAL, reason, in);
     } else {
-        photo_phase(p, PHOTO_STRAIGHT, PHOTO_REASON_EXIT_CONFIRMED, in);
+        photo_phase(p, PHOTO_STRAIGHT, reason, in);
+    }
+}
+
+static void photo_cross_straight(RoutePlanState *st, const RouteStep *step,
+                                 const RoutePhotoInput *in, RoutePhotoCommand *out)
+{
+    RoutePhotoState *p = &st->photo;
+    int travel = photo_travel_mm(in->odo, p->phase_start_odo);
+    int range = photo_travel_mm(p->corner_odo, in->odo);
+    if (travel < -8 || travel > PHOTO_STRAIGHT_LIMIT_MM ||
+        in->now_ms - p->phase_start_ms >= PHOTO_STRAIGHT_LIMIT_MS ||
+        range < -p->corner_error_mm) {
+        photo_phase(p, PHOTO_FAULT, PHOTO_REASON_STRAIGHT_LIMIT, in);
+        return;
+    }
+
+    /* 路口框线淡出后仍需新鲜的循线观测和有效惯导，才允许继续移动或交接。 */
+    if (!in->line_valid || !in->yaw_valid || in->speed_mm_s < -50 ||
+        magnitude_i(wrap_heading_error_mdeg(in->heading_mdeg, p->reference_heading_mdeg)) >
+            PHOTO_EXIT_ANGLE_MDEG) {
+        out->mean_mm_s = 0;
+        out->yaw_ref_mdeg_s = 0;
+        return;
+    }
+    out->mean_mm_s = lower_speed(out->mean_mm_s, PHOTO_STRAIGHT_SPEED_MM_S);
+    if (range <= PHOTO_STRAIGHT_HANDOFF_MM &&
+        in->speed_mm_s <= PHOTO_STRAIGHT_SPEED_MM_S + PHOTO_TURN_SPEED_MARGIN_MM_S) {
+        p->exit_heading_mdeg = wrap_heading_error_mdeg(p->origin_heading_mdeg + step->target_heading_mdeg, 0);
+        photo_advance(st, in, 0);
     }
 }
 
@@ -420,20 +522,35 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
     int range_mm = photo_travel_mm(p->corner_odo, in->odo);
     int range_min = range_mm - p->corner_error_mm;
     int range_max = range_mm + p->corner_error_mm;
-    int confirmed = p->corner_frames >= 2 && p->corner_strong;
+    int confirmed = !p->corner_obscured && p->corner_frames >= 2 && p->corner_strong;
     int fresh = photo_recent(in->now_ms, p->corner_capture_ms, p->corner_uncertainty_ms);
+    if (p->straight_locked) {
+        photo_cross_straight(st, step, in, out);
+        return;
+    }
     int local_travel = photo_travel_mm(in->odo, p->phase_start_odo);
     if (local_travel < -8 || local_travel > PHOTO_APPROACH_LIMIT_MM ||
         in->now_ms - p->phase_start_ms >= PHOTO_APPROACH_LIMIT_MS ||
         in->now_ms - p->corner_capture_ms > PHOTO_CORNER_HISTORY_MS || range_max < 0) {
         if (confirmed && range_min <= PHOTO_TURN_LEAD_MM) {
-            photo_phase(p, PHOTO_FAULT, PHOTO_REASON_BRAKING_WINDOW, in);
+            photo_phase(p, PHOTO_FAULT, step->action == ROUTE_STRAIGHT ? PHOTO_REASON_STRAIGHT_LIMIT :
+                        PHOTO_REASON_BRAKING_WINDOW, in);
         } else {
             p->corner_frames = 0;
             p->corner_strong = 0;
+            p->corner_obscured = 0;
             p->alt_corner_frames = 0;
             photo_phase(p, PHOTO_STRAIGHT, PHOTO_REASON_CANDIDATE_LOST, in);
         }
+        return;
+    }
+
+    if (step->action == ROUTE_STRAIGHT && confirmed && fresh &&
+        range_max <= PHOTO_STRAIGHT_LOCK_RANGE_MM) {
+        p->straight_locked = 1;
+        p->phase_start_ms = in->now_ms;
+        p->phase_start_odo = in->odo;
+        photo_cross_straight(st, step, in, out);
         return;
     }
 
@@ -443,21 +560,12 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
     int brake_room = range_min - PHOTO_TURN_LEAD_MM - exec_margin - time_margin;
     int turn_speed = lower_speed(PHOTO_TURN_SPEED_MM_S, out->mean_mm_s);
     out->mean_mm_s = lower_speed(out->mean_mm_s, photo_brake_limit(turn_speed, brake_room));
-    if (!fresh && range_min <= PHOTO_TURN_LEAD_MM) {
+    if ((!fresh || p->corner_obscured) && range_min <= PHOTO_TURN_LEAD_MM) {
         /* 接近入弯窗口但尚未收到新鲜证据时，先停住车速等待有效帧到来 */
         out->mean_mm_s = 0;
         out->yaw_ref_mdeg_s = 0;
     }
-    if (!confirmed) return;
-
-    if (step->action == ROUTE_STRAIGHT) {
-        if (fresh && range_mm <= PHOTO_TURN_LATE_MM) {
-            p->exit_heading_mdeg = wrap_heading_error_mdeg(p->origin_heading_mdeg +
-                                                          step->target_heading_mdeg, 0);
-            photo_advance(st, in, 0);
-        }
-        return;
-    }
+    if (!confirmed || step->action == ROUTE_STRAIGHT) return;
 
     /* 即使旧帧在两次释放间短暂过期，连续延迟帧仍可相互印证确认位置；但真正下达转弯偏航必须依赖实时新鲜证据 */
     if (range_min < PHOTO_TURN_LATE_MM ||
@@ -619,7 +727,7 @@ static void photo_recovery(RoutePlanState *st, const RoutePhotoInput *in,
         photo_exit_observation(p, in, obs, 1);
 
     if (obs && st->step_idx + 1 < st->count &&
-        photo_junction_matches(&st->steps[st->step_idx + 1], obs)) {
+        photo_junction_match(&st->steps[st->step_idx + 1], obs) == PHOTO_JUNCTION_MATCH) {
         p->next_brake = 1;
         p->next_brake_ms = in->now_ms;
     }

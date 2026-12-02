@@ -149,6 +149,11 @@ static void test_junction_detection(void)
     JunctionView jv = vision_detect_junction(im, &v, 0);
     assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_LEFT));
     assert(!(jv.ports & PORT_UP) && !(jv.ports & PORT_RIGHT));
+    assert(jv.clear_ports & PORT_UP);
+    /* 上框外有亮斑时保留未知，即使上框单行没有检出前向端口。 */
+    draw_rect(im, cx - 1, 56, cx + 1, 56, 220);
+    jv = vision_detect_junction(im, &v, 0);
+    assert(jv.detected && !(jv.ports & PORT_UP) && !(jv.clear_ports & PORT_UP));
 
     /* 3.2 右直角弯（下 + 右至边界） */
     draw_bg(im, 35, 35);
@@ -190,16 +195,16 @@ static void test_guide_bridge(void)
 
     /* 4.2 复杂路线表：直穿十字 -> 右转 -> 再过同一十字左转 -> 停车，并验证非窗口屏蔽假拐点 */
     const RouteStep complex_plan[4] = {
-        { ROUTE_STRAIGHT, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 10 },
-        { ROUTE_RIGHT,    PORT_DOWN | PORT_RIGHT, SEG_GAP, 300, 80, 80, 270000, 20 },
-        { ROUTE_LEFT,     PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 20 },
-        { ROUTE_STOP,     0, SEG_NONE, 200, 0, 50, 0, 10 }
+        { ROUTE_STRAIGHT, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 10, 0 },
+        { ROUTE_RIGHT,    PORT_DOWN | PORT_RIGHT, SEG_GAP, 300, 80, 80, 270000, 20, 0 },
+        { ROUTE_LEFT,     PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, SEG_NONE, 400, 100, 100, 0, 20, 0 },
+        { ROUTE_STOP,     0, SEG_NONE, 200, 0, 50, 0, 10, 0 }
     };
     RoutePlanState st;
     route_plan_init(&st, complex_plan, 4, 0, 0);
 
-    JunctionView cross = {1, 48, 64, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, 30, 30, 100};
-    JunctionView false_left = {1, 48, 70, PORT_DOWN | PORT_LEFT, 25, 0, 75};
+    JunctionView cross = {1, 48, 64, PORT_DOWN | PORT_LEFT | PORT_RIGHT | PORT_UP, 30, 30, 100, 0};
+    JunctionView false_left = {1, 48, 70, PORT_DOWN | PORT_LEFT, 25, 0, 75, PORT_UP};
     int action = 0, tgt_hdg = 0;
 
     /* 在里程 150mm (< 300mm 窗口下沿) 时，即使出现假拐点信号也不得触发 */
@@ -214,7 +219,7 @@ static void test_guide_bridge(void)
     assert(st.step_idx == 1 && !st.executing_turn);
 
     /* 第 2 步右转在窗口内确认并按标准航向角 270° 收敛完成 */
-    JunctionView rturn = {1, 48, 60, PORT_DOWN | PORT_RIGHT, 0, 30, 75};
+    JunctionView rturn = {1, 48, 60, PORT_DOWN | PORT_RIGHT, 0, 30, 75, PORT_UP};
     int odo2 = mygo_mm_to_counts(400) + mygo_mm_to_counts(280);
     route_plan_update(&st, &rturn, odo2, 0, 55, &action, &tgt_hdg);
     rturn.cy = 74;

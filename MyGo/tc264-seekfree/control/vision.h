@@ -54,6 +54,7 @@ typedef struct {
     int arm_left;    /* 候选行处向左延伸白臂像素宽 */
     int arm_right;   /* 候选行处向右延伸白臂像素宽 */
     int confidence;  /* 置信度评分 (0..100) */
+    int clear_ports;  /* 框外已观察且确认无白线的端口；未置位表示未知或有路 */
 } JunctionView;
 
 /* ==================== 公共视觉原语与单帧入口 ==================== */
@@ -91,7 +92,7 @@ int vision_fit_centerline_opts(const Pixel *im, const int thresh[3], int far_onl
 /* 在 near_hint (y=98) 与 far_hint (y=58) 定义的走廊内，自远向近验证出弯引导线。 */
 ExitStripe vision_exit_stripe(const Pixel *im, int near_hint, int far_hint);
 
-/* 通用四方向路口/拐点检测（含自适应矩形框、框外臂延伸验证及二极管否决） */
+/* 通用四方向路口/拐点检测（含自适应矩形框、框外臂延伸验证及元件邻域检查） */
 JunctionView vision_detect_junction(const Pixel *im, const RouteView *v,
                                     void (*service)(void));
 
