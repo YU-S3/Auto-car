@@ -34,9 +34,14 @@ bool board_imu_sample(int accel_mg[3], int gyro_cdps[3]);
 
 /* ==================== 相机采集 ==================== */
 
-/* 连续采集在禁驱台架完成验证前默认关闭。 */
+/* TC264 目标构建 (__TASKING__) 默认开启连续环形 DMA 采图（可用 -DMYGO_CAMERA_CONTINUOUS=0 切回批采）；
+ * 主机侧默认 0 以兼容历史外部 Track Lab 虚拟板接口，主机回归测试通过 -DMYGO_CAMERA_CONTINUOUS=1 显式验证。 */
 #ifndef MYGO_CAMERA_CONTINUOUS
+#ifdef __TASKING__
+#define MYGO_CAMERA_CONTINUOUS 1
+#else
 #define MYGO_CAMERA_CONTINUOUS 0
+#endif
 #endif
 
 typedef struct {

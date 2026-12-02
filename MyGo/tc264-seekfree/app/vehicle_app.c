@@ -33,9 +33,6 @@
 #ifndef MYGO_ROUTE_PLAN_MODE
 #define MYGO_ROUTE_PLAN_MODE 0
 #endif
-#ifndef MYGO_CAMERA_CONTINUOUS
-#define MYGO_CAMERA_CONTINUOUS 0
-#endif
 
 /* ==================== 调度周期与安全超时常量 ==================== */
 enum {

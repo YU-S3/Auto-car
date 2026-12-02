@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **MyGo 重构版暂不能直接烧录上车。** 已通过 PC 回归与 ADS 配置静态检查。ADS/TASKING 目标编译与链接尚未验证，当前没有新版 HEX 或链接 `.map`，也尚未完成台架和实车验收。
 
-默认构建使用精测编号路线。`MYGO_ROUTE_PLAN_MODE=1` 选择照片路线。`MYGO_HIGH_SPEED_MODE` 切换 5/2 ms 控制节拍，编号速度由 `MYGO_SPEED_SCALE_PERMILLE` 控制。首次落地验证从 `200` 千分比开始。
+默认构建使用精测编号路线。`MYGO_ROUTE_PLAN_MODE=1` 选择照片路线。`MYGO_HIGH_SPEED_MODE` 切换 5/2 ms 控制节拍，编号速度由 `MYGO_SPEED_SCALE_PERMILLE` 控制，首次落地验证从 `200` 千分比开始。TC264 目标构建（`__TASKING__`）默认启用 `MYGO_CAMERA_CONTINUOUS=1` 连续环形 DMA 逐场采集与滑动双场视觉（可传 `-DMYGO_CAMERA_CONTINUOUS=0` 切回旧版批采）；主机默认保留 `0` 以兼容历史虚拟板接口。
 
 [转弯算法计划](../../docs/superpowers/plans/2026-12-01-mygo-turn-algorithm.md) · [台架执行计划](../../docs/superpowers/plans/2026-12-01-mygo-tc264-corner-execution.md) · [本车硬件](docs/hardware.md) · [参数标定](docs/calibration.md) · [实车归档](../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
 
@@ -21,7 +21,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | `user/` | ADS 的 CPU0/CPU1 入口和中断接线。CPU0 运行控制，CPU1 负责相机与视觉。 |
-| `app/vehicle_app.c` | 唯一的路线状态写入者。按 5/2 ms 读取轮计数和更新控制，视觉决策间隔下限为 55/12 ms。记录故障、帧序号、控制最大间隔和漏周期。 |
+| `app/vehicle_app.c` | 唯一的路线状态写入者。按 5/2 ms 读取轮计数和更新控制，批采模式下视觉间隔下限 55/12 ms，连续采集模式（`MYGO_CAMERA_CONTINUOUS=1`）按新场立即触发并做滑动双场。记录故障、帧序号、相机/视觉计时直方图及控制最大间隔。 |
 | `board/` | 引脚与定时资源、IMU/编码器/ADC 采样、相机 DMA 和输出切断。逐飞接口和 iLLD 寄存器访问集中在此处。 |
 | `control/` | 纯 C 视觉、路线规划执行（`numbered_course.c` / `course_dynamics.h` / `route_plan.c`）、双轮轮速控制与标定参数。 |
 | `docs/` | 硬件适配说明、改进执行计划与标定迁移记录。 |
@@ -41,7 +41,7 @@
 | 风机与切断 | P21.2 / TOM0 CH0。STM0 CMP1 使用 CPU0 向量 230。 |
 | 双轮编码器 | 左 GPT120 T4，计数 P02.8、方向 P00.9。右 GPT120 T6，计数 P20.3、方向 P20.0。 |
 | IMU、电压、按键 | RB 用 QSPI0 P20.11–P20.14，电压为 VADC G0 AN11，S3 为 P20.7 低有效。 |
-| 相机捕获 | VSYNC 与 PCLK 分别进入 DMA4/5，双核模式下 DMA4 请求路由 CPU1 向量 60，目标 BIV 与 LSL 配置需上板确认。 |
+| 相机捕获 | VSYNC 与 PCLK 分别进入 DMA4/5；目标构建 `__INTTAB_CPU1`（`LCF_INTVEC1_START = 0x800F8000` / `inttab1.lsl`）在 CPU1 向量 60 挂载 `camera_marker_isr`、连续模式向量 61 挂载 `camera_block_isr`，实际向量、DSPR 与帧率统计需结合 `.map` 与 `camera_stats` / `vision_timing` 上板确认。 |
 
 ## 主机回归
 
@@ -61,15 +61,27 @@
 
 ```powershell
 $project = 'MyGo/tc264-seekfree'
-$appTest = Join-Path $env:TEMP 'mygo-test-vehicle-app.exe'
-gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_vehicle_app.c" `
-    "$project/control/vision.c" "$project/control/vision_features.c" `
-    "$project/control/outer_lap.c" "$project/control/wheel_speed.c" `
-    "$project/control/numbered_course.c" "$project/control/route_plan.c" `
-    "$project/board/board_display.c" -lm -o $appTest
-if ($LASTEXITCODE -ne 0) { throw 'app test build failed' }
-& $appTest
-if ($LASTEXITCODE -ne 0) { throw 'app test failed' }
+foreach ($photo in 0, 1) {
+    foreach ($cont in 0, 1) {
+        $appTest = Join-Path $env:TEMP "mygo-test-vehicle-app-$photo-$cont.exe"
+        gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 `
+            "-DMYGO_ROUTE_PLAN_MODE=$photo" "-DMYGO_CAMERA_CONTINUOUS=$cont" `
+            "$project/host/test_vehicle_app.c" "$project/control/vision.c" `
+            "$project/control/vision_features.c" "$project/control/outer_lap.c" `
+            "$project/control/wheel_speed.c" "$project/control/numbered_course.c" `
+            "$project/control/route_plan.c" "$project/board/board_display.c" -lm -o $appTest
+        if ($LASTEXITCODE -ne 0) { throw 'app test build failed' }
+        & $appTest
+        if ($LASTEXITCODE -ne 0) { throw 'app test failed' }
+    }
+}
+
+$photoRouteTest = Join-Path $env:TEMP 'mygo-test-photo-route.exe'
+gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 `
+    "$project/host/test_photo_route.c" "$project/control/route_plan.c" -o $photoRouteTest
+if ($LASTEXITCODE -ne 0) { throw 'photo route test build failed' }
+& $photoRouteTest
+if ($LASTEXITCODE -ne 0) { throw 'photo route test failed' }
 
 $visTest = Join-Path $env:TEMP 'mygo-test-vision-opt.exe'
 gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_vision_opt.c" `
@@ -86,6 +98,9 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/t
 if ($LASTEXITCODE -ne 0) { throw 'turn test build failed' }
 & $turnTest
 if ($LASTEXITCODE -ne 0) { throw 'turn test failed' }
+
+python -B "$project/host/test_numbered_replay.py"
+if ($LASTEXITCODE -ne 0) { throw 'replay test failed' }
 ```
 
-`test_vehicle_app` 用模拟时钟、IMU 和输出验证 2/5 ms 节拍、静置校准、风机先起、超时切断、规划路线驱动与 `NO_LINE` / `TILT_LIMIT` 保护；`test_vision_opt` 验证三带阈值、抗元器件 RANSAC、Far-to-Near 与走廊远端出口提取（传入解包灰度场及标签文件可额外检查 186 帧历史实车样本）；`test_numbered_turn` 验证弯尾预测收偏航、连续 PWM 过渡、85 ms 双帧确认、分级回速、短直段下一弯制动上限与偏航优先电池预算。`check_replay.py` 仅保留作冻结历史版本 `cruise-8-1` 的对照工具（视觉与控制重构升级后与旧快照不再逐位一致）。实际保护由 STM 比较器独立执行，延迟需要台架测量。
+`test_vehicle_app` 用模拟时钟、IMU 和输出验证 2/5 ms 节拍、双核 Ping-Pong 邮箱、静置校准、风机先起、超时切断、`MYGO_CAMERA_CONTINUOUS=1` 逐场无节流连续采图、照片与编号双路线驱动以及 `NO_LINE` / `TILT_LIMIT` 保护；`test_photo_route` 验证照片路线预减速、延迟/乱序/跨步帧、左右镜像预测收角、两帧出口确认与投影终点制动；`test_vision_opt` 验证三带阈值、抗元器件 RANSAC、Far-to-Near 与走廊远端出口提取（传入解包灰度场及标签文件可额外检查 186 帧历史实车样本）；`test_numbered_turn` 验证弯尾预测收偏航、连续 PWM 过渡、85 ms 双帧确认、分级回速、短直段下一弯制动上限与偏航优先电池预算；`test_numbered_replay.py` 验证回放 CLI 与离线审计。`check_replay.py` 仅保留作冻结历史版本 `cruise-8-1` 的对照工具（视觉与控制重构升级后与旧快照不再逐位一致）。实际保护由 STM 比较器独立执行，延迟需要台架测量。

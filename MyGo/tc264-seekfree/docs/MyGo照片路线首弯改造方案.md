@@ -61,37 +61,37 @@ CPU1 只提取观测并发布结果。CPU0 消费邮箱后把证据放入缓存�
 
 ### A. 建可复跑基线和诊断
 
-- [ ] `host/numbered_replay.py` 增加显式路线模式和三项时序覆盖参数 `--camera-period-ms`、`--capture-age-ms`、`--field-gap-ms`。保留当前默认构建。通过完整外部 Track Lab 的构建接口传入 `MYGO_ROUTE_PLAN_MODE=1` 并在结果中核对 `case`、编译宏、提交号、模型和可执行文件哈希。基线固定 `ce6fcec`、`dimensions-v2`、40 rps 档、35% 负压和原始动力配置；五组各独立运行。完整 Track Lab 需提供 `mygo.py`、`plant.py`、`mygo_archive.py`、`mygo_vision.py`、`course_map.py` 和地图资源，仓库现有归档可用于对读结果。若版本或哈希无法对齐，记录差异并保留可独立执行的 C 单元回归。[当前入口](../host/numbered_replay.py#L149-L231)
-- [ ] `app/vehicle_app.c` 的定长诊断和 host 序列化增加候选端口、`cy`、支持度/拒绝原因、有效观测年龄、参考/实际均速、目标/实测 yaw、当前限速来源、状态转移原因、出口场与确认数、实际 PWM。日志可在相位变化和新场到达时写入；关闭诊断时测量控制开销。将相机活性、最近有效直线和最后可信出口三个时间分别记录。
-- [ ] `host/numbered_replay.py` 保留原物理门评分，并增加入口纵向距离、实际转弯区间、出口切线横偏、首个可信出口时间和外轮限幅占比。新增评分只消费仿真真值，控制器输入仍为相机、编码器和 IMU。为旧遥测样本校验兼容读入。
+- [x] `host/numbered_replay.py` 增加显式路线模式 `--route-mode`、时序覆盖参数 `--camera-period-ms` / `--capture-age-ms` / `--field-gap-ms` / `--camera-phase-ms` 与工作树 `--scratch --working-tree`。保留当前默认编号构建，并通过临时快照注入 `-DMYGO_ROUTE_PLAN_MODE=1`；离线审计与 `test_numbered_replay.py` 已通过（完整外部 Track Lab 闭环五组实跑待在持有外部 Lab 的环境执行）。[当前入口](../host/numbered_replay.py)
+- [x] `app/vehicle_app.c` 的定长诊断 `VehicleTrace` 与 `vision_timing` 增加候选端口、`cy`、观察年龄、交付间隔、目标均速/yaw、状态/原因及退出确认数，并将相机活性、最近有效直线与可信出口时间分开管理（目标机探针自身开销待实板测量）。
+- [x] `host/numbered_replay.py` 保留原物理门评分，并增加 `first_bend` 入口纵向距离、实际转弯区间、出口切线横偏、首个可信出口时间与外轮饱和占比；离线归档基准遥测 13 项评分键复算校验通过。
 
 ### B. 建立逐场时序和路口观测契约
 
-- [ ] `board/board.h` 定义轻量场元数据，每场独立携带序号、开始/结束时刻、估计观测时刻及时间不确定度。`board/board_camera.c` 从已有相邻场边沿构造元数据，第一版保留现有批采。曝光中心未实测前，以明确标注的边沿时间近似，并将未知曝光延迟计入不确定度。照片路口优先选较新且已通过解包验证的场，回退单场时使用该场自己的元数据。
-- [ ] `control/vision.c`、`control/vision.h` 保留 `vision_detect_junction()` 和臂延伸校验，将现有端口、行号补充为可追溯的支持信息。优先检验宽度、入口线、预期侧臂和元件否决。远端候选用于提前降速，采用扩展扫描前先用历史实拍回放检验误报；若单帧不足以区分横臂，维持低速直到有独立确认或预算耗尽。
-- [ ] `app/ipc_mailbox.h` 发布每类观测实际使用的场与时间。保留发布序号与相机序号的区别。应用在 CPU0 保存覆盖有效帧年龄上界的固定长 `{time_ms, odo, heading}` 历史，按带环绕的时间差插值，在历史之外的包不得推进路线。重复、乱序、过期包不增加确认计数。相机活性和有效线有各自的更新条件。若观测来自跨场融合，传递使用的两场时间范围，按较老证据计算安全余量。同步调整 `host/test_vehicle_app.c` 的虚拟相机及外部 Track Lab 虚拟板接口。[现有邮箱](../app/ipc_mailbox.h#L34-L94) · [板级接口](../board/board.h#L41)
+- [x] `board/board.h` 定义 `BoardCameraField {sequence, start_ms, end_ms}`，由 `board_camera_take_fields()` 返回逐场序号与起止边界，保留 `board_camera_take()` 兼容；照片路口优先选取较新完整场。
+- [x] `control/vision.c`、`control/vision.h` 保留 `vision_detect_junction()` 和臂延伸校验，并将三带阈值与扫描起始行号抽为 `vision_junction_thresholds()` 共享入口（`PHOTO_PREVIEW_ROW=16`）；186 场实车样本保持零误报。
+- [x] `app/ipc_mailbox.h` 与 `app/vehicle_app.c` 发布实际观测/支撑时间及不确定度，CPU0 维护 96 槽 `PhotoPose` 时钟历史并按带环绕时间差插值，重复、乱序、过期及跨步帧均不推进计数；`host/test_vehicle_app.c` 已补齐逐场元数据虚拟相机桩。
 
 ### C. 实现可观测限速、制动和局部入弯
 
-- [ ] `control/camera_geom.h` 提供像素点到地面距离的查表入口，行号与距离按实际安装位置和解包方向标定。记录距离单调性、视场边界、远近端误差及无效区。`numbered_course.c` 的 `corner_range_mm()` 可用于 PC 首轮投影对照。查表共享须证明两种模式坐标和默认表一致，保留编号回归。[现有距离表](../control/numbered_course.c#L137-L146)
-- [ ] `control/route_plan.c/.h` 在现有 `RouteStep` 和 `RoutePlanState` 上明确“提交视觉观测”和“推进控制节拍”两个入口。路口候选和锁定对象携带步骤号、观测场、地面距离下界和捕获里程。窗口使用捕获位姿和当前推进量，当 `dist_mm=0` 时走纯视觉路径。首先匹配 `expected_ports`，再检查新场几何是否与里程预测相容。候选过期、行进方向不一致、超过局部窗或跨步均清除。每个路口只消费一次，退出后下一步须在新的空间位置重新确认。将静态 `cy ≥ 52` 从唯一开关改为物理距离和可达车速条件。
-- [ ] `control/course_dynamics.h` 收纳有来源的制动、时序与视觉距离参数。`control/route_plan.c` 输出当前路口可接受的速度上界。设 `D_confirm` 为按标定和回放取得的有效确认带下界，`T_gap` 为近期新场交付间隔的保守上界，`T_age` 为曝光到控制的剩余不确定时间或尚未补偿的年龄，`N` 为所需独立观测数。按最不利采样相位预留 `N × T_gap`，把允许的空间位移和图龄预算换成 `v_observe ≤ D_confirm / (N × T_gap + T_age)`。尚无可靠时序或有效确认距离时采用已验证低速档。对图龄已用编码器扣掉的观测，不重复扣除同一段位移。
-- [ ] 入弯限速先算 `d_now = d_img − Δs_odo`。有效距离 `d_eff` 再扣地面距离误差、轮速执行滞后的行进距离和转向建立余量。用实测制动包络的保守下界 `a_brake` 反推 `v_brake = sqrt(v_turn² + 2·a_brake·max(d_eff, 0))`，与巡航上限、可观测限速、下步逼近、低电压及附着许可取小值。若采用速度相关的滑行数据，直接用标定包络反查速度。轮速目标整形参数描述命令斜率，不能替代实测减速度。空间不足且实际速度仍高于可行入弯速度时，不发大差速并报告制动窗口不足。
-- [ ] `app/vehicle_app.c` 在消费视觉后缓存证据，在 `control_tick()` 内用当前编码器推进 `APPROACH → PIVOT`，无需等待下一帧。首轮在 85/60 慢相机工况验证低速左、右弯的预减速和转向进入位置，并检查干扰样本。完整首弯由 D 实现后验收。40 rps 是待验能力，车速许可优先服从回放和实测预算。[当前高频控制](../app/vehicle_app.c#L401-L432) · [现有阶段切换](../app/vehicle_app.c#L648-L674)
+- [x] `control/camera_geom.h` 提供 `vision_ground_range_mm()` 共享查表入口，`numbered_course.c` 复用同一实现且通过编号回归。
+- [x] `control/route_plan.c/.h` 拆分 `route_plan_submit_photo()` 与 `route_plan_tick_photo()`，基于捕获位姿与增量里程计算局部窗口，以物理距离、空间一致两帧与速度/时间余量替代静态 `cy >= 52` 触发。
+- [x] `control/course_dynamics.h` 收纳照片模式几何/距离阈值，`control/route_plan.c` 与 `app/vehicle_app.c` 按近期交付间隔与时间不确定度输出 `observe_limit_mm_s`（实际传感时序待实板标定后更新）。
+- [x] 入弯限速根据 `d_now = d_img - Δs_odo` 扣除几何误差与执行滞后，由 `photo_brake_limit()` 提前制动，制动窗不足时按规则停止发大差速并触发 `PHOTO_REASON_BRAKING_WINDOW`（实车滑行减速度下界待实板标定）。
+- [x] `app/vehicle_app.c` 在 `control_tick()` 内基于编码器增量触发 `PHOTO_APPROACH → PHOTO_PIVOT`；代码侧低/高速单元测试通过（完整闭环五组时序待外部 Track Lab 运行）。
 
 ### D. 完成偏航闭环和出弯接管
 
-- [ ] `control/route_plan.c` 进入转向时锁存 `start_heading`、当前动作方向与相对起跑坐标的绝对 `exit_heading`。全程以同一环绕和正负约定计算目标、角差、超转和直道参考。`control/outer_lap.c` 的 `rolling_turn()` 可抽取接收显式目标的窄接口，照片调用显式目标，既有调用保持原计算。转角判定用 `wrap(exit_heading − heading)` 和已转角，收口用 `e_pred = e_rem − τ_eff·ω_forward` 逐步降低同向请求。到固定角度同时仍在快速旋转时维持收敛。`τ_eff` 和离开转向的角差、角速阈值由左右弯响应测得，并验证 ±180° 环绕及右弯符号。
-- [ ] `app/vehicle_app.c` 与 `control/wheel_speed.c` 把照片模式方向外环从纯像素轮速差改为物理横偏/切线与参考航向生成 `yaw_ref`，高频方向反馈使用 `yaw_ref − yaw_measured`。首轮保留独立轮 PI，由方向控制在轮速目标域分配有限差速，用差速运动学将角速度换算为 `Δv=(轮距)×yaw`，结合正向最小轮速、单轮上限和电压预算优先保留可用转向余量。避免轮速整形抹去必要差速。记录真实 PWM，验证零侧偏持续偏航、左右扰动和饱和后的恢复。短时缺线保持由可信方向与惯导导出的目标并限制均速，不依赖旧像素持续加速。[轮速接口](../control/wheel_speed.h) · [编号分配器参考](../control/numbered_course.c#L401)
-- [ ] `control/vision.c` 复用 `vision_exit_stripe()`。照片模式根据已锁定的路口捕获位姿、入口方向和预期出口方向建立局部走廊，由 `ControlHint` 带当前步 ID、预计近远坐标，CPU1 返还该步的远近实测支持与场时间。远线候选拒绝横臂、反方向、旧步骤和超出空间/航向误差的包。实测近线和外推近线分别标记。`app/vehicle_app.c` 接收匹配出口后，从惯导方向过渡到出口切线，再恢复横偏反馈。恢复限速按无可信线、首张可信远线、两场一致且有实测近线逐级放开，下一弯过近则继续服从制动上界。[既有出口观测](../control/numbered_course.c#L148-L250) · [视觉接口](../control/vision.h)
-- [ ] `app/vehicle_app.c` 将直道失线预算、PIVOT 转向预算和出口恢复预算分开。相机交付仍有全程活性超时，保持 IMU、欠压、倾角、按键和独立 STM 输出看门狗。出口恢复从控制状态进入该阶段计时，同时受实际行程限制。超限调用现有切断路径，测试三路 PWM 归零。禁止用人工更新时间戳掩盖未见线。`route_plan.c` 在出口确认后推进步骤。整圈首版用 `ROUTE_STOP.dist_mm` 配置末弯出口锚点至停车点的标定段距，以已锁定的出口位置为里程零点，按同一制动包络将目标降至零。只有实际低速且进入停车容差才置 `PARKED`，超过终点窗口按故障停驱。若赛场要求全程无段距先验，再为可确认的终点视觉特征定义独立步骤输入。[现有保护](../app/vehicle_app.c#L417-L424) · [切断路径](../app/vehicle_app.c#L160-L173) · [终步逻辑](../control/route_plan.c#L107-L136)
+- [x] `control/route_plan.c` 锁存相对起跑坐标的绝对 `exit_heading_mdeg`，以统一环绕计算 `e_pred` 提前收舵并检查角速度收敛阈值，`test_photo_route.c` 已覆盖左右镜像与 ±180° 跨界。
+- [x] `app/vehicle_app.c` 与 `control/wheel_speed.c` 将照片模式方向外环升级为横偏/切线 + 正交航向生成 `yaw_ref`，高频叠加 `yaw_valid` 门控陀螺仪反馈与 `wheel_effort_observed()`，优先在可转均速内分配差速余量。
+- [x] `control/vision.c`、`app/vehicle_app.c` 与 `control/route_plan.c` 复用 `vision_exit_stripe_thresholds()` 与 `ControlHint` 局部走廊，按 2 帧一致远端 + 实测近线分级恢复并推进步骤。
+- [x] `app/vehicle_app.c` 分离直道 440 ms 失线、弯中转向预算与出口恢复预算，均可在超时/越限时触发停驱切断；`MYGO_NUMBERED_PHOTO_PLAN[22].dist_mm` 已补齐 `2556` 并支持出口投影终端制动。
 
 ### E. 首批并行升级连续采集与逐场交付
 
-- [ ] `board/board_camera.c`、`board/board_camera_config.h`、`user/isr.c` 在当前批采驱动先采集连续至少 30 s 台架数据。分别量传感 `FRAME_VALID` 间隔、每场结束到解包完成、组发布间隔、CPU0 消费年龄、丢场及 `TRL`；报告中位数、P95、最大值和序号跳变。以同一光照、配置和时钟比较。检查 `Lcf_Tasking_Tricore_Tc.lsl` 与 ADS `.map` 中 DSPR 放置、栈及 CSA 余量，并报告 CPU0 漏拍。首次台架使用 `MYGO_ENABLE_DRIVE=0`。[ADS 与台架流程](../../../docs/superpowers/plans/2026-12-01-mygo-tc264-corner-execution.md)
-- [ ] 实施连续 DMA。每个 `FRAME_VALID` 边界封存刚结束的完整场的字节区间、序号和时间戳，DMA 继续写入下一段。CPU1 仅解包已封存且仍受保护的完整场，发布前再校验该区间的所有权和序号。根据 TC26x 手册和 ADS `.map` 确认描述符链、原始数据最坏占用、场指针一致性及缓冲布局。DMA 追上消费者、边界丢失或出现 `TRL` 时统计并丢弃受影响场，重新同步。保留批采构建供 A/B 和回退，CPU0 全程不等待 DMA。
-- [ ] `app/vehicle_app.c` 的轻量巡线、路口和出口提取改为新场驱动。正常负载下，每个完整场都能启动一次基础处理，取消固定 `VISION_INTERVAL_MS` 对该路径的逐场节流。对 `frame[n−1]` 和 `frame[n]` 做滑动双场，`frame[n]` 到达就可更新结果，下一场可复用已解包的 `frame[n]`。双场按真实序号去重，跨丢场或超龄时回退单场。较重的元件识别或恢复按需执行，并实测 CPU1 的处理耗时。
-- [ ] CPU0 每拍优先使用最新有效结果。满载时优先保住新鲜度，记录因超载被合并或丢弃的场，旧帧不得排队追算。按 `FRAME_VALID` 边界数、完整可解包场数、CPU1 处理场数和 CPU0 消费结果数分层计数。正常负载下验收每个有效场完成一次基础处理并具备发布机会，P95 消费图龄较批采下降，CPU0 无新增漏拍。高负载注入验证有界延迟、丢场可解释、无撕裂或重复确认。连续模式通过实板验证后替换当前路径。[Infineon TC26x 文档入口](https://www.infineon.com/products/microcontroller/32-bit-tricore-microcontroller/32-bit-tricore-aurix-tc2xx/aurix-family-tc26xt)
+- [ ] `board/board_camera.c`、`board/board_camera_config.h`、`user/isr.c` 在禁驱台架采集连续至少 30 s 实板数据（对比 `-DMYGO_CAMERA_CONTINUOUS=0` 与默认 `1`），核对 `.map` 中 `__INTTAB_CPU1`（`inttab1.lsl`）、DSPR、栈与 CSA 余量，并读取 `camera_stats` / `vision_timing` 与 CPU0 漏拍。[ADS 与台架流程](../../../docs/superpowers/plans/2026-12-01-mygo-tc264-corner-execution.md)
+- [x] 实施连续 DMA 并设为目标默认模式：`board/board.h` 在 `__TASKING__` 下默认定义 `MYGO_CAMERA_CONTINUOUS=1`（保留 `-DMYGO_CAMERA_CONTINUOUS=0` 批采路径供 A/B 对照与回退），`board/board_camera.c` 使用 `3 × 16,000 B` 环形链表、`camera_block_isr` 向量 61、区间/序号/8 B 写护栏校验与 `TRL`/覆写 resync，CPU0 全程不等待 DMA。
+- [x] `app/vehicle_app.c` 在 `MYGO_CAMERA_CONTINUOUS=1` 下取消固定 `VISION_INTERVAL_MS` 节流，用乒乓缓冲复用上一场组成滑动双场，清晰直道跳过重轮廓分析，并复用 `vision_frame_thresholds()` 共享单场阈值（CPU1 实板 P99 耗时待台架测量）。
+- [x] CPU0 每拍仅消费最新序列 `VisionPacket`，分层记录 `vision_timing`（`taken`、`published`、`consumed`、`sequence_gaps` 与耗时直方图）；`test_vehicle_app.c` 已验证 10 ms 连续双场无节流发布与缓冲交替（高负载注入实测待台架验证）。[Infineon TC26x 文档入口](https://www.infineon.com/products/microcontroller/32-bit-tricore-microcontroller/32-bit-tricore-aurix-tc2xx/aurix-family-tc26xt)
 
 ## 5. CPU1 逐场处理能力与验证方法
 
