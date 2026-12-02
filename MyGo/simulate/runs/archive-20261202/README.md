@@ -1,5 +1,11 @@
 # MyGo 照片路线仿真 · 2026-12-02
 
+## f49be21 · 按实测轮速校正扰动后的五趟仿真
+
+同一份 MyGo 程序使用照片转向表，负压设为 35%，轮速档位为 40 圈/秒。五趟都通过首弯，整圈完成 0/5。按地图顺序通过的弯数分别为 1、1、1、1、5。
+
+[逐趟结果](host/track-lab/output/mygo-runs/20261202-193943-f49be21-photo-079a4e/result.md) · [灯泡和二极管的逐帧对照](host/track-lab/output/mygo-runs/20261202-193943-f49be21-photo-079a4e/lamp-check/result.md) · [五趟回放入口，下载后打开](host/track-lab/output/mygo-runs/20261202-193943-f49be21-photo-079a4e/index.html)
+
 ## 7214d07 · 连续采图与首弯回放
 
 本次归档含三个固定工况和五趟扰动复跑。每趟单独保留遥测、相机图集、轨迹评分和控制事件。下载后打开各趟回放页面即可查看动画。
