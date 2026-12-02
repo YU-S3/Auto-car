@@ -422,10 +422,6 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
     if (pkt->exit_bend == v->plan.step_idx + 1 && pkt->exit_sequence == obs.frame_seq &&
         v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
         v->photo_corner_step == v->plan.step_idx &&
-        v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
-        v->photo_corner_step == v->plan.step_idx &&
-        v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
-        v->photo_corner_step == v->plan.step_idx &&
         pkt->exit_stripe.far_support &&
         sample_is_fresh(pkt->exit_observed_ms, now, PHOTO_MAX_OBSERVATION_MS) &&
         photo_pose_at(v, pkt->exit_observed_ms, &exit_pose)) {
@@ -442,8 +438,6 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
         if (abs_int(photo_wrap(heading - v->plan.photo.exit_heading_mdeg)) <= 15000 &&
             fabsf(photo_left_mm(58, pkt->exit_stripe.far_x) - far_offset) <= 45.f) {
             obs.exit_far = 1;
-            obs.uncertainty_ms = pkt->exit_uncertainty_ms;
-            obs.uncertainty_ms = pkt->exit_uncertainty_ms;
             obs.uncertainty_ms = pkt->exit_uncertainty_ms;
             obs.exit_near = pkt->exit_stripe.near_support > 0;
             obs.exit_heading_mdeg = heading;
@@ -531,10 +525,6 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     }
     if (!line && observe_limit > PHOTO_FALLBACK_MM_S) observe_limit = PHOTO_FALLBACK_MM_S;
     int scaled_mrps = STRAIGHT_SPEED * MYGO_SPEED_SCALE_PERMILLE / 1000;
-    if (v->photo_phase != PHOTO_PIVOT && v->photo_phase != PHOTO_RECOVERY) {
-        int cv = board_battery_cv();
-        if (cv < 760) scaled_mrps = scaled_mrps * clamp_int(cv - 700, 20, 60) / 60;
-    }
     if (cv < 760) scaled_mrps = scaled_mrps * clamp_int(cv - 700, 20, 60) / 60;
     if (scaled_mrps < 1600) scaled_mrps = 1600;
     const RouteStep *step = route_plan_current(&v->plan);
@@ -570,10 +560,6 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED && cmd.exit_confirmations >= 2 &&
         (int32_t)(v->plan.photo.exit_capture_ms - v->photo_line_ms) > 0)
         v->photo_line_ms = v->plan.photo.exit_capture_ms;
-    if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED && cmd.exit_confirmations >= 2)
-        v->photo_exit_step = 0;
-    if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED && cmd.exit_confirmations >= 2)
-        v->photo_exit_step = 0;
     if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED && cmd.exit_confirmations >= 2)
         v->photo_exit_step = 0;
     if (cmd.phase == PHOTO_FAULT) {
@@ -898,10 +884,6 @@ bool vehicle_vision_step(uint32_t now)
 
         /* 1. 主场基础巡线 + Far-to-Near 拟合 + 轮廓/出弯/遮挡分析 */
         view = vision_route_thresholds(primary, (mode & FIND_FAR_ONLY) != 0, thresholds, global, 0);
-#if MYGO_ROUTE_PLAN_MODE
-        if (hint.phase == STRAIGHT || hint.phase == APPROACH)
-            pkt.junction = vision_junction_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW, 0);
-#endif
 #if MYGO_ROUTE_PLAN_MODE
         if (hint.phase == STRAIGHT || hint.phase == APPROACH)
             pkt.junction = vision_junction_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW, 0);

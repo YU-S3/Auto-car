@@ -89,14 +89,6 @@ _Static_assert(MYGO_SPEED_SCALE_PERMILLE >= 200 && MYGO_SPEED_SCALE_PERMILLE <= 
 #define COURSE_EXIT_ACCEL_MPS2         4.f
 #define COURSE_LINK_BRAKE_MPS2         6.f
 
-/* Initial photo geometry from the PC model. Verify the observable band and
- * projected range error with the calibrated camera before track use. */
-#define PHOTO_PREVIEW_ROW     16
-#define PHOTO_CONFIRM_ROW     24
-#define PHOTO_RANGE_ERROR_MM  25
-#define PHOTO_CONFIRM_BAND_MM 150
-#define PHOTO_FALLBACK_MM_S   280
-
 /* Initial photo geometry from the PC model. Validate effective distances,
  * projected error and the minimum observable speed on the target vehicle. */
 #define PHOTO_PREVIEW_ROW              16
