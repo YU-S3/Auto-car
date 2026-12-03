@@ -1,0 +1,4 @@
+left and forward clear ports=3 clear=4 range_mm=145 phase=2 reason=4 count=2 obscured=0 forward_mm_s=788
+partial, forward unknown ports=3 clear=0 range_mm=145 phase=2 reason=4 count=2 obscured=0 forward_mm_s=788
+forward reported ports=7 clear=0 range_mm=145 phase=0 reason=2 count=0 obscured=1 forward_mm_s=1342
+left reported clear ports=1 clear=2 range_mm=145 phase=0 reason=2 count=0 obscured=1 forward_mm_s=1342

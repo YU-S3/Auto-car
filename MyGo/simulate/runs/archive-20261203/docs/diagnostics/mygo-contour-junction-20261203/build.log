@@ -1,0 +1,20 @@
+18:15:56 **** Incremental Build of configuration Release for project tc264-seekfree ****
+amk -j14 all 
+TASKING VX-toolset for AURIX Development Studio (non-commercial): program builder v1.1r8 Build 22011964
+cctc -cs --dep-file="control/vision.d" --misrac-version=2012 -D__CPU__=tc26xb -DMYGO_ENABLE_DRIVE=1 -DMYGO_ENABLE_IPS=1 "-fD:/wj-mygo-build-9ad4274-1796281686880/source/MyGo/tc264-seekfree/Release/TASKING_C_C___Compiler-Include_paths__-I_.opt" --iso=99 --c++14 --language=+volatile --exceptions --anachronisms --fp-model=3 -O2 --tradeoff=4 --compact-max-size=200 -g -Wc-w544 -Wc-w557 -Ctc26xb -Y0 -N0 -Z0 -o "control/vision.src" "../control/vision.c"
+astc -Og -Os --no-warnings= --error-limit=42 -o  "control/vision.o" "control/vision.src"
+Building target: tc264-seekfree.elf
+Invoking: TASKING Linker
+cctc -f .tc264-seekfree.elf.opt
+Finished building target: tc264-seekfree.elf
+ 
+Invoking: Print Size
+elfsize  "tc264-seekfree.elf"
+Total sizes:
+ROM: 0x14006 (81926) = code: 0x119f6 (72182) + romdata: 0x2610 (9744)
+RAM: 0x1a144 (106820) = data + bss
+Finished building: tc264-seekfree.siz
+ 
+
+18:16:00 Build Finished. 0 errors, 0 warnings. (took 3s.998ms)
+

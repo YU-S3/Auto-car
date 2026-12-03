@@ -1,0 +1,13 @@
+{
+  "firmware": "a16489d94b033721a7d94ac891ebfadcdf6e3dac",
+  "hex_sha256": "0e342df5b7581c5df3c574c72066a8bf767b4da1d9d6cb31354c352316c2c675",
+  "verified_firmware_bytes": 81926,
+  "verified_program_bytes": 82656,
+  "chip": "0x5476852",
+  "core_states": [
+    1,
+    1
+  ],
+  "wheel_pads": 0,
+  "fan_pad": 0
+}

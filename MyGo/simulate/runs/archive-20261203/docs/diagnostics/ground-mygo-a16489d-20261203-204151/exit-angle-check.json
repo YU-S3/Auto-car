@@ -1,0 +1,22 @@
+{
+  "frame": 1402,
+  "capture_ms": 21574,
+  "heading_deg": 177.756,
+  "goal_deg": 180.0,
+  "exit_stripe": {
+    "near_column": 23,
+    "far_column": 41,
+    "axis_relative_deg": -16.90369305816294,
+    "estimated_lane_heading_deg": 160.85230694183707,
+    "error_deg": -19.14769305816293
+  },
+  "guide": {
+    "near_column": 21,
+    "far_column": 41,
+    "axis_relative_deg": -18.874549758203322,
+    "estimated_lane_heading_deg": 158.88145024179667,
+    "error_deg": -21.11854975820333
+  },
+  "exit_stripe_limit_deg": 15,
+  "guide_limit_deg": 12
+}

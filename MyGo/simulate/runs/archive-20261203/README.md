@@ -10,7 +10,7 @@
 
 ## 本地参考版 9ad4274
 
-[参考工程](../../../../MyGo-reference-9ad4274/)使用同一张红线 1–24 地图、40 圈/秒档、35% 负压及扰动种子 1–5。五趟按地图顺序正确通过的弯数为 8、20、20、20、20，完赛 0/5。
+[当时的参考工程](https://github.com/YU-S3/Auto-car/tree/0217d55371f59d1d7d48a9d7ea1b910bea5cc4b6/MyGo-reference-9ad4274)使用同一张红线 1–24 地图、40 圈/秒档、35% 负压及扰动种子 1–5。五趟按地图顺序正确通过的弯数为 8、20、20、20、20，完赛 0/5。
 
 [逐趟结果与停机原因](host/track-lab/output/mygo-runs/20261203-023020-9ad4274-photo-bc3f61/result.md) · [评分 JSON](host/track-lab/output/mygo-runs/20261203-023020-9ad4274-photo-bc3f61/results.json) · [五趟独立回放，下载后打开](host/track-lab/output/mygo-runs/20261203-023020-9ad4274-photo-bc3f61/index.html)
 
@@ -48,3 +48,7 @@
 **5/5 全部物理完赛**：五趟 gates/turns/controller_corners 均为 **24/22/22**，`passed` 均为 `true`、`parked_at_start` 均为 `true`、`fault` 均为 `0`，轮驱时长 **21.520–21.652 s**。直行 `phase==1` 无效帧占比 **1.560%–2.189%**，直道 P95 横偏 **0.0389–0.0579 m**，弯中双轮均速中位数由 `8.94–9.21 rps` 恢复至 **10.399–10.465 rps**，地速峰值 **2.276–2.296 m/s**。五趟均正确通过第 17 弯、拦截内支路并通过外边界第 21/22 弯，最终在起终点 `(1.6334, 0)` 前 **25.1–34.8 mm** 停稳（横向偏差 `13.6–33.6 mm`，撤驱地速 `0.0875–0.0897 m/s`）。
 
 [逐种子指标、起转与停车坐标](host/track-lab/output/mygo-runs/20261203-172612-56dfef3-photo-5527c6/result.md) · [结果 JSON](host/track-lab/output/mygo-runs/20261203-172612-56dfef3-photo-5527c6/results.json) · [五趟回放](host/track-lab/output/mygo-runs/20261203-172612-56dfef3-photo-5527c6/index.html)
+
+## 12 月 3 日实车日志
+
+[九趟落地记录、两段原视频及板上读回](docs/diagnostics/README.md)。[远程合入版 248c99b 的首弯偏线](docs/diagnostics/ground-mygo-248c99b-20261203-203559/result.md) · [本地参考版 a16489d 的第二左弯出弯停车](docs/diagnostics/ground-mygo-a16489d-20261203-204151/result.md) · [同版此前完成四弯的记录](docs/diagnostics/ground-mygo-a16489d-20261203-192049/result.md)。

@@ -32,9 +32,12 @@ typedef struct {
  * far_support=0 表示无有效出线；near_support=0 时 near_x 为远端外推，可能超出图像。 */
 typedef struct {
     int near_x, far_x, far_support, near_support;
+    int global_axis; /* Far axis independently fitted across the width. */
 } ExitStripe;
 
-enum { PAIRED_GAP=5, COMPONENT_STEM=6 };  /* RouteView.valid 扩展取值：双场断线间隙 / 元件窄茎 */
+enum { PAIRED_GAP=5, COMPONENT_STEM=6, PAIRED_FAR=7 };
+/* Two adjacent fields support the same remote axis. near_x is a projection. */
+ExitStripe vision_paired_far_axis(const Pixel *previous,const Pixel *current,const int current_thresholds[3]);
 enum { FIND_EXIT=1, FIND_COMPONENT=2, FIND_FAR_ONLY=4 }; /* vision_analyse 的搜索模式位掩码 */
 
 /* 路口四方向出线端口掩码 */
@@ -74,6 +77,7 @@ RouteView vision_route_thresholds(const Pixel *im, int far_only, const int thres
 /* 基于三带复用阈值与起始扫描行 far_row 执行四方向路口与臂延伸检测 */
 JunctionView vision_junction_thresholds(const Pixel *im, const RouteView *v, const int thresh[3],
                                         int far_row, void (*service)(void));
+ExitStripe vision_exit_for_view(const Pixel *im,int near_hint,int far_hint,const int th[3],const RouteView *view);
 ExitStripe vision_exit_stripe_thresholds(const Pixel *im, int near_hint, int far_hint, const int thresh[3]);
 
 /* 查询第 y 行对应的自适应分割阈值 */

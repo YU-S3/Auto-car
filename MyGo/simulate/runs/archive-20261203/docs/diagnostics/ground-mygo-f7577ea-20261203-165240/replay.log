@@ -1,0 +1,29 @@
+next_frame.bin cuts=124/164/176 global=168 view=0 support=22 junction=0; ordinary_fit_mode=1 fit_near/far=26/28 fit_support=38; independent_far=20 far_x=28 near_support=0
+ y=12 cut=124 clean_wt=0 x=-1 bright_runs=8..8 22..38 47..47 
+ y=20 cut=124 clean_wt=0 x=-1 bright_runs=23..36 38..38 
+ y=28 cut=124 clean_wt=0 x=-1 bright_runs=0..0 25..37 
+ y=36 cut=124 clean_wt=4 x=31 bright_runs=27..35 
+ y=44 cut=164 clean_wt=4 x=29 bright_runs=27..31 
+ y=52 cut=164 clean_wt=4 x=29 bright_runs=27..31 
+ y=60 cut=164 clean_wt=3 x=29 bright_runs=27..32 
+ y=68 cut=164 clean_wt=3 x=35 bright_runs=27..44 
+ y=76 cut=164 clean_wt=0 x=-1 bright_runs=11..40 
+ y=84 cut=176 clean_wt=0 x=-1 bright_runs=18..36 44..53 
+ y=92 cut=176 clean_wt=0 x=-1 bright_runs=22..52 
+ y=100 cut=176 clean_wt=0 x=-1 bright_runs=6..35 
+frame.bin cuts=120/164/176 global=168 view=0 support=18 junction=0; ordinary_fit_mode=1 fit_near/far=26/28 fit_support=36; independent_far=0 far_x=0 near_support=0
+ y=12 cut=120 clean_wt=0 x=-1 bright_runs=11..13 17..17 20..38 
+ y=20 cut=120 clean_wt=0 x=-1 bright_runs=10..10 15..16 20..38 
+ y=28 cut=120 clean_wt=4 x=29 bright_runs=24..35 37..38 67..67 
+ y=36 cut=120 clean_wt=0 x=-1 bright_runs=27..35 
+ y=44 cut=164 clean_wt=4 x=28 bright_runs=27..30 
+ y=52 cut=164 clean_wt=4 x=29 bright_runs=27..31 
+ y=60 cut=164 clean_wt=3 x=29 bright_runs=27..31 
+ y=68 cut=164 clean_wt=0 x=-1 bright_runs=27..31 34..47 
+ y=76 cut=164 clean_wt=0 x=-1 bright_runs=9..43 
+ y=84 cut=176 clean_wt=0 x=-1 bright_runs=13..39 
+ y=92 cut=176 clean_wt=0 x=-1 bright_runs=21..54 
+ y=100 cut=176 clean_wt=0 x=-1 bright_runs=14..49 
+route case=0 t=7826 mm_to_tee=34 heading=66.734 next_step=1 reason=0 mean=0 yaw_ref=0
+route case=1 t=7826 mm_to_tee=34 heading=90.000 next_step=2 reason=13 mean=1200 yaw_ref=60000
+route case=2 t=7892 mm_to_tee=-26 heading=66.844 next_step=1 reason=14 mean=0 yaw_ref=0

@@ -70,7 +70,7 @@ static int outgoing_guide(const ScanRow *rows,RouteView *v){
     }
     if(n<54 || nn<18 || nf<18)return 0;
     near/=nn;far/=nf;
-    if(magnitude_i(near-far)>12 || near<7 || near>88 || far<12 || far>83)return 0;
+    if(magnitude_i(near-far)>12)return 0;
     v->near_x=near;v->far_x=far;v->support=n>61?61:n;v->valid=1;
     return 1;
 }

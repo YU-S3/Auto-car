@@ -110,7 +110,9 @@ void route_start_update(RouteControl *s, RouteView view, int captured, int press
 {
     s->left_command = s->right_command = 0;
     const int power = cv >= 720 && cv <= 1260;
-    s->fresh = captured && view.valid == 1 && power ? bound(s->fresh + 1, 0, 3) : 0;
+    int centered_far = view.valid == PAIRED_FAR && magnitude_i(view.far_x-STRAIGHT_CENTRE_X)<=8 &&
+                       magnitude_i(view.far_x-view.near_x)<=8;
+    s->fresh = captured && (view.valid == 1 || centered_far) && power ? bound(s->fresh + 1, 0, 3) : 0;
     if (s->fresh < 2) {
         s->press_state = s->released_ms = s->press_ms = 0;
         return;

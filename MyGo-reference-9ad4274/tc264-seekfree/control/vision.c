@@ -250,21 +250,65 @@ static int far_axis_x(int y,long long sw,long long sx,long long sy,long long num
     return (denom>0)?(int)((sx+(num*(y*sw-sy))/denom)/sw):(int)(sx/sw);
 }
 
+static ExitStripe field_far_axis(const Pixel *im,const int thresh[3]){
+    ExitStripe line={0};
+    short xs[FIT_FAR_END_K+1];
+    unsigned char weights[FIT_FAR_END_K+1];
+    int nx,fx,count;
+    long long sw,sx,sy,num,denom;
+    for(int k=0;k<=FIT_FAR_END_K;k++){
+        int y=FIT_START_Y+k*FIT_STEP_Y,x=-1;
+        weights[k]=(unsigned char)classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),
+                                                     1,0,WIDTH-1,14,&x);
+        xs[k]=(short)x;
+    }
+    if(!fit_far_anchor(xs,weights,&nx,&fx,&count,&sw,&sx,&sy,&num,&denom) || count<10)return line;
+    /* Check the extrapolation against actual pixels in the middle. Short far
+       edges and parallel branches must not supply an invented near line. */
+    int middle=0;
+    for(int y=58;y<=72;y+=2){
+        int x=-1;
+        if(classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),1,0,WIDTH-1,14,&x)>=2 &&
+           magnitude_i(x-far_axis_x(y,sw,sx,sy,num,denom))<=4)middle++;
+    }
+    if(middle<3)return line;
+    line.near_x=far_axis_x(EXIT_NEAR_Y,sw,sx,sy,num,denom);
+    line.far_x=fx;
+    if(line.near_x<0 || line.near_x>=WIDTH)return (ExitStripe){0};
+    line.global_axis=1;
+    line.far_support=count;
+    return line;
+}
+
+ExitStripe vision_paired_far_axis(const Pixel *previous,const Pixel *current,const int current_thresholds[3]){
+    ExitStripe line=field_far_axis(current,current_thresholds);
+    if(!line.far_support)return line;
+    int th[3];
+    vision_band_thresholds(previous,th);
+    ExitStripe prev=field_far_axis(previous,th);
+    if(!prev.far_support || magnitude_i(prev.far_x-line.far_x)>5 ||
+       magnitude_i(prev.near_x-line.near_x)>5)return (ExitStripe){0};
+    return line;
+}
+
 ExitStripe vision_exit_stripe(const Pixel *im,int near_hint,int far_hint){
     int thresh[3];
     vision_band_thresholds(im,thresh);
     return vision_exit_stripe_thresholds(im, near_hint, far_hint, thresh);
 }
 
-ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_hint,const int thresh[3]){
-    ExitStripe exit={near_hint,far_hint,0,0};
+static ExitStripe fit_exit_stripe(const Pixel *im,int near_hint,int far_hint,const int thresh[3],int global){
+    ExitStripe exit={.near_x=near_hint,.far_x=far_hint};
 
     short rx[FIT_FAR_END_K+1];
     unsigned char rw[FIT_FAR_END_K+1];
     for(int k=0;k<=FIT_FAR_END_K;k++){
         int y=FIT_START_Y+k*FIT_STEP_Y;
         int x=-1;
-        rw[k]=(unsigned char)exit_row_point(im,y,thresh,exit_hint_at(near_hint,far_hint,y),0,WIDTH-1,&x);
+        int weight = global
+            ? classify_row_point(im+y*WIDTH,y,vision_row_threshold(thresh,y),0,0,WIDTH-1,24,&x)
+            : exit_row_point(im,y,thresh,exit_hint_at(near_hint,far_hint,y),0,WIDTH-1,&x);
+        rw[k]=(unsigned char)(weight >= 2 ? weight : 0);
         rx[k]=(short)x;
     }
     int nx,fx,inliers;
@@ -274,14 +318,14 @@ ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_h
 
     fx=far_axis_x(EXIT_FAR_Y,sw,sx,sy,num,denom);
     long long far_delta=(long long)fx-far_hint;
-    if(far_delta < -EXIT_HINT_RADIUS || far_delta > EXIT_HINT_RADIUS)return exit;
+    if(!global && (far_delta < -EXIT_HINT_RADIUS || far_delta > EXIT_HINT_RADIUS))return exit;
 
     /* 逐行核实远端密度，隔行采样的拟合内点不能代替真实贯通。 */
     int far_end=FIT_START_Y+FIT_FAR_END_K*FIT_STEP_Y;
     int first_y=0,last_y=-EXIT_MAX_GAP-2,last_x=0,run=0,far_last_y=-1,far_last_x=0;
     for(int y=FIT_START_Y;y<=far_end;y++){
         int pred=far_axis_x(y,sw,sx,sy,num,denom),x;
-        long long hint=exit_hint_at(near_hint,far_hint,y);
+        long long hint=global ? pred : exit_hint_at(near_hint,far_hint,y);
         if(!exit_row_point(im,y,thresh,hint,pred-3,pred+3,&x))continue;
         if(y-last_y>EXIT_MAX_GAP+1 || magnitude_i(x-last_x)>y-last_y+1){first_y=y;run=0;}
         last_y=y;
@@ -294,6 +338,7 @@ ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_h
         }
     }
     if(!exit.far_support)return exit;
+    exit.global_axis=global;
     exit.far_x=fx;
     exit.near_x=far_axis_x(EXIT_NEAR_Y,sw,sx,sy,num,denom);
 
@@ -303,7 +348,7 @@ ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_h
     last_x=far_last_x;
     for(int y=last_y+1;y<=EXIT_NEAR_Y+10 && y-last_y<=EXIT_MAX_GAP+1;y++){
         int pred=far_axis_x(y,sw,sx,sy,num,denom),x;
-        long long hint=exit_hint_at(near_hint,far_hint,y);
+        long long hint=global ? pred : exit_hint_at(near_hint,far_hint,y);
         if(!exit_row_point(im,y,thresh,hint,pred-5,pred+5,&x) ||
            magnitude_i(x-last_x)>y-last_y+1)continue;
         last_y=y;
@@ -320,6 +365,28 @@ ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_h
         exit.near_support=near_rows;
     }
     return exit;
+}
+
+/* Measure the independent full-width line first. Where parallel lines obscure
+ * that fit, the projected corridor disambiguates which branch to follow. */
+ExitStripe vision_exit_stripe_thresholds(const Pixel *im,int near_hint,int far_hint,const int thresh[3]){
+    return vision_exit_for_view(im,near_hint,far_hint,thresh,0);
+}
+
+ExitStripe vision_exit_for_view(const Pixel *im,int near_hint,int far_hint,const int th[3],const RouteView *view){
+    ExitStripe stripe=fit_exit_stripe(im,near_hint,far_hint,th,1);
+    if(stripe.far_support)return stripe;
+    stripe=fit_exit_stripe(im,near_hint,far_hint,th,0);
+    if(stripe.far_support)return stripe;
+    /* A wide component elsewhere in a row can obscure the unique far-axis fit.
+     * Verify the all-column tracker against the original pixels of this frame. */
+    int nx=0,fx=0;
+    if(view && view->valid){nx=view->near_x;fx=view->far_x;}
+    else if(!vision_fit_centerline_opts(im,th,0,&nx,&fx,0,0))return stripe;
+    if(magnitude_i(nx-near_hint)<4 && magnitude_i(fx-far_hint)<4)return stripe;
+    ExitStripe measured=fit_exit_stripe(im,nx,fx,th,0);
+    if(measured.far_support>=24){measured.global_axis=1;return measured;}
+    return stripe;
 }
 
 /* 确定性整数 RANSAC + 加权最小二乘中线拟合（支持 Far-to-Near 远端锚定与 far_only 模式）：
@@ -831,11 +898,171 @@ static JunctionView interrupted_elbow(const Pixel *im, int near_x, int far_x,
     return none;
 }
 
+/* Start on the incoming stripe, follow its two edges, and look for a jump
+ * of either edge. This also works when the far and near portions cannot be
+ * fitted to one straight line. The box is centred on the measured arm. */
+static int stripe_run(const Pixel *im,int y,int guess,int reach,int cut,int *lo,int *hi)
+{
+    if(cut>=256)return 0;
+    const Pixel *row=im+y*WIDTH;
+    for(int d=0;d<=reach;d++){
+        for(int side=-1;side<=1;side+=2){
+            if(!d && side==1)continue;
+            int x=guess+d*side;
+            if(x<1 || x>=WIDTH-1 || row[x]<cut)continue;
+            int l=x,r=x;
+            while(l>0 && row[l-1]>=cut)--l;
+            while(r<WIDTH-1 && row[r+1]>=cut)++r;
+            if(r-l+1<2)continue;
+            *lo=l;*hi=r;return 1;
+        }
+    }
+    return 0;
+}
+
+static int forward_path(const Pixel *im,int x,int y,int radius,const int th[3])
+{
+    int center=x;
+    for(int i=0;i<3;i++){
+        int row=y-radius-i*4;
+        if(row<1)return 0;
+        int l,r;
+        if(!stripe_run(im,row,center,i?4:radius,vision_row_threshold(th,row),&l,&r) ||
+           r-l+1>vision_max_line_width(row))return 0;
+        center=(l+r)/2;
+    }
+    return 1;
+}
+
+/* A widened section may hide the outgoing stem at the top of the box.
+ * Follow its axis through the widening and require three narrow cross-sections
+ * beyond it. A disconnected bright island cannot establish a through road. */
+static int forward_after_widening(const Pixel *im,int x,int cy,const int th[3])
+{
+    int min_row=bound(cy-vision_max_component_span(cy),1,HEIGHT-2);
+    int consecutive=0, gap=0, wide=0;
+    for(int y=cy-3;y>=min_row;y-=2){
+        int left,right;
+        if(!stripe_run(im,y,x,4,vision_row_threshold(th,y),&left,&right)){
+            if(++gap>1)return 0;
+            consecutive=0;continue;
+        }
+        gap=0;
+        int span=right-left+1;
+        if(span>vision_expected_width(y)+2){
+            if(x<left-1 || x>right+1 || span>vision_max_component_span(y))return 0;
+            wide=1;consecutive=0;continue;
+        }
+        x=(left+right)/2;
+        if(++consecutive>=3 && wide)return 1;
+    }
+    return 0;
+}
+
+/* A diagonal glare streak can have one sharp edge. A road crossing each
+ * outer column has two edges with darker pavement immediately beyond both. */
+static int narrow_outer_arm(const Pixel *im,int x,int cy,int side,const int th[3])
+{
+    int w=vision_expected_width(cy),previous=cy, hits=0;
+    for(int dx=vision_box_rx(cy);dx<WIDTH;dx+=4){
+        int col=x+side*dx;
+        if(col<1 || col>=WIDTH-1)break;
+        int y;
+        if(!probe_vert_arm(im,col,previous-2*w-5,previous+2*w+5,vision_row_threshold(th,previous),&y))break;
+        int top=y,bottom=y,cut=vision_row_threshold(th,y);
+        while(top>1 && im[(top-1)*WIDTH+col]>=cut)--top;
+        while(bottom<HEIGHT-2 && im[(bottom+1)*WIDTH+col]>=cut)++bottom;
+        if(top<3 || bottom>HEIGHT-4 || bottom-top+1>w+3)break;
+        int center=im[y*WIDTH+col];
+        if(center-im[(top-2)*WIDTH+col]<30 || center-im[(bottom+2)*WIDTH+col]<30)break;
+        previous=y;
+        if(++hits>=3)return 1;
+    }
+    return 0;
+}
+
+/* A single hot pixel is not a stripe. Several occupied rows without a
+ * connected path remain unknown, including featureless saturated patches. */
+static int box_top_empty(const Pixel *im,int x,int y,int rx,const int th[3])
+{
+    if(y<10 || x-rx<1 || x+rx>=WIDTH-1)return 0;
+    int occupied=0;
+    for(int row=y-9;row<=y;row++){
+        int cut=vision_row_threshold(th,row);
+        if(cut>=256)return 0;
+        int length=0;
+        for(int col=x-rx;col<=x+rx;col++){
+            length=im[row*WIDTH+col]>=cut ? length+1 : 0;
+            if(length>=vision_min_line_width(row)){
+                if(magnitude_i(col-x)<=vision_expected_width(row))return 0;
+                ++occupied;break;
+            }
+        }
+    }
+    return occupied<=2 ? PORT_UP : 0;
+}
+
+static JunctionView contour_junction(const Pixel *im,int guess,int far_row,const int th[3],void (*service)(void))
+{
+    JunctionView none={.cx=-1,.cy=-1};
+    int x=guess>=1 && guess<WIDTH-1 ? guess : WIDTH/2, support=0;
+    for(int y=HEIGHT-2;y>=far_row;y-=2){
+        if(service && (y&7)==0)service();
+        int width=vision_expected_width(y), left,right;
+        int reach=support ? width : WIDTH;
+        if(!stripe_run(im,y,x,reach,vision_row_threshold(th,y),&left,&right)){
+            support=0;continue;
+        }
+        int span=right-left+1;
+        if(span<=vision_max_line_width(y)){
+            x=(left+right)/2;
+            if(support<4)++support;
+            continue;
+        }
+        if(support<3)continue;
+        int rx=vision_box_rx(y), ry=vision_box_ry(y);
+        int ports=PORT_DOWN, rows=0, sum=0, bent=0;
+        for(int side=-1;side<=1;side+=2){
+            int extent=side<0 ? x-left : right-x;
+            if(extent<width+2)continue;
+            int col=x+side*rx, hit;
+            if(!probe_vert_arm(im,col,bound(y-ry,1,HEIGHT-2),bound(y+ry,1,HEIGHT-2),
+                               vision_row_threshold(th,y),&hit))continue;
+            if(extent<rx || !outer_ray(im,x,hit,side,th)){
+                if(!diagonal_arm(im,x,y,side,th) || !narrow_outer_arm(im,x,hit,side,th))continue;
+                bent=1;hit=y;
+            }
+            ports |= side<0 ? PORT_LEFT : PORT_RIGHT;
+            ++rows;sum+=hit;
+        }
+        if(!rows)continue;
+        int cy=sum/rows;
+        int bottom=bound(cy+ry,1,HEIGHT-2);
+        if(bottom<=cy+2 || !probe_horiz_arm(im,bottom,bound(x-rx,1,WIDTH-2),
+                                            bound(x+rx,1,WIDTH-2),vision_row_threshold(th,bottom)))continue;
+        int clear=0;
+        int up=forward_path(im,x,cy,ry,th);
+        if(!up && forward_after_widening(im,x,cy,th)){
+            up=(!(ports&PORT_LEFT) || narrow_outer_arm(im,x,cy,-1,th)) &&
+               (!(ports&PORT_RIGHT) || narrow_outer_arm(im,x,cy,1,th));
+        }
+        if(up)ports|=PORT_UP;
+        else if(bent)continue;
+        else clear=box_top_empty(im,x,cy-ry,rx,th);
+        if(!(ports&PORT_UP) && !clear)continue;
+        return (JunctionView){.detected=1,.cx=x,.cy=cy,.ports=ports,.clear_ports=clear,
+                              .arm_left=x-left,.arm_right=right-x,.confidence=90};
+    }
+    return none;
+}
+
 JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,
                                         void (*service)(void)){
     JunctionView jv={.cx=-1,.cy=-1};
     if(thresh[1]>=256 && thresh[2]>=256)return jv;
 
+    JunctionView contour=contour_junction(im,v->near_x,far_row,thresh,service);
+    if(contour.detected)return contour;
     int near_x=v->near_x, far_x=v->far_x;
     if(!v->valid){
         if(!vision_fit_centerline(im,thresh,&near_x,&far_x,0,service))return jv;
@@ -940,7 +1167,8 @@ RouteView vision_route_thresholds(const Pixel *im,int far_only,const int thresh[
                                   void (*service)(void)){
     RouteView v={0,48,48,-1,-1,-1,0,0};
     v.threshold=t;
-    int x=48, nx=0,nn=0,fx=0,fn=0,upper_x=0,upper_n=0;
+    int last_row=HEIGHT+16;
+    int x=STRAIGHT_CENTRE_X, nx=0,nn=0,fx=0,fn=0,upper_x=0,upper_n=0;
     int centre[HEIGHT];
 
     /* 阶段 1：自底向上逐行搜索连续白线中心（收紧行宽上限防止灯泡圆弧拉偏，兼容 2..4 段对称空心轴） */
@@ -962,7 +1190,7 @@ RouteView vision_route_thresholds(const Pixel *im,int far_only,const int thresh[
                 runs++;last=j-1;last_width=width;
             }
             /* 有效窄引导线：不贴图像左右边界、宽度在严格上限内、相对上一行跳变在容限内 */
-            if(left<=1 || j>=WIDTH-1 || width<2 || width>max_w || delta>(nn?12:32))continue;
+            if(left<=1 || j>=WIDTH-1 || width<2 || width>max_w || (last_row-y<=6 && delta>12))continue;
             if(delta<cost){cost=delta;best=c;}
         }
         /* 若出现 2~4 条对称白段且跨度在元件最大跨度内、前方存在窄茎，则视为空心元件左右侧翼并取其轴线 */
@@ -971,6 +1199,7 @@ RouteView vision_route_thresholds(const Pixel *im,int far_only,const int thresh[
            magnitude_i(first_width-last_width)<=6 &&
            magnitude_i(axis-x)<=11 && stem_ahead(im,y,axis,rt))best=axis;
         if(best>=0){
+            last_row=y;
             x=best;
             if(y>=88 && y<=109){nx+=x;nn++;}       /* 近端统计带 */
             if(y>=48 && y<=70){fx+=x;fn++;}        /* 远端统计带 */
@@ -996,13 +1225,19 @@ RouteView vision_route_thresholds(const Pixel *im,int far_only,const int thresh[
             }
         }
         int fit_nx=48, fit_fx=48, fit_sup=0;
-        int fit_mode=!close_arm?vision_fit_centerline_opts(im,thresh,far_only,&fit_nx,&fit_fx,&fit_sup,service):0;
+        int fit_mode=vision_fit_centerline_opts(im,thresh,far_only,&fit_nx,&fit_fx,&fit_sup,service);
         if(fit_mode>=2 || (fit_mode && far_only)){
             v.near_x=fit_nx;v.far_x=fit_fx;v.support=fit_sup;v.valid=COMPONENT_STEM;
             return v;
         }
         /* 仅有单端支撑或宽印刷元件遮挡近端扫描带时，暂置 valid=2 并交由 vision_features 双场恢复进一步核对 */
-        if(!close_arm && fn>=15 && v.support>=23 && magnitude_i(fx/fn-48)<=17){
+        ExitStripe far=fit_exit_stripe(im,0,0,thresh,1);
+        if(far.far_support>=24){
+            v.near_x=bound(far.near_x,0,WIDTH-1);v.far_x=bound(far.far_x,0,WIDTH-1);
+            v.support=far.far_support;v.valid=COMPONENT_STEM;
+            return v;
+        }
+        if(!close_arm && fn>=15 && v.support>=23){
             v.near_x=v.far_x=fx/fn;v.valid=2;
         }
         return v;
@@ -1010,7 +1245,7 @@ RouteView vision_route_thresholds(const Pixel *im,int far_only,const int thresh[
 
     v.near_x=nx/nn;v.far_x=fn>=5?fx/fn:v.near_x;
     v.valid=(v.support>=20);
-    if(!v.valid && upper_n>=15 && magnitude_i(upper_x/upper_n-48)<16){
+    if(!v.valid && upper_n>=15){
         v.near_x=v.far_x=upper_x/upper_n;v.valid=2;
     }
 

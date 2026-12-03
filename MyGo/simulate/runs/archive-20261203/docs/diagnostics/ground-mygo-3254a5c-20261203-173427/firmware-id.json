@@ -1,0 +1,8 @@
+{
+  "commit": "3254a5c",
+  "image_sha256": "c4e6d5779ac8ef326ee13c7d01b17e2d4e77144258cb80a74830494132fe4368",
+  "verified_bytes": 79804,
+  "segments": 15,
+  "board_chip_id": "0x5476852",
+  "trace_count": 1452
+}

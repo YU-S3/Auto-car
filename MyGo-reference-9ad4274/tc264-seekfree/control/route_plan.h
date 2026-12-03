@@ -73,7 +73,8 @@ enum RoutePhotoReason {
     PHOTO_REASON_ROUTE_INVALID,     /* 路线步配置非法或越界 */
     PHOTO_REASON_STRAIGHT_PASSED,   /* 保持航向抵达直穿路口交接位置 */
     PHOTO_REASON_STRAIGHT_LIMIT,    /* 直穿确认或里程推进超限 */
-    PHOTO_REASON_STRAIGHT_CONFLICT  /* 直穿锁定后同一位置出现明确拓扑冲突 */
+    PHOTO_REASON_STRAIGHT_CONFLICT, /* 直穿锁定后同一位置出现明确拓扑冲突 */
+    PHOTO_REASON_TURN_CONFLICT      /* Repeated contrary exits at the turn-in point. */
 };
 
 /* 单帧对齐后的照片视觉观测（经由 pose_history 按曝光时刻插值对齐） */
@@ -121,6 +122,8 @@ typedef struct {
     uint32_t last_frame_seq, last_capture_ms;
     int corner_frames, corner_strong, corner_error_mm, corner_capture_odo;
     int corner_obscured; /* 同一候选当前证据不足，等待重新双帧确认 */
+    uint32_t conflict_seq; /* First contrary exposure at this confirmed turn. */
+    int conflict_ports;
     uint32_t corner_capture_ms, corner_uncertainty_ms;
     int alt_corner_odo, alt_corner_frames;
     uint32_t alt_corner_ms;
@@ -171,6 +174,7 @@ int route_plan_in_window(const RoutePlanState *st, int odo);
 
 /* 获取当前步骤配置指针（越界或未初始化返回 NULL） */
 const RouteStep *route_plan_current(const RoutePlanState *st);
+int route_photo_next_matches(const RoutePlanState *st,const RoutePhotoObservation *obs);
 
 /* 每帧调用：结合路口检测结果、当前里程和航向推进路线步骤。
  * 返回值：1=发生阶段跃迁（如触发转弯、转弯完成进入下一段、或到达终点）；0=保持不变。 */

@@ -1,0 +1,227 @@
+[
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 31128,
+    "imu_ms": 494582,
+    "last_tick": 494584,
+    "fan_duty": 0,
+    "quiet_samples": 23,
+    "bias_samples": 32,
+    "yaw_cdps": 23,
+    "missed_slots": 5338,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 31254,
+    "vision_published": 31254,
+    "vision_consumed": 31128,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true,
+    "view": {
+      "valid": 0,
+      "near_x": 48,
+      "far_x": 48,
+      "support": 0
+    },
+    "raw_adc": "0xa0b00406",
+    "rststat": "0x13810000",
+    "pc": [
+      "0x8000026a",
+      "0x800062a4"
+    ],
+    "pads": [
+      0,
+      0
+    ]
+  },
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 31142,
+    "imu_ms": 494800,
+    "last_tick": 494802,
+    "fan_duty": 0,
+    "quiet_samples": 19,
+    "bias_samples": 32,
+    "yaw_cdps": 25,
+    "missed_slots": 5338,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 31269,
+    "vision_published": 31269,
+    "vision_consumed": 31143,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true,
+    "view": {
+      "valid": 0,
+      "near_x": 48,
+      "far_x": 48,
+      "support": 0
+    },
+    "raw_adc": "0xa0b00407",
+    "rststat": "0x13810000",
+    "pc": [
+      "0x8000860e",
+      "0x800002b8"
+    ],
+    "pads": [
+      0,
+      0
+    ]
+  },
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 31156,
+    "imu_ms": 495018,
+    "last_tick": 495020,
+    "fan_duty": 0,
+    "quiet_samples": 12,
+    "bias_samples": 32,
+    "yaw_cdps": -16,
+    "missed_slots": 5342,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 31283,
+    "vision_published": 31283,
+    "vision_consumed": 31157,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true,
+    "view": {
+      "valid": 0,
+      "near_x": 48,
+      "far_x": 48,
+      "support": 0
+    },
+    "raw_adc": "0xa0b00407",
+    "rststat": "0x13810000",
+    "pc": [
+      "0x80000298",
+      "0x80000282"
+    ],
+    "pads": [
+      0,
+      0
+    ]
+  },
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 31170,
+    "imu_ms": 495236,
+    "last_tick": 495236,
+    "fan_duty": 0,
+    "quiet_samples": 9,
+    "bias_samples": 32,
+    "yaw_cdps": 6,
+    "missed_slots": 5342,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 31296,
+    "vision_published": 31296,
+    "vision_consumed": 31170,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true,
+    "view": {
+      "valid": 0,
+      "near_x": 48,
+      "far_x": 48,
+      "support": 0
+    },
+    "raw_adc": "0xa0b00406",
+    "rststat": "0x13810000",
+    "pc": [
+      "0x800002f4",
+      "0x800002ba"
+    ],
+    "pads": [
+      0,
+      0
+    ]
+  },
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 31183,
+    "imu_ms": 495456,
+    "last_tick": 495458,
+    "fan_duty": 0,
+    "quiet_samples": 29,
+    "bias_samples": 32,
+    "yaw_cdps": 9,
+    "missed_slots": 5353,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 31311,
+    "vision_published": 31311,
+    "vision_consumed": 31184,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true,
+    "view": {
+      "valid": 0,
+      "near_x": 48,
+      "far_x": 48,
+      "support": 0
+    },
+    "raw_adc": "0xa0b00406",
+    "rststat": "0x13810000",
+    "pc": [
+      "0x8000860a",
+      "0x80000266"
+    ],
+    "pads": [
+      0,
+      0
+    ]
+  }
+]

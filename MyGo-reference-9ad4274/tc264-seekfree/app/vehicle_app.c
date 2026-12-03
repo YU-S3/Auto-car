@@ -361,8 +361,18 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
         const float denom = cosf(theta);
         const float far_offset = denom > .80f
             ? (across + vision_ground_range_mm(58) * sinf(theta)) / denom : 1000.f;
+        const ExitStripe *stripe = &pkt->exit_stripe;
+        float measured = photo_left_mm(58, stripe->far_x);
+        int node_column = stripe->far_x + (stripe->near_x-stripe->far_x)*(obs.junction.cy-58)/40;
+        bool same_road = obs.junction_strong && (obs.junction.ports & PORT_UP) &&
+                         abs_int(node_column-obs.junction.cx) <= vision_expected_width(obs.junction.cy) &&
+                         route_photo_next_matches(&v->plan,&obs);
+        bool visible_exit = v->photo_phase == PHOTO_RECOVERY && stripe->global_axis &&
+                            stripe->far_support >= 24 && fabsf(measured) <= 150.f &&
+                            abs_int(pose_wrap_mdeg(exit_pose.heading_mdeg-v->plan.photo.exit_heading_mdeg)) <= 10000 &&
+                            (stripe->near_support || same_road);
         if (abs_int(pose_wrap_mdeg(heading - v->plan.photo.exit_heading_mdeg)) <= 15000 &&
-            fabsf(photo_left_mm(58, pkt->exit_stripe.far_x) - far_offset) <= 45.f) {
+            (fabsf(measured - far_offset) <= 45.f || visible_exit)) {
             obs.exit_far = 1;
             obs.uncertainty_ms = pkt->exit_uncertainty_ms;
             obs.exit_near = pkt->exit_stripe.near_support > 0;
@@ -425,7 +435,7 @@ static void photo_exit_hint(Vehicle *v, bool looking, bool anchored, float acros
 {
     v->photo_exit_step = 0;
     const int err = pose_wrap_mdeg(v->plan.photo.exit_heading_mdeg - v->route.heading_mdeg);
-    if (!looking || !anchored || abs_int(err) > 24000 || fabsf(across) > 180.f) return;
+    if (!looking || !anchored || abs_int(err) > 24000) return;
     const float direction = pose_radians(err);
     const float slope = tanf(direction);
     const float offset = across / cosf(direction);
@@ -433,7 +443,7 @@ static void photo_exit_hint(Vehicle *v, bool looking, bool anchored, float acros
                                                          vision_expected_width(98) / TRACK_LINE_WIDTH_MM);
     v->photo_exit_far = STRAIGHT_CENTRE_X - (int)lroundf((offset + vision_ground_range_mm(58) * slope) *
                                                         vision_expected_width(58) / TRACK_LINE_WIDTH_MM);
-    if (v->photo_exit_far >= -8 && v->photo_exit_far < WIDTH + 8) v->photo_exit_step = v->plan.step_idx + 1;
+    v->photo_exit_step = v->plan.step_idx + 1;
 }
 
 /* Visual angles are evaluated at the field timestamp. Gyro rate feedback runs
@@ -443,19 +453,21 @@ static int photo_line_ref(Vehicle *v, bool valid, float speed)
     int heading_error = pose_wrap_mdeg(v->route.std_heading_mdeg - v->route.heading_mdeg);
     if (!valid || v->photo_phase == PHOTO_PIVOT || v->photo_phase == PHOTO_RECOVERY)
         return clamp_int(3 * heading_error,-55000,55000);
+    int measured_row = v->photo_view.valid == PAIRED_FAR ? 58 : 98;
     if (!v->have_lane_fit || v->lane_capture_ms != v->photo_view_ms) {
         PoseSample shot;
         v->lane_capture_heading = photo_pose_at(v,v->photo_view_ms,&shot)
             ? shot.heading_mdeg : v->route.heading_mdeg;
         v->lane_tangent_rad = pose_radians(photo_tangent(v->photo_view.near_x,v->photo_view.far_x));
-        v->lane_offset_m = .001f*photo_left_mm(98,v->photo_view.near_x);
+        int measured_x = measured_row == 58 ? v->photo_view.far_x : v->photo_view.near_x;
+        v->lane_offset_m = .001f*photo_left_mm(measured_row,measured_x);
         v->lane_capture_ms = v->photo_view_ms;
         v->have_lane_fit = true;
     }
     float tangent = v->lane_tangent_rad + pose_radians(pose_wrap_mdeg(v->lane_capture_heading-v->route.heading_mdeg));
     float heading = pose_radians(heading_error);
     tangent = heading + vm_bound(tangent-heading,-.16f,.16f)*.45f;
-    return pose_mdeg(vm_line_yaw(speed,v->lane_offset_m,tangent,.001f*vision_ground_range_mm(98)));
+    return pose_mdeg(vm_line_yaw(speed,v->lane_offset_m,tangent,.001f*vision_ground_range_mm(measured_row)));
 }
 
 /* 照片路线主控周期决策：计算双帧确认带宽上限 + 无距离先验下的视距制动上限，并推进状态机 */
@@ -476,7 +488,9 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int goal[2])
         const unsigned gap = v->photo_gap_ms > elapsed ? v->photo_gap_ms : elapsed;
         observe_limit = PHOTO_CONFIRM_BAND_MM * 1000 / (int)(2u * gap + v->photo_uncertainty_ms + 1u);
         if (step && step->action != ROUTE_STOP && step->dist_mm <= 0) {
-            float room = .001f*(vision_ground_range_mm(PHOTO_PREVIEW_ROW)-PHOTO_RANGE_ERROR_MM) - car_model.radius;
+            /* Keep the braking horizon within the prior 376 mm sight budget.
+             * The hand push did not measure the distant preview row. */
+            float room = .001f*(bound(vision_ground_range_mm(PHOTO_PREVIEW_ROW),0,376)-PHOTO_RANGE_ERROR_MM) - car_model.radius;
             int sight = (int)(1000.f * vm_brake_envelope(room,speed,vm_turn_speed(),
                                   .001f*(gap+v->photo_uncertainty_ms)));
             if (observe_limit > sight) observe_limit = sight;
@@ -512,11 +526,17 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int goal[2])
     v->photo_mean = cmd.mean_mm_s;
     v->photo_yaw_ref = cmd.yaw_ref_mdeg_s;
     v->photo_exit_confirmations = cmd.exit_confirmations;
-    if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED && cmd.exit_confirmations >= 2 &&
-        (int32_t)(v->plan.photo.exit_capture_ms - v->photo_line_ms) > 0)
-        v->photo_line_ms = v->plan.photo.exit_capture_ms;
-    if (cmd.reason == PHOTO_REASON_EXIT_CONFIRMED && cmd.exit_confirmations >= 2)
+    const bool turn_completed = r->corners != v->plan.photo.completed_turns;
+    if (turn_completed) {
+        /* The same tick may already report the next junction. Carry the
+         * observed line time across every accepted turn, exactly once. */
+        uint32_t observed = v->plan.photo.exit_capture_ms;
+        if (line && (int32_t)(v->photo_view_ms - observed) > 0)
+            observed = v->photo_view_ms;
+        if ((int32_t)(observed - v->photo_line_ms) > 0)
+            v->photo_line_ms = observed;
         v->photo_exit_step = 0;
+    }
     if (cmd.phase == PHOTO_FAULT) {
         enum Fault fault = DISTANCE;
         if (cmd.reason == PHOTO_REASON_EXIT_LIMIT) fault = NO_LINE;
@@ -528,7 +548,7 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int goal[2])
     const int phase = cmd.phase == PHOTO_PIVOT ? PIVOT : cmd.phase == PHOTO_APPROACH ? APPROACH :
                       cmd.phase == PHOTO_TERMINAL ? FINAL_LINE : cmd.phase == PHOTO_PARKED ? PARKED : STRAIGHT;
     if (r->phase != phase) enter_phase(r, phase, v->count[0], v->count[1]);
-    if (r->corners != v->plan.photo.completed_turns || cmd.reason == PHOTO_REASON_EXIT_CONFIRMED || cmd.reason == PHOTO_REASON_STRAIGHT_PASSED ||
+    if (turn_completed || cmd.reason == PHOTO_REASON_EXIT_CONFIRMED || cmd.reason == PHOTO_REASON_STRAIGHT_PASSED ||
         cmd.phase == PHOTO_RECOVERY)
         r->std_heading_mdeg = cmd.exit_heading_mdeg;
     if (cmd.phase == PHOTO_PIVOT) r->turn_dir = v->plan.photo.direction;
@@ -767,18 +787,8 @@ bool vehicle_vision_step(uint32_t now)
             pkt.support_ms = latest_observed;
             pkt.uncertainty_ms = latest_uncertainty;
         }
-        const Pixel *exit_pixels = has_next ? new_pixels : old_pixels;
         int thresholds[3];
         int global = vision_frame_thresholds(primary, thresholds);
-        if (hint.exit_bend) {
-            pkt.exit_stripe = exit_pixels == primary
-                ? vision_exit_stripe_thresholds(exit_pixels, hint.exit_near_hint, hint.exit_far_hint, thresholds)
-                : vision_exit_stripe(exit_pixels, hint.exit_near_hint, hint.exit_far_hint);
-            pkt.exit_bend = hint.exit_bend;
-            pkt.exit_observed_ms = has_next ? latest_observed : older_observed;
-            pkt.exit_sequence = has_next ? latest_sequence : sequence;
-            pkt.exit_uncertainty_ms = has_next ? latest_uncertainty : uncertainty;
-        }
         RouteView view = {0, 48, 48, -1, -1, -1, 0, 0};
         int icon = 0;
         int dir = hint.turn_dir < 0 ? -1 : 1;
@@ -792,6 +802,13 @@ bool vehicle_vision_step(uint32_t now)
 
         /* 1. 主场基础巡线 + 路口检测 + Far-to-Near 拟合 + 轮廓/出弯/遮挡分析 */
         view = vision_route_thresholds(primary, (mode & FIND_FAR_ONLY) != 0, thresholds, global, 0);
+        if (hint.exit_bend) {
+            pkt.exit_stripe = vision_exit_for_view(primary, hint.exit_near_hint, hint.exit_far_hint, thresholds, &view);
+            pkt.exit_bend = hint.exit_bend;
+            pkt.exit_observed_ms = has_next ? latest_observed : older_observed;
+            pkt.exit_sequence = has_next ? latest_sequence : sequence;
+            pkt.exit_uncertainty_ms = has_next ? latest_uncertainty : uncertainty;
+        }
         if (hint.phase == STRAIGHT || hint.phase == APPROACH || late)
             pkt.junction = vision_junction_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW, 0);
         int paired_edges = 0;
@@ -897,6 +914,24 @@ bool vehicle_vision_step(uint32_t now)
         }
         if (follow && paired_edges == OBJECT_GUIDE && view.side_y < 0 && view.support < 35)
             view.valid = COMPONENT_STEM;
+
+        /* Apply the same occlusion recovery at every route stage. The latest
+           axis is measured at its own timestamp; the older field corroborates it.
+           Route topology and exit-heading checks still decide which road to use. */
+        if (has_next && (!view.valid || view.valid == 2) && view.elbow_y < 0) {
+            ExitStripe axis = vision_paired_far_axis(secondary, primary, thresholds);
+            if (axis.far_support) {
+                view.valid = PAIRED_FAR;
+                view.near_x = axis.near_x;
+                view.far_x = axis.far_x;
+                view.support = axis.far_support;
+                pkt.support_ms = pkt.observed_ms;
+                if (hint.exit_bend && !pkt.exit_stripe.far_support)
+                    pkt.exit_stripe = axis;
+                if (!pkt.junction.detected && (hint.phase == STRAIGHT || hint.phase == APPROACH || late))
+                    pkt.junction = vision_junction_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW, 0);
+            }
+        }
 
         w->frames++;
         if (hint.phase != WAIT)

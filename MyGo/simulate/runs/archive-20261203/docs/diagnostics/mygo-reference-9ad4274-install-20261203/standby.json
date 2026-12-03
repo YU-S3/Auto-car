@@ -1,0 +1,89 @@
+[
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 2223,
+    "imu_ms": 34260,
+    "last_tick": 34260,
+    "fan_duty": 0,
+    "quiet_samples": 10,
+    "bias_samples": 32,
+    "yaw_cdps": -3,
+    "missed_slots": 366,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 2233,
+    "vision_published": 2233,
+    "vision_consumed": 2223,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true
+  },
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 2243,
+    "imu_ms": 34584,
+    "last_tick": 34588,
+    "fan_duty": 0,
+    "quiet_samples": 18,
+    "bias_samples": 32,
+    "yaw_cdps": 3,
+    "missed_slots": 370,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 2254,
+    "vision_published": 2254,
+    "vision_consumed": 2244,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true
+  },
+  {
+    "cpu0_shutdown": 0,
+    "route_phase": 0,
+    "route_fault": 0,
+    "route_corners": 0,
+    "camera_ready": 1,
+    "imu_seen": 1,
+    "frames": 2265,
+    "imu_ms": 34906,
+    "last_tick": 34906,
+    "fan_duty": 0,
+    "quiet_samples": 24,
+    "bias_samples": 32,
+    "yaw_cdps": -7,
+    "missed_slots": 374,
+    "max_tick_gap_ms": 25,
+    "vision_taken": 2276,
+    "vision_published": 2276,
+    "vision_consumed": 2266,
+    "duty": [
+      0,
+      0
+    ],
+    "target": [
+      0,
+      0
+    ],
+    "s3_released": true
+  }
+]

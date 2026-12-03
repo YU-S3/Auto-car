@@ -1,0 +1,23 @@
+{
+  "file": "14ab005f705654025ce4bec9780f53a9.mp4",
+  "sha256": "66533c92f629cb15facf72f1122eba42a8ebfb3fdb4bfdb5ea5cb73d6ceb5a94",
+  "bytes": 241169,
+  "width": 592,
+  "height": 1280,
+  "fps": 30.0,
+  "frames": 169,
+  "last_frame_s": 5.6,
+  "clip_duration_s": 5.633333333333334,
+  "keyframe_times_s": [
+    3.0,
+    3.4,
+    3.6,
+    3.8,
+    4.0,
+    4.3,
+    4.6,
+    4.9,
+    5.2,
+    5.6
+  ]
+}

@@ -28,13 +28,17 @@ TrackLab/.venv/bin/python TrackLab/run.py --firmware mygo --seeds 1
 
 运行结束时终端会打印本批次的 `index.html` 路径，用浏览器打开即可回放。打开 `TrackLab/index.html` 可以从本机生成的所有批次中选两趟同步播放。每次运行都会新建目录，每趟都有独立的遥测、路线事件、轨迹图、相机图集和评分。初次下载、安装完成后可离线运行。
 
+## 当前实车参考版
+
+`python TrackLab/run.py --firmware reference --check` 使用本地实跑版 `a16489d` 的源码和五组已归档的基线。正确通过的弯数依次为 2、2、5、2、2。[参考工程、板用 HEX 与实车结果](../MyGo-reference-9ad4274/README.md)
+
 ## 对照之前的十趟
 
 激活上面创建的虚拟环境，或把下列 `python` 替换为前述解释器路径。
 
 ```bash
-python TrackLab/run.py --firmware mygo --check
-python TrackLab/run.py --firmware reference --check
+python TrackLab/run.py --firmware mygo --revision 539e776 --check
+python TrackLab/run.py --firmware reference --revision 539e776 --check
 ```
 
 默认使用地面实测尺寸图 `dimensions-v2`、带负压的 40 圈/秒动力模型、红线 1–24 照片路线、35% 风扇的这两版固件、20 ms 相机周期和 15 ms 图龄。五个实车扰动种子依次为 1–5。固件的路线表决定走法，相机识别路口，地图坐标只用于生成画面与赛后评分。

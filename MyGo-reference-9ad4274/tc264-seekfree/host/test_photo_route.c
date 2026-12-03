@@ -376,10 +376,12 @@ static void test_junction_evidence_changes(void)
     out = observe(&st, input(95, 176, 0, 0, 0), corner(5, 90, 175, 0, left, 125, 1));
     assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 2);
     out = observe(&st, input(115, 192, 0, 0, 0), corner(6, 110, 192, 0, left | PORT_UP, 108, 1));
-    assert(out.phase == PHOTO_STRAIGHT && !st.executing_turn && st.photo.corner_frames == 0);
+    assert(out.phase == PHOTO_APPROACH && st.photo.corner_obscured &&
+           !st.executing_turn && out.mean_mm_s == 0);
+    RoutePlanState repeated = st;
+    out = observe(&repeated, input(135,193,0,0,0), corner(7,130,193,0,left | PORT_UP,107,1));
+    assert(out.phase == PHOTO_FAULT && out.reason == PHOTO_REASON_TURN_CONFLICT);
     out = observe(&st, input(135, 193, 0, 0, 0), corner(7, 130, 193, 0, left, 107, 1));
-    assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 1);
-    out = observe(&st, input(155, 194, 0, 0, 0), corner(8, 150, 194, 0, left, 106, 1));
     assert(out.phase == PHOTO_PIVOT);
 }
 
@@ -444,6 +446,25 @@ static void test_straight_dropout_and_nearby_bend(void)
 
 static void test_straight_crossing_protection(void)
 {
+    RoutePlanState preview;
+    route_plan_init(&preview, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT,0,0);
+    preview.step_idx=1;
+    preview.photo.reference_heading_mdeg=90000;
+    const int ports=PORT_DOWN|PORT_LEFT|PORT_UP;
+    RoutePhotoObservation seen=corner(1,30,100,90000,ports,400,1);
+    seen.step_idx=1;
+    observe(&preview,input(35,105,90000,0,1050),seen);
+    seen=corner(2,50,120,90000,ports,380,1);
+    seen.step_idx=1;
+    observe(&preview,input(55,125,90000,0,1050),seen);
+    assert(preview.photo.corner_frames==2 && !preview.photo.straight_locked);
+    RoutePlanState unseen=preview;
+    RoutePhotoInput missing=input(300,380,94000,0,1050);
+    missing.line_valid=0;
+    assert(route_plan_tick_photo(&unseen,&missing).phase!=PHOTO_APPROACH || !unseen.photo.straight_locked);
+    assert(tick(&preview,300,380,94000,0,1050).phase==PHOTO_APPROACH && preview.photo.straight_locked);
+    assert(tick(&preview,390,475,94000,0,1050).reason==PHOTO_REASON_STRAIGHT_PASSED);
+
     RoutePlanState locked = lock_competition_straight();
     RoutePlanState st = locked;
     RoutePhotoInput in = input(200, 580, 90000, 0, 450);
@@ -455,10 +476,24 @@ static void test_straight_crossing_protection(void)
     out = route_plan_tick_photo(&st, &in);
     assert(out.mean_mm_s == 0 && st.step_idx == 1);
     out = tick(&st, 220, 580, 110000, 0, 0);
-    assert(out.mean_mm_s == 0 && st.step_idx == 1);
+    assert(out.mean_mm_s <= PHOTO_FALLBACK_MM_S && out.yaw_ref_mdeg_s < 0 && st.step_idx == 1);
     out = tick(&st, 710, 580, 90000, 0, 0);
     assert(out.phase == PHOTO_FAULT && out.reason == PHOTO_REASON_STRAIGHT_LIMIT && st.step_idx == 1);
 
+    st = locked;
+    in = input(220, 580, 66734, 0, 1100);
+    in.line_yaw_ref_mdeg_s = 60000;
+    out = route_plan_tick_photo(&st, &in);
+    assert(out.mean_mm_s > 0 && out.yaw_ref_mdeg_s > 0 && st.step_idx == 2);
+    st = locked;
+    in.line_yaw_ref_mdeg_s = -60000;
+    out = route_plan_tick_photo(&st, &in);
+    assert(out.yaw_ref_mdeg_s > 0 && st.step_idx == 1);
+    st = locked;
+    in.heading_mdeg = 55000;
+    in.line_yaw_ref_mdeg_s = 60000;
+    out = route_plan_tick_photo(&st, &in);
+    assert(out.mean_mm_s == 0 && out.yaw_ref_mdeg_s > 0 && st.step_idx == 1);
     st = locked;
     out = tick(&st, 200, 715, 90000, 0, 450);
     assert(out.phase == PHOTO_FAULT && out.reason == PHOTO_REASON_STRAIGHT_LIMIT && st.step_idx == 1);

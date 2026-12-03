@@ -87,8 +87,65 @@ static void tick(Vehicle *v)
     control_tick(v, fake_ms);
 }
 
+/* On-car first bend, frames 405 and 409. Drive the planner and the line
+ * watchdog together, without tick() supplying synthetic line timestamps. */
+static void test_exit_into_visible_junction(void)
+{
+    Vehicle v = {0};
+    int goals[2] = {0};
+    route_plan_init(&v.plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT, 0, 0);
+    v.route.phase = STRAIGHT;
+    v.photo_phase = v.plan.photo.phase = PHOTO_RECOVERY;
+    v.plan.photo.phase_start_ms = 6500;
+    v.plan.photo.phase_start_odo = 114885;
+    v.plan.photo.exit_heading_mdeg = 90000;
+    v.photo_start_ms = 3854;
+    v.photo_line_ms = 6063;
+    v.route.heading_mdeg = 84338;
+    v.photo_view = (RouteView){1, 67, 57, -1, -1, 33, 164, 61};
+    RoutePhotoObservation frame = {
+        .frame_seq = 405, .captured_ms = 6516, .uncertainty_ms = 7,
+        .capture_odo = 114885, .capture_heading_mdeg = 85161,
+        .junction = {.detected = 1, .cx = 54, .cy = 32, .ports = 7, .confidence = 80},
+        .junction_range_mm = 268, .junction_error_mm = 25, .junction_strong = 1
+    };
+    v.powered_odo_correction = 115000;
+    v.imu_ms = v.fresh_view_ms = 6530;
+    v.photo_view_ms = frame.captured_ms;
+    route_plan_submit_photo(&v.plan, &frame);
+    photo_control(&v, 6530, 2, goals);
+    assert(v.plan.photo.preview_count == 1 && v.plan.step_idx == 0 && v.photo_line_ms == 6063);
+
+    frame.frame_seq = 409;
+    frame.captured_ms = 6577;
+    frame.capture_odo = 117557;
+    frame.capture_heading_mdeg = 85270;
+    frame.junction.cx = 53;
+    frame.junction.cy = 40;
+    frame.junction_range_mm = 228;
+    frame.exit_far = 1;
+    frame.exit_heading_mdeg = 84555;
+    v.powered_odo_correction = 118183;
+    v.imu_ms = v.fresh_view_ms = 6585;
+    v.photo_view_ms = frame.captured_ms;
+    route_plan_submit_photo(&v.plan, &frame);
+    photo_control(&v, 6592, 2, goals);
+    assert(v.route.corners == 1 && v.plan.step_idx == 1 && v.photo_phase == PHOTO_APPROACH);
+    assert(v.photo_exit_confirmations == 1 && v.photo_reason == PHOTO_REASON_CANDIDATE);
+    photo_control(&v, 6594, 2, goals);
+    assert(v.route.phase != FAULT && v.photo_line_ms == 6577);
+
+    /* A live camera supplying no further line must still stop the car. */
+    v.photo_view.valid = 0;
+    v.fresh_view_ms = v.imu_ms = 7018;
+    photo_control(&v, 7018, 2, goals);
+    assert(v.route.phase == FAULT && v.route.fault == NO_LINE);
+}
+
 int main(void)
 {
+    test_exit_into_visible_junction();
+    cut = false;
     /* 1. 验证控制节拍计数、静置零偏标定、风机先起及看门狗超时切断 */
     Vehicle test = {0};
     test.next_tick = WHEEL_PERIOD_MS;
@@ -138,7 +195,7 @@ int main(void)
     assert(planned.route.phase == STRAIGHT && planned.route.fault == 0);
     assert(output[0] > 0 && output[1] > 0 && planned.target[0] > 0 && planned.target[1] > 0);
     /* 无段距先验时必须受 376 mm 相机视距物理制动上限约束，防止冲过第二弯制动窗 */
-    float room = .001f*(vision_ground_range_mm(PHOTO_PREVIEW_ROW)-PHOTO_RANGE_ERROR_MM) - car_model.radius;
+    float room = .001f*(376-PHOTO_RANGE_ERROR_MM) - car_model.radius;
     int sight = (int)(1000.f*vm_brake_envelope(room,0.f,vm_turn_speed(),.035f));
     assert(planned.photo_mean > 0 && planned.photo_mean <= sight);
 
@@ -156,14 +213,21 @@ int main(void)
     assert(planned.route.phase == APPROACH && planned.plan.photo.corner_frames == 1);
     assert(planned.photo_corner_sequence == 10);
 
-    planned.count[0] = mygo_mm_to_counts(49) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
-    planned.count[1] = mygo_mm_to_counts(49);
+    planned.count[0] = mygo_mm_to_counts(67) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
+    planned.count[1] = mygo_mm_to_counts(67);
     tick(&planned);
     candidate.cam_sequence = 11;
     candidate.observed_ms = fake_ms;
     candidate.junction.cy = 80;
     photo_accept_vision(&planned, &candidate, fake_ms);
     tick(&planned);
+    /* At row 80 the new mount still sees the corner 193 mm ahead of the axle. */
+    assert(planned.route.phase == APPROACH && planned.photo_corner_sequence == 11);
+    for(int mm=72; mm<=152 && planned.route.phase==APPROACH; mm+=5) {
+        planned.count[0]=mygo_mm_to_counts(mm)*LEFT_COUNTS_PER_REV/RIGHT_COUNTS_PER_REV;
+        planned.count[1]=mygo_mm_to_counts(mm);
+        tick(&planned);
+    }
     assert(planned.route.phase == PIVOT && planned.photo_corner_sequence == 11);
     assert(planned.route.turn_dir == 1 && planned.target[1] > planned.target[0]);
 

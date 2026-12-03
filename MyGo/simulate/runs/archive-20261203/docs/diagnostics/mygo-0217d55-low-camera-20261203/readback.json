@@ -1,0 +1,14 @@
+{
+  "chip": "0x5476852",
+  "result": "match",
+  "firmware_bytes": 88449,
+  "complete_program_bytes": 89184,
+  "sections": 16,
+  "hex_sha256": "3a8ee6756e04258744812981b57626a32ee88c5b47ae53d09540f2c5b644ae89",
+  "core_states": [
+    1,
+    1
+  ],
+  "wheel_pads": 0,
+  "fan_pad": 0
+}

@@ -11,8 +11,8 @@
 
 #include "control_math.h"
 #include "outer_lap_params.h"
-#define PHOTO_PREVIEW_ROW              16    /* 拐角/路口预检测起始行号（y=16 对应地面约 376 mm） */
-#define PHOTO_CONFIRM_ROW              24    /* 拐角强确认最小行号（y=24 对应地面约 311 mm） */
+#define PHOTO_PREVIEW_ROW              16    /* 拐角/路口预检测起始行号 */
+#define PHOTO_CONFIRM_ROW              24    /* 拐角强确认最小行号 */
 #define PHOTO_RANGE_ERROR_MM           25    /* 地面投影测距单边保守误差裕量 (mm) */
 #define PHOTO_CONFIRM_BAND_MM          150   /* 连续两帧确认弯口所需的物理确认带宽 (mm) */
 #define PHOTO_FALLBACK_MM_S            280   /* 无有效视觉流时退化为纯盲走兜底限速 (mm/s) */
@@ -100,10 +100,11 @@ static inline int vision_component_outer_rx(int y)
     return bound(vision_max_component_span(y) / 2 + 4, 16, 38);
 }
 
-/* PC 初始投影表。更改安装位置后使用实板标尺替换。 */
+/* Axle to ground feature, mm. Hand push 2026-12-03, rows 54..112.
+ * Beyond the measured band the far end retains the previous projection slope. */
 static inline int vision_ground_range_mm(int row)
 {
-    static const int range_mm[] = {550, 428, 342, 278, 228, 189, 156, 129, 107, 87, 70, 56, 44};
+    static const int range_mm[] = {664, 542, 456, 392, 342, 303, 260, 222, 193, 167, 148, 132, 117};
     row = bound(row, 0, 119);
     int bin = row / 10;
     return range_mm[bin] + (range_mm[bin + 1] - range_mm[bin]) * (row % 10) / (bin == 11 ? 9 : 10);

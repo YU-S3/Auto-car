@@ -1,0 +1,12 @@
+{
+  "used_field": 679,
+  "observed_ms": 10655,
+  "heading_at_capture_deg": 179.732,
+  "expected_left_mm": 10.670525315513549,
+  "detected_left_mm": 63.333333333333336,
+  "difference_mm": 52.662808017819785,
+  "acceptance_mm": 45,
+  "far_support_rows": 16,
+  "near_support_rows": 0,
+  "global_axis": 0
+}

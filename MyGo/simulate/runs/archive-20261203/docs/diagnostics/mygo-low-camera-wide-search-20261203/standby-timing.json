@@ -1,0 +1,26 @@
+[
+  {
+    "frames": 10415,
+    "missed_slots": 1720,
+    "max_tick_gap_ms": 25,
+    "last_tick": 159652,
+    "imu_ms": 159652,
+    "fan_duty": 0,
+    "vision_max": 502376,
+    "stm_ticks_per_ms": 100000,
+    "control_age_max_ms": 27,
+    "published": 10456
+  },
+  {
+    "frames": 10546,
+    "missed_slots": 1743,
+    "max_tick_gap_ms": 25,
+    "last_tick": 161660,
+    "imu_ms": 161662,
+    "fan_duty": 0,
+    "vision_max": 502376,
+    "stm_ticks_per_ms": 100000,
+    "control_age_max_ms": 27,
+    "published": 10588
+  }
+]

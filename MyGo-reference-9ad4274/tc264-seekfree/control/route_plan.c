@@ -285,6 +285,12 @@ static enum PhotoJunctionMatch photo_junction_match(const RouteStep *step,
     return PHOTO_JUNCTION_MATCH;
 }
 
+int route_photo_next_matches(const RoutePlanState *st,const RoutePhotoObservation *obs)
+{
+    return st->steps && st->step_idx+1 < st->count &&
+           photo_junction_match(&st->steps[st->step_idx+1],obs) == PHOTO_JUNCTION_MATCH;
+}
+
 /* At a plain crossing the same L/R mask can match two different roads. The
  * race card may explicitly request a repeat; otherwise avoid re-entering a
  * straight already traversed in this direction. These are onboard estimates. */
@@ -358,14 +364,26 @@ static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
             PHOTO_CORNER_AGREE_MM + (p->corner_error_mm + obs->junction_error_mm) / 2;
     if (match != PHOTO_JUNCTION_MATCH) {
         if (same_corner) {
-            /* A partial view near the bumper cannot undo a fresh, two-field
-             * match of this same site. Explicitly contradictory topology can. */
+            /* Preserve a recent paired observation when the next view is partial. */
             if (match == PHOTO_JUNCTION_UNCERTAIN && p->corner_frames >= 2 && p->corner_strong &&
                 photo_recent(in->now_ms,p->corner_capture_ms,p->corner_uncertainty_ms)) return;
-            /* 同一地面路口的拓扑变化使先前确认失效。证据不足时保留弯心供制动。 */
+            /* A contrary observation suspends turn permission while braking still uses the measured site. */
             p->corner_obscured = 1;
             p->alt_corner_frames = 0;
             if (match == PHOTO_JUNCTION_CONFLICT) {
+                if (step->action != ROUTE_STRAIGHT && p->corner_frames >= 2 && p->corner_strong) {
+                    int conflict = (obs->junction.ports & step->forbidden_ports) |
+                                  ((obs->junction.clear_ports & step->expected_ports) << 4);
+                    int repeated = p->conflict_ports == conflict && p->conflict_seq + 1u == obs->frame_seq;
+                    p->conflict_ports = conflict;
+                    p->conflict_seq = obs->frame_seq;
+                    if (!repeated) return;
+                    if (vm_travel_mm(p->corner_odo,in->odo)-p->corner_error_mm <=
+                        (int)lroundf(1000.f*car_model.radius)) {
+                        photo_phase(p,PHOTO_FAULT,PHOTO_REASON_TURN_CONFLICT,in);
+                        return;
+                    }
+                }
                 p->corner_frames = 0;
                 p->corner_strong = 0;
                 photo_phase(p, PHOTO_STRAIGHT, PHOTO_REASON_CANDIDATE_LOST, in);
@@ -374,10 +392,14 @@ static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
         return;
     }
     if (p->corner_obscured) {
-        p->corner_frames = 0;
-        p->corner_strong = 0;
+        if (!same_corner || !p->conflict_ports ||
+            !photo_recent(in->now_ms,p->corner_capture_ms,p->corner_uncertainty_ms)) {
+            p->corner_frames = 0;
+            p->corner_strong = 0;
+        }
         p->corner_obscured = 0;
     }
+    p->conflict_ports = 0;
     if (p->phase == PHOTO_STRAIGHT) {
         p->alt_corner_frames = 0;
         photo_phase(p, PHOTO_APPROACH, PHOTO_REASON_CANDIDATE, in);
@@ -435,6 +457,7 @@ static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int fro
     ++st->step_idx;
     p->completed_turns += from_turn;
     p->passed_straight = !from_turn;
+    p->conflict_ports = 0;
     p->passed_straight_odo = p->corner_odo;
     p->passed_straight_error_mm = p->corner_error_mm;
     p->straight_locked = 0;
@@ -459,6 +482,12 @@ static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int fro
     }
 }
 
+static int photo_heading_request(int error_mdeg, int yaw_mdeg_s)
+{
+    return bound(5 * (error_mdeg - yaw_mdeg_s * PHOTO_PREDICTION_MS / 1000),
+                 -125000, 125000);
+}
+
 static void photo_cross_straight(RoutePlanState *st, const RouteStep *step,
                                  const RoutePhotoInput *in, RoutePhotoCommand *out)
 {
@@ -473,12 +502,27 @@ static void photo_cross_straight(RoutePlanState *st, const RouteStep *step,
     }
 
     /* 路口框线淡出后仍需新鲜的循线观测和有效惯导，才允许继续移动或交接。 */
-    if (!in->line_valid || !in->yaw_valid || in->speed_mm_s < -50 ||
-        magnitude_i(wrap_heading_error_mdeg(in->heading_mdeg, p->reference_heading_mdeg)) >
-            PHOTO_EXIT_ANGLE_MDEG) {
+    if (!in->line_valid || !in->yaw_valid || in->speed_mm_s < -50) {
         out->mean_mm_s = 0;
         out->yaw_ref_mdeg_s = 0;
         return;
+    }
+    int error = wrap_heading_error_mdeg(p->reference_heading_mdeg, in->heading_mdeg);
+    if (magnitude_i(error) > PHOTO_EXIT_ANGLE_MDEG) {
+        int line_request = in->line_yaw_ref_mdeg_s;
+        int heading_request = photo_heading_request(error, in->yaw_mdeg_s);
+        out->mean_mm_s = lower_speed(out->mean_mm_s, (int)(1000.f*vm_turn_speed()));
+        out->yaw_ref_mdeg_s = bound(heading_request + bound(line_request,-45000,45000)/2,
+                                    -125000,125000);
+        /* A confirmed through-road may hand off while the car is correcting
+           toward it. A contrary line, or a heading outside the observation
+           envelope, must not advance the route counter. */
+        if (magnitude_i(error) > PHOTO_CAPTURE_HEADING_MDEG ||
+            (error > 0 ? line_request <= 0 : line_request >= 0)) {
+            out->mean_mm_s = magnitude_i(error) > PHOTO_CAPTURE_HEADING_MDEG ? 0 :
+                             lower_speed(out->mean_mm_s, PHOTO_FALLBACK_MM_S);
+            return;
+        }
     }
     /* Topology and heading establish a through-crossing. Speed is planned separately. */
     if (range <= PHOTO_STRAIGHT_HANDOFF_MM) {
@@ -501,10 +545,20 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
         return;
     }
     int local_travel = vm_travel_mm(in->odo, p->phase_start_odo);
+    /* A tee can be seen twice before its side arm drops out of the image.
+       Carry that measured site only while line, IMU, travel and heading agree.
+       Conflicting observations at the same site invalidate it upstream. */
+    int since_sighting = vm_travel_mm(in->odo, p->corner_capture_odo);
+    int carry_tee = step->action == ROUTE_STRAIGHT && confirmed &&
+        in->line_valid && in->yaw_valid && in->speed_mm_s >= -50 &&
+        magnitude_i(wrap_heading_error_mdeg(in->heading_mdeg,p->reference_heading_mdeg)) <= PHOTO_CAPTURE_HEADING_MDEG &&
+        since_sighting >= 0 && since_sighting <= PHOTO_CORNER_MAX_RANGE_MM &&
+        in->now_ms - p->corner_capture_ms < PHOTO_STRAIGHT_LIMIT_MS;
     if (local_travel < -8 || local_travel > PHOTO_APPROACH_LIMIT_MM ||
         in->now_ms - p->phase_start_ms >= PHOTO_APPROACH_LIMIT_MS ||
-        in->now_ms - p->corner_capture_ms > PHOTO_CORNER_HISTORY_MS || range_max < 0) {
-        if (confirmed && range_min <= (int)lroundf(1000.f*car_model.radius)) {
+        (!carry_tee && in->now_ms - p->corner_capture_ms > PHOTO_CORNER_HISTORY_MS) || range_max < 0) {
+        if ((confirmed || (p->conflict_ports && p->corner_frames>=2 && p->corner_strong)) &&
+            range_min <= (int)lroundf(1000.f*car_model.radius)) {
             photo_phase(p, PHOTO_FAULT, step->action == ROUTE_STRAIGHT ? PHOTO_REASON_STRAIGHT_LIMIT :
                         PHOTO_REASON_BRAKING_WINDOW, in);
         } else {
@@ -517,7 +571,7 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
         return;
     }
 
-    if (step->action == ROUTE_STRAIGHT && confirmed && fresh &&
+    if (step->action == ROUTE_STRAIGHT && confirmed && (fresh || carry_tee) &&
         range_max <= PHOTO_STRAIGHT_LOCK_RANGE_MM) {
         p->straight_locked = 1;
         p->phase_start_ms = in->now_ms;
@@ -567,12 +621,6 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
                                                   step->target_heading_mdeg, 0);
     st->executing_turn = 1;
     photo_phase(p, PHOTO_PIVOT, PHOTO_REASON_TURN_ENTER, in);
-}
-
-static int photo_heading_request(int error_mdeg, int yaw_mdeg_s)
-{
-    return bound(5 * (error_mdeg - yaw_mdeg_s * PHOTO_PREDICTION_MS / 1000),
-                 -125000, 125000);
 }
 
 static void photo_exit_observation(RoutePhotoState *p, const RoutePhotoInput *in,

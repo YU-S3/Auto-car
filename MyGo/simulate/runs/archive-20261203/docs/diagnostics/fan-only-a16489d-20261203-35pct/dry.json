@@ -1,0 +1,11 @@
+{
+  "mode": "dry",
+  "start_local": "2026-12-03T19:49:38.049031+08:00",
+  "samples": [],
+  "board_timed_cut_verified": true,
+  "end_local": "2026-12-03T19:49:38.278621+08:00",
+  "fan_compare_after": 0,
+  "fan_pin_after": false,
+  "wheels_off_after": true,
+  "trace_count_after": 674
+}

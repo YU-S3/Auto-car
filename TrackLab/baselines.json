@@ -120,5 +120,66 @@
         "trajectory_sha256": "41852d33ce7cf327572808de317d7383c6e069ebb85919ab9f645b7aecabac6c"
       }
     ]
+  },
+  "d8347a61cc505215c5757bdaa1b827ad366e19b7": {
+    "firmware": "a16489d94b033721a7d94ac891ebfadcdf6e3dac",
+    "archive": "20261203-181551-a16489d-photo-843785",
+    "results": [
+      {
+        "seed": 1,
+        "gates": 2,
+        "turns": 2,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 2,
+        "drive_s": 4.214,
+        "frames_sha256": "f56217c265c97c63ad26a16e18f7836ed3361849569f442c57a92485606fc2a5",
+        "trajectory_sha256": "8f0db3f582ad806c268906c1bb1df08850447af903768cafc631e968bfdd42d5"
+      },
+      {
+        "seed": 2,
+        "gates": 2,
+        "turns": 2,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 2,
+        "drive_s": 4.234,
+        "frames_sha256": "cd743d047545fe8f82507f2f2acd718a7d5e50fe8d45600f0f35be16df8717bd",
+        "trajectory_sha256": "23e1882b9fd1da22e2b02236f077151ceacb982bec1e1db7dd8893c0df3035f3"
+      },
+      {
+        "seed": 3,
+        "gates": 2,
+        "turns": 5,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 8,
+        "drive_s": 12.314,
+        "frames_sha256": "e7ec9c8efb1c23f47cbca23c35ec746346f24fcb4eeb3ef424eddcdcfcd3792f",
+        "trajectory_sha256": "27de78b7bf880756233b69d0690b93626417c47940a6171814c76a686e7557ee"
+      },
+      {
+        "seed": 4,
+        "gates": 2,
+        "turns": 2,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 2,
+        "drive_s": 4.254,
+        "frames_sha256": "ada69a0e1c8cb3212a5287c3449766b91d24610111835f0cb7640bb64debb175",
+        "trajectory_sha256": "2ba8afd75b11bc299592c121fd5de7f69edcc4e1bf23934f4c1a230399a71375"
+      },
+      {
+        "seed": 5,
+        "gates": 2,
+        "turns": 2,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 2,
+        "drive_s": 4.214,
+        "frames_sha256": "89398fc56dd3ef00d268b066a295dea4dcaf0cb220a8969c7feb553fb4631462",
+        "trajectory_sha256": "c513b893d2fb7411c36bc800373d558d828368432c6757c9ccfd4f7bfd220183"
+      }
+    ]
   }
 }

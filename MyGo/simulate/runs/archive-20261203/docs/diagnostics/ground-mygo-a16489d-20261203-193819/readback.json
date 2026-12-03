@@ -1,0 +1,89 @@
+{
+  "archive": "docs\\diagnostics\\ground-mygo-a16489d-20261203-193819",
+  "read_at_local": "2026-12-03T19:38:19.956471+08:00",
+  "count_before_after": [
+    674,
+    674,
+    674,
+    674
+  ],
+  "core_states": [
+    1,
+    1
+  ],
+  "s3_released": true,
+  "output_pad_levels": [
+    0,
+    0
+  ],
+  "photo_sha256": "c243e94a2fe0f5e11dfb19b5b7d6cbc963b2ca7c6c12ec57e361c6ff99c95cc3",
+  "data": {
+    "cpu0_shutdown": {
+      "address": "0x70000004",
+      "bytes": 4,
+      "sha256": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+      "identical": true
+    },
+    "vision_timing": {
+      "address": "0x700001fc",
+      "bytes": 432,
+      "sha256": "a5bc8a0d3ca94a54efe2407d45d840302f7bfd0c6db0ade76a81da2c9f54db42",
+      "identical": true
+    },
+    "vehicle": {
+      "address": "0x700003ac",
+      "bytes": 3260,
+      "sha256": "485d54cfa48de72b20671fecd4aa4ae9f75c249a5c1130bf472957df324643fd",
+      "identical": true
+    },
+    "trace": {
+      "address": "0x70001068",
+      "bytes": 4000,
+      "sha256": "39d92aa34859dada70e55dc7bf43d06b0a7b2d02c1f37ce6c585c5cbc62a251c",
+      "identical": true
+    },
+    "camera_stats": {
+      "address": "0x600007e0",
+      "bytes": 28,
+      "sha256": "48adefa5c76fa1fb994c52527bcd0beee537b2108d179be6d653bd32fd8d8587",
+      "identical": false,
+      "second_sha256": "9bbb30d38dcc615f23ef2918938b0f1d302d38d25480378860d771284cfb4d11"
+    },
+    "vision_worker": {
+      "address": "0x6000c5a0",
+      "bytes": 532,
+      "sha256": "385fb55e326a9fd3300c326dd7394b6176f1683d9c9ce907c27f1613e865aed6",
+      "identical": true
+    },
+    "last_page": {
+      "address": "0x60000014",
+      "bytes": 1,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+      "identical": true
+    },
+    "vision_mbox": {
+      "address": "0x700000bc",
+      "bytes": 320,
+      "sha256": "a5ac52c27a0b8959bf571a185493dda2a98da8a776552eb30a8bdec60f83001d",
+      "identical": true
+    },
+    "trace_count": {
+      "address": "0x70000008",
+      "bytes": 4,
+      "sha256": "fc4c6682122403b456cad512415b57275125f483805398899ee6ca16130ff7e1",
+      "identical": true
+    },
+    "next_frame": {
+      "address": "0x6000f4b4",
+      "bytes": 11520,
+      "sha256": "022f7553c4ff864aa4380176e42c32cfdca80f9178baf222497fe8105313f47c",
+      "identical": true
+    },
+    "frame": {
+      "address": "0x6000c7b4",
+      "bytes": 11520,
+      "sha256": "420f6bc681542317c9ffc23d980f3a19b7085dd9f5fd072af3ea61c2f7781b50",
+      "identical": true
+    }
+  }
+}

@@ -1,0 +1,9 @@
+field,view_valid,fit_valid,fit_near,fit_far,node,row,ports,clear_ports,confidence,cut_far,cut_mid,cut_near
+box(cx=44,cy=78,ports=3) box-accept 390.bin,1,1,44,43,1,78,3,4,75,168,160,164
+side-terminal 391.bin,1,1,44,42,1,76,7,0,85,128,100,164
+last-fallback 392.bin,1,1,44,43,0,-1,0,0,0,124,100,164
+side-terminal 393.bin,1,1,49,89,1,74,3,4,85,164,96,164
+box(cx=46,cy=96,ports=3) box-accept 394.bin,1,1,56,91,1,96,3,0,75,168,96,164
+axis-missing 395.bin,0,0,-1,-1,0,-1,0,0,0,168,92,164
+axis-missing 396.bin,0,0,-1,-1,0,-1,0,0,0,164,88,164
+last-fallback 397.bin,2,0,-1,-1,0,-1,0,0,0,168,84,164

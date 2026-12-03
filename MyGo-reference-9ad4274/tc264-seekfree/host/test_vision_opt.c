@@ -12,6 +12,7 @@
 #include "../control/outer_lap_params.h"
 #include "../control/route_plan.h"
 #include "../control/vision.h"
+#include "../control/vision_features.h"
 #include "../control/wheel_speed.h"
 
 /* ==================== 合成测试场景生成器 ==================== */
@@ -299,7 +300,26 @@ static void test_exit_stripe(void)
     ExitStripe exit = vision_exit_stripe(im, 68, 68);
     assert(exit.far_support >= 8 && exit.near_support == 0);
     assert(exit.far_x == 68 && exit.near_x == 68);
-    assert(vision_exit_stripe(im, 27, 27).far_support == 0);
+    exit = vision_exit_stripe(im, 27, 27);
+    assert(exit.global_axis && exit.far_support >= 24 && exit.far_x == 68 && !exit.near_support);
+
+    /* Search in both outside quarters from the normal tracking entry points. */
+    for (int col=8; col<=88; col+=80) {
+        draw_bg(im,45,40);
+        draw_line_seg(im,8,116,col,col,220);
+        for(int far_only=0;far_only<=1;far_only++) {
+            RouteView v=route_view_guided(im,far_only,0);
+            assert(v.valid && magnitude_i(v.far_x-col)<=2 && magnitude_i(v.near_x-col)<=2);
+        }
+        for(int mode=0;mode<8;mode++) {
+            RouteView observed={0};
+            int proof=vision_analyse(im,&observed,mode,0,0);
+            assert(observed.valid && magnitude_i(observed.far_x-col)<=2);
+            if(mode & FIND_EXIT)assert(proof==1);
+        }
+        exit=vision_exit_stripe(im,45,45);
+        assert(exit.global_axis && exit.near_support && magnitude_i(exit.far_x-col)<=2);
+    }
 
     /* 出弯捕获初段，外推得到的近端参考列允许落在图像边界之外 */
     draw_bg(im, 45, 40);

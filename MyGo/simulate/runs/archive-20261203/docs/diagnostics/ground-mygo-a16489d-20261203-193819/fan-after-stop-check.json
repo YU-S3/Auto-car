@@ -1,0 +1,38 @@
+{
+  "read_at": "2026-12-03T19:42:58.466741+08:00",
+  "samples": [
+    {
+      "trace_count": 674,
+      "tom_period": 6250,
+      "tom_compare": 0,
+      "tom_shadow_compare": 0,
+      "pad_high": false,
+      "pin_mode_byte": 128
+    },
+    {
+      "trace_count": 674,
+      "tom_period": 6250,
+      "tom_compare": 0,
+      "tom_shadow_compare": 0,
+      "pad_high": false,
+      "pin_mode_byte": 128
+    },
+    {
+      "trace_count": 674,
+      "tom_period": 6250,
+      "tom_compare": 0,
+      "tom_shadow_compare": 0,
+      "pad_high": false,
+      "pin_mode_byte": 128
+    },
+    {
+      "trace_count": 674,
+      "tom_period": 6250,
+      "tom_compare": 0,
+      "tom_shadow_compare": 0,
+      "pad_high": false,
+      "pin_mode_byte": 128
+    }
+  ],
+  "same_vehicle_state": true
+}

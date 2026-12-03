@@ -1,0 +1,86 @@
+{
+  "archive": "docs\\diagnostics\\ground-mygo-9ad4274-20261203-155242",
+  "count_before_after": [
+    405,
+    405,
+    405,
+    405
+  ],
+  "core_states": [
+    1,
+    1
+  ],
+  "s3_released": true,
+  "output_pad_levels": [
+    0,
+    0
+  ],
+  "data": {
+    "cpu0_shutdown": {
+      "address": "0x70000004",
+      "bytes": 4,
+      "sha256": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+      "identical": true
+    },
+    "vision_timing": {
+      "address": "0x700001f4",
+      "bytes": 432,
+      "sha256": "44884a75b65a8a6a0e00f76e6648cec4abc9d7864398e6b370f68daeb031bfc0",
+      "identical": true
+    },
+    "vehicle": {
+      "address": "0x700003a4",
+      "bytes": 3252,
+      "sha256": "822e1e63ddd0a16a1cee5033d81072812cf2128a43355df1aa878b487eadb77b",
+      "identical": true
+    },
+    "trace": {
+      "address": "0x70001058",
+      "bytes": 4000,
+      "sha256": "237713986110cc8aba8ece2ad2fa57a24f317170f9499db2691fbb5bf87fc51b",
+      "identical": true
+    },
+    "camera_stats": {
+      "address": "0x60000790",
+      "bytes": 28,
+      "sha256": "364f20d25cc35a53eeb842629069cedef76f39fd007be74a0854f8e37701ee26",
+      "identical": false
+    },
+    "vision_worker": {
+      "address": "0x6000c520",
+      "bytes": 532,
+      "sha256": "31d795334def7068a90b56c2b6564e5ab823a71bd80c52f28af05de17f4d35a0",
+      "identical": true
+    },
+    "last_page": {
+      "address": "0x60000014",
+      "bytes": 1,
+      "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+      "identical": true
+    },
+    "vision_mbox": {
+      "address": "0x700000bc",
+      "bytes": 312,
+      "sha256": "12177b3d4c04e511c80b09f902327fa98558f300179bb754ead67be9a9926cfe",
+      "identical": true
+    },
+    "trace_count": {
+      "address": "0x70000008",
+      "bytes": 4,
+      "sha256": "4ec77e65fa14ac47e31ca4c253f16e94ecc918544dc971fa235d3554d6ecd798",
+      "identical": true
+    },
+    "next_frame": {
+      "address": "0x6000f434",
+      "bytes": 11520,
+      "sha256": "bba6220522662f357b250d04649ffc2e415dd310fb6588becca0802d237a1849",
+      "identical": true
+    },
+    "frame": {
+      "address": "0x6000c734",
+      "bytes": 11520,
+      "sha256": "5da27a21852c803a6202960dd5666d26e019fa5c507c4ecb67786c5eedb6b6af",
+      "identical": true
+    }
+  }
+}

@@ -1,0 +1,7 @@
+AURIX Flasher Software Tool 3.1.0.0, built on 2026/9/1 15:05:13
+::Connected to device... [TC2x] TC26x 
+::Loading  HEX file ..........(Pass)
+::Checking firmware and address map .......... (Pass)
+::Generating the log file: D:/文杰杯/docs/diagnostics/mygo-far-tee-20261203/flasher.xml .......... (Pass)
+Overall time: 350 ms
+AURIXFlasher Exit Status: Fail
