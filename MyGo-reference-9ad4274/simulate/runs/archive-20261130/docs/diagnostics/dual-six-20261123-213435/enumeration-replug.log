@@ -1,0 +1,10 @@
+initialize 0 Infineon Technologies
+servers 1 rc 0
+server UDAS DAS JDS TriBoard TC3XX V2.0 TBBWIIW4
+open server 0
+systems 1 rc 0
+sys 'Real HW' '' '' ''
+devices 1 rc 0
+device TC26xED cores 2 rc 0
+core Core 0: CPU0 TriCore 1.6E 12042242
+core Core 1: CPU1 TriCore 1.6P 12632082

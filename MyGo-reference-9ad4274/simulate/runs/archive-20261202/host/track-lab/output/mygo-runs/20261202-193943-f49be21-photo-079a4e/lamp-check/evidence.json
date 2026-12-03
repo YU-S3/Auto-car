@@ -1,0 +1,1903 @@
+{
+  "1": {
+    "fixed_frames": [
+      {
+        "frame": 283,
+        "archive_ports": 3,
+        "archive_row": 18,
+        "at_pose_m": [
+          -0.09583208490257578,
+          1.5019697464469435
+        ],
+        "original_probe": [
+          3,
+          32,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          32,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          3,
+          32,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "pixels_changed": 1940,
+        "phase": 0
+      },
+      {
+        "frame": 287,
+        "archive_ports": 7,
+        "archive_row": 82,
+        "at_pose_m": [
+          -0.09224279191071968,
+          1.5849527453980126
+        ],
+        "original_probe": [
+          7,
+          30,
+          82,
+          100,
+          0,
+          82,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          29,
+          30,
+          75,
+          0,
+          30,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          30,
+          82,
+          100,
+          0,
+          82,
+          -1
+        ],
+        "pixels_changed": 1336,
+        "phase": 1
+      },
+      {
+        "frame": 288,
+        "archive_ports": 7,
+        "archive_row": 92,
+        "at_pose_m": [
+          -0.09129085701647102,
+          1.6038109650606034
+        ],
+        "original_probe": [
+          7,
+          28,
+          92,
+          100,
+          0,
+          92,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          29,
+          32,
+          75,
+          0,
+          32,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          28,
+          92,
+          100,
+          0,
+          92,
+          -1
+        ],
+        "pixels_changed": 1096,
+        "phase": 1
+      }
+    ],
+    "ablation_turns": [
+      {
+        "step": 0,
+        "ms": 3866,
+        "x": 0.11960965951723496,
+        "y": 0.005596365032458371
+      },
+      {
+        "step": 1,
+        "ms": 5922,
+        "x": -0.08207924468129459,
+        "y": 1.7529136983722047
+      },
+      {
+        "step": 2,
+        "ms": 7042,
+        "x": 0.709883135038295,
+        "y": 1.96266101821693
+      },
+      {
+        "step": 3,
+        "ms": 7902,
+        "x": 0.9053841771672454,
+        "y": 1.5030376359710458
+      }
+    ],
+    "ablation_fault": 4
+  },
+  "2": {
+    "fixed_frames": [
+      {
+        "frame": 279,
+        "archive_ports": 3,
+        "archive_row": 18,
+        "at_pose_m": [
+          -0.07484018260145396,
+          1.511271146523429
+        ],
+        "original_probe": [
+          3,
+          37,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          35,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          3,
+          37,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "pixels_changed": 2184,
+        "phase": 0
+      },
+      {
+        "frame": 283,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          -0.07091926128600833,
+          1.5941376419136788
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          5,
+          86,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          33,
+          30,
+          75,
+          0,
+          30,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          5,
+          86,
+          -1
+        ],
+        "pixels_changed": 1346,
+        "phase": 1
+      },
+      {
+        "frame": 284,
+        "archive_ports": 7,
+        "archive_row": 96,
+        "at_pose_m": [
+          -0.06992798753988379,
+          1.6128145907569413
+        ],
+        "original_probe": [
+          7,
+          30,
+          96,
+          100,
+          0,
+          96,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          34,
+          34,
+          75,
+          0,
+          34,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          30,
+          96,
+          100,
+          0,
+          96,
+          -1
+        ],
+        "pixels_changed": 996,
+        "phase": 1
+      }
+    ],
+    "ablation_turns": [
+      {
+        "step": 0,
+        "ms": 3840,
+        "x": 0.11917312623262856,
+        "y": 0.07460873884840968
+      },
+      {
+        "step": 1,
+        "ms": 5836,
+        "x": -0.06112318118182542,
+        "y": 1.7549759219413479
+      },
+      {
+        "step": 2,
+        "ms": 6936,
+        "x": 0.7088784282434403,
+        "y": 1.9599128940132242
+      },
+      {
+        "step": 3,
+        "ms": 8186,
+        "x": 0.9291304645293038,
+        "y": 1.1812983925509597
+      },
+      {
+        "step": 4,
+        "ms": 9600,
+        "x": 1.9173678163938728,
+        "y": 0.9964327309509812
+      },
+      {
+        "step": 5,
+        "ms": 10842,
+        "x": 2.0973661664488237,
+        "y": 0.12158741715612247
+      },
+      {
+        "step": 6,
+        "ms": 13402,
+        "x": 0.11155835316456533,
+        "y": -0.037944203432272006
+      },
+      {
+        "step": 7,
+        "ms": 15688,
+        "x": -0.09200398484033714,
+        "y": 1.7545895142516739
+      },
+      {
+        "step": 8,
+        "ms": 16816,
+        "x": 0.7073058099774776,
+        "y": 1.9508845107270176
+      },
+      {
+        "step": 9,
+        "ms": 17642,
+        "x": 0.9000807489779323,
+        "y": 1.5081853938329193
+      }
+    ],
+    "ablation_fault": 4
+  },
+  "3": {
+    "fixed_frames": [
+      {
+        "frame": 283,
+        "archive_ports": 3,
+        "archive_row": 18,
+        "at_pose_m": [
+          -0.0956665202874349,
+          1.51140097565668
+        ],
+        "original_probe": [
+          3,
+          32,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          31,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          3,
+          32,
+          18,
+          75,
+          0,
+          18,
+          -1
+        ],
+        "pixels_changed": 1878,
+        "phase": 0
+      },
+      {
+        "frame": 287,
+        "archive_ports": 7,
+        "archive_row": 86,
+        "at_pose_m": [
+          -0.09293404748634605,
+          1.5939199881674515
+        ],
+        "original_probe": [
+          7,
+          27,
+          86,
+          100,
+          0,
+          86,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          27,
+          32,
+          75,
+          0,
+          32,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          27,
+          86,
+          100,
+          0,
+          86,
+          -1
+        ],
+        "pixels_changed": 1224,
+        "phase": 1
+      },
+      {
+        "frame": 288,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          -0.09220383459359538,
+          1.6121983117209222
+        ],
+        "original_probe": [
+          7,
+          24,
+          96,
+          100,
+          0,
+          96,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          28,
+          34,
+          75,
+          0,
+          34,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          24,
+          96,
+          100,
+          0,
+          96,
+          -1
+        ],
+        "pixels_changed": 870,
+        "phase": 2
+      }
+    ],
+    "ablation_turns": [
+      {
+        "step": 0,
+        "ms": 3866,
+        "x": 0.11964082551938213,
+        "y": 0.02474015542607236
+      },
+      {
+        "step": 1,
+        "ms": 5912,
+        "x": -0.08553046156181779,
+        "y": 1.7509413229215476
+      },
+      {
+        "step": 2,
+        "ms": 7030,
+        "x": 0.7019064395249606,
+        "y": 1.9655064982705688
+      },
+      {
+        "step": 3,
+        "ms": 7862,
+        "x": 0.895478777492328,
+        "y": 1.5288507765618888
+      }
+    ],
+    "ablation_fault": 4
+  },
+  "4": {
+    "fixed_frames": [
+      {
+        "frame": 282,
+        "archive_ports": 3,
+        "archive_row": 16,
+        "at_pose_m": [
+          -0.08052058804934743,
+          1.4987197373105952
+        ],
+        "original_probe": [
+          3,
+          32,
+          16,
+          75,
+          0,
+          16,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          35,
+          16,
+          75,
+          0,
+          16,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          3,
+          32,
+          16,
+          75,
+          0,
+          16,
+          -1
+        ],
+        "pixels_changed": 2122,
+        "phase": 0
+      },
+      {
+        "frame": 285,
+        "archive_ports": 7,
+        "archive_row": 72,
+        "at_pose_m": [
+          -0.07746087642076696,
+          1.562440268893078
+        ],
+        "original_probe": [
+          7,
+          32,
+          72,
+          100,
+          0,
+          72,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          34,
+          26,
+          75,
+          0,
+          26,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          32,
+          72,
+          100,
+          0,
+          72,
+          -1
+        ],
+        "pixels_changed": 1556,
+        "phase": 1
+      },
+      {
+        "frame": 287,
+        "archive_ports": 7,
+        "archive_row": 90,
+        "at_pose_m": [
+          -0.0752921480825624,
+          1.602018324038303
+        ],
+        "original_probe": [
+          7,
+          32,
+          90,
+          100,
+          0,
+          90,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          32,
+          32,
+          75,
+          0,
+          32,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          7,
+          32,
+          90,
+          100,
+          0,
+          90,
+          -1
+        ],
+        "pixels_changed": 1235,
+        "phase": 1
+      }
+    ],
+    "ablation_turns": [
+      {
+        "step": 0,
+        "ms": 3856,
+        "x": 0.1184236746894069,
+        "y": 0.03158044696126597
+      },
+      {
+        "step": 1,
+        "ms": 5902,
+        "x": -0.06520967803869938,
+        "y": 1.7511014934830424
+      },
+      {
+        "step": 2,
+        "ms": 7004,
+        "x": 0.7085580597660208,
+        "y": 1.9605074448848439
+      },
+      {
+        "step": 3,
+        "ms": 7802,
+        "x": 0.9027624885874092,
+        "y": 1.5418988767053539
+      }
+    ],
+    "ablation_fault": 4
+  },
+  "5": {
+    "fixed_frames": [
+      {
+        "frame": 493,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.0152880069993846,
+          0.8860118326614326
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 494,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.0194455886102567,
+          0.873740847675739
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 495,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.023141187916154,
+          0.8614046022953261
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          26
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          26
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          26
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 496,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.02643729575857,
+          0.84898464572529
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 497,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.0293812320626756,
+          0.8364791810050733
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 498,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.0320113826918247,
+          0.8238963107687591
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 499,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.0343623626756413,
+          0.8112367302716459
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 500,
+        "archive_ports": 0,
+        "archive_row": 0,
+        "at_pose_m": [
+          2.036460728317965,
+          0.798520700296081
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          35
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          35
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          35
+        ],
+        "pixels_changed": 0,
+        "phase": 2
+      },
+      {
+        "frame": 501,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0383343752677345,
+          0.7857497448553995
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 3
+      },
+      {
+        "frame": 502,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0400002420996155,
+          0.7729856789804381
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 3
+      },
+      {
+        "frame": 503,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0415151790629205,
+          0.7603714736936571
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          43
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          43
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          43
+        ],
+        "pixels_changed": 0,
+        "phase": 3
+      },
+      {
+        "frame": 504,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.042933416562317,
+          0.7481935355931346
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 3
+      },
+      {
+        "frame": 505,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.044229048916583,
+          0.7368415758006402
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 3
+      },
+      {
+        "frame": 506,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.045478960941381,
+          0.7257435611131253
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 507,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.046775029665849,
+          0.714245742708313
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          57
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          57
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          57
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 508,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.048152110321521,
+          0.7021446336535256
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          61
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          61
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          61
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 509,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0496149861892143,
+          0.6893079674511234
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          66
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          66
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          66
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 510,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0511371180280165,
+          0.6756429769424179
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          78,
+          71
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          78,
+          71
+        ],
+        "diode_veto_bypassed": [
+          3,
+          37,
+          78,
+          75,
+          0,
+          78,
+          71
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 511,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0526827828711176,
+          0.6610867490647632
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          84,
+          78
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          84,
+          78
+        ],
+        "diode_veto_bypassed": [
+          7,
+          37,
+          84,
+          100,
+          0,
+          84,
+          78
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 512,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0542490014297363,
+          0.6456066484645928
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          94,
+          85
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          94,
+          85
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          5,
+          94,
+          85
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 513,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.055871685245238,
+          0.6291862485241136
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          96,
+          95
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          4,
+          96,
+          95
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          5,
+          96,
+          95
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 514,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.05758016229097,
+          0.6118083572124551
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          106
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          106
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          106
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 515,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0593677699036532,
+          0.593458561594606
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 516,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0612167581284577,
+          0.574125621417101
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 517,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0631261101558063,
+          0.5538618774619807
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 518,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.065081785520573,
+          0.5331273998167225
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 519,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.067074043999524,
+          0.5122807594563041
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 520,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.0690704583447888,
+          0.4914342920999856
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 521,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.071007505130351,
+          0.47060824477067
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 522,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.07283684744276,
+          0.44980188176141
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 523,
+        "archive_ports": 0,
+        "archive_row": -1,
+        "at_pose_m": [
+          2.074565778179646,
+          0.4290090196339492
+        ],
+        "original_probe": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "lamp_as_line": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          0,
+          -1,
+          -1,
+          0,
+          3,
+          -1,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 525,
+        "archive_ports": 3,
+        "archive_row": 16,
+        "at_pose_m": [
+          2.0778074660611057,
+          0.38742365841666915
+        ],
+        "original_probe": [
+          3,
+          34,
+          16,
+          75,
+          0,
+          16,
+          -1
+        ],
+        "lamp_as_line": [
+          3,
+          34,
+          16,
+          75,
+          0,
+          16,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          3,
+          34,
+          16,
+          75,
+          0,
+          16,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 0
+      },
+      {
+        "frame": 540,
+        "archive_ports": 11,
+        "archive_row": 72,
+        "at_pose_m": [
+          2.0915168397294477,
+          0.13296469666262656
+        ],
+        "original_probe": [
+          11,
+          29,
+          72,
+          75,
+          0,
+          72,
+          -1
+        ],
+        "lamp_as_line": [
+          11,
+          29,
+          72,
+          75,
+          0,
+          72,
+          -1
+        ],
+        "diode_veto_bypassed": [
+          11,
+          29,
+          72,
+          75,
+          0,
+          72,
+          -1
+        ],
+        "pixels_changed": 0,
+        "phase": 1
+      }
+    ],
+    "ablation_turns": [
+      {
+        "step": 0,
+        "ms": 3862,
+        "x": 0.11653327749264741,
+        "y": 0.11481782399459257
+      },
+      {
+        "step": 1,
+        "ms": 5806,
+        "x": -0.04665499531767392,
+        "y": 1.7467359755053884
+      },
+      {
+        "step": 2,
+        "ms": 6886,
+        "x": 0.7039987886208087,
+        "y": 1.9497506784703118
+      },
+      {
+        "step": 3,
+        "ms": 7642,
+        "x": 0.899304052548469,
+        "y": 1.5060799541587004
+      }
+    ],
+    "ablation_fault": 4
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "camera/branch": {
+    "none": 7
+  },
+  "camera/turn": {
+    "none": 5
+  },
+  "camera/diode": {
+    "diode": 6
+  },
+  "stop/late_first": {
+    "none": 1
+  },
+  "stop/late_second": {
+    "none": 1
+  },
+  "stop/exit_second": {
+    "none": 1
+  },
+  "map/TL": {
+    "none": 11
+  },
+  "map/BL": {
+    "unknown": 1,
+    "none": 10
+  },
+  "map/BR": {
+    "unknown": 1,
+    "none": 10
+  },
+  "map/TR": {
+    "none": 11
+  },
+  "map/left lamp": {
+    "diode": 1,
+    "lamp": 7,
+    "none": 3
+  },
+  "map/left junction": {
+    "diode": 7,
+    "unknown": 3,
+    "none": 1
+  },
+  "map/bottom capacitor": {
+    "capacitor": 7,
+    "none": 4
+  },
+  "map/bottom branch": {
+    "unknown": 2,
+    "none": 9
+  },
+  "map/right switch": {
+    "switch": 7,
+    "unknown": 4
+  },
+  "map/top branch": {
+    "unknown": 1,
+    "none": 10
+  },
+  "map/top diode": {
+    "diode": 8,
+    "none": 2,
+    "unknown": 1
+  },
+  "map/right battery": {
+    "battery": 7,
+    "unknown": 3,
+    "none": 1
+  },
+  "map/right lamp": {
+    "lamp": 7,
+    "none": 4
+  },
+  "map/bottom diode": {
+    "none": 3,
+    "diode": 7,
+    "unknown": 1
+  },
+  "map/top resistor": {
+    "resistor": 9,
+    "none": 2
+  }
+}

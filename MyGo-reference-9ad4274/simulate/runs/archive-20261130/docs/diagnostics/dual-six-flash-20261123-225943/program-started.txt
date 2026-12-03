@@ -1,0 +1,1 @@
+D:\文杰杯\hardware-drivers\AURIX-Flasher-3.1.0\app\AURIXFlasher.exe -hex D:\文杰杯\hardware-diagnostics\dual-wheel-sequence\wheel.hex -id 0 -connect 0 -erase off -prog on -ver on -ucb off -start off -log D:\文杰杯\docs\diagnostics\dual-six-flash-20261123-225943\flasher.xml

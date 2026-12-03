@@ -1,0 +1,14 @@
+monitor and stationary outputs verified [1, 3] [0, 0] monitor frames 8709
+cores unchanged 1 3
+RAM backup verified 0x60004000 96576 24ee24bfb906993f77f1c3bca94470f09231c22a1b706b5e30bdc85a1ebee510
+capture diagnostics 0x2 0x211c04 0x82a1c05 0x2 0x4 0x6001b930 0x6001b701 0x53e7f 0x0 0x0
+stop status 0x0 0x4 0x6001b940 0x6001b701 0x53e7f DMA errors 0x0 0x0
+capture offsets [0, 9604, 21823, 34039, 46256, 58476, 70696, 82911, 95128, '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701', '0x6001b701'] end 0x6001b701
+stored camera stream 96000 bytes D:\ÎÄ½Ü±­\docs\diagnostics\track-marks-20261124-153825
+Selected VSYNC interval for offline row verification 0x60006584 0x6000953f offsets 9604 21823
+independent DAP frame read verified a5387db0c4b94b90dad9cfc06be534b7acf9b9c730b54f411dab5c87c0d55c00
+DMA and ERU released
+RAM restored and byte-verified
+Original sensor read mode restored 0x300
+motor and fan input levels 0 0 monitor frames 8769
+final core states 1 3

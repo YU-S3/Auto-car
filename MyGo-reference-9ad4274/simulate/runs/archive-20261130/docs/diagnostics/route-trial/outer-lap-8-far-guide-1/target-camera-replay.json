@@ -1,0 +1,106 @@
+{
+  "stop": {
+    "input_sha256": "136c21c689f60dac27625925bbf02b2c9a5687bd5c2936700d081667e031e047",
+    "icon": 7,
+    "paired": 1,
+    "valid": 1,
+    "near_x": 14,
+    "far_x": 22,
+    "support": 61,
+    "stm_ticks": 799366,
+    "ms_50MHz": 15.98732
+  },
+  "branch": {
+    "input_sha256": "86dc5ae4ec99e3668aa5fe47233d32e34d99791156edc066aa9feec689909f46",
+    "icon": 0,
+    "paired": 0,
+    "valid": 1,
+    "near_x": 47,
+    "far_x": 46,
+    "support": 51,
+    "stm_ticks": 870081,
+    "ms_50MHz": 17.40162
+  },
+  "turn": {
+    "input_sha256": "147c8967fecba0573c9a0473e48621b3f9c0463f19bd039fa2b3d9b9019de725",
+    "icon": 0,
+    "paired": 0,
+    "valid": 1,
+    "near_x": 45,
+    "far_x": 45,
+    "support": 45,
+    "stm_ticks": 830892,
+    "ms_50MHz": 16.61784
+  },
+  "diode": {
+    "input_sha256": "5f6d5a06003b240bc3fc4f99c7f3d75c627e3e47da4969b58b6fb55f6930e4c0",
+    "icon": 2,
+    "paired": 0,
+    "valid": 1,
+    "near_x": 46,
+    "far_x": 45,
+    "support": 58,
+    "stm_ticks": 985177,
+    "ms_50MHz": 19.70354
+  },
+  "blank": {
+    "input_sha256": "2ddbd07ddfda5d4f9b1c44c8ff16f7e38027d275af6bf57f317b136060d695a9",
+    "icon": 0,
+    "paired": 0,
+    "valid": 0,
+    "near_x": 48,
+    "far_x": 48,
+    "support": 0,
+    "stm_ticks": 791419,
+    "ms_50MHz": 15.82838
+  },
+  "third-field-1": {
+    "input_sha256": "6ff687441b95020007072a69ae1811364d6b16f74ed64f24afb3c0beeadd6801",
+    "icon": 7,
+    "paired": 2,
+    "valid": 1,
+    "near_x": 51,
+    "far_x": 50,
+    "support": 52,
+    "stm_ticks": 945430,
+    "ms_50MHz": 18.9086
+  },
+  "third-field-2": {
+    "input_sha256": "0db8f4e1e335576601481426ac1d9d0f0e44853c6bea3044dc9238c2c3fe3dd0",
+    "icon": 0,
+    "paired": 2,
+    "valid": 1,
+    "near_x": 50,
+    "far_x": 50,
+    "support": 52,
+    "stm_ticks": 918605,
+    "ms_50MHz": 18.3721
+  },
+  "no-far-stem": {
+    "input_sha256": "3457200dc4c70ae879ccb412a26222075173640d62c875ae14a3388d9e4c76d4",
+    "icon": 0,
+    "paired": 0,
+    "valid": 1,
+    "near_x": 31,
+    "far_x": 44,
+    "support": 52,
+    "stm_ticks": 930667,
+    "ms_50MHz": 18.61334
+  },
+  "decision_replay": {
+    "third-field-2": {
+      "phase": 1,
+      "fault": 0,
+      "corners": 3,
+      "left_target_mrps": 3006,
+      "right_target_mrps": 3148
+    },
+    "no-far-stem": {
+      "phase": 6,
+      "fault": 6,
+      "corners": 2,
+      "left_target_mrps": 0,
+      "right_target_mrps": 0
+    }
+  }
+}

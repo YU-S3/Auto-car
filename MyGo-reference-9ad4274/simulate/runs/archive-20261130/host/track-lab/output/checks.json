@@ -1,0 +1,491 @@
+{
+  "recordings": [
+    {
+      "name": "outer-lap-cruise-8-1-run3",
+      "samples": 396,
+      "gaps": [
+        [
+          4.14275674,
+          15.5442078
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-cruise-8-1-run2",
+      "samples": 398,
+      "gaps": [
+        [
+          4.15234728,
+          9.38218888
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-cruise-8-1-run1",
+      "samples": 387,
+      "gaps": [
+        [
+          4.14998508,
+          4.93486602
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-8-tight-arc-1-run1",
+      "samples": 167,
+      "gaps": []
+    },
+    {
+      "name": "fan35-new-battery",
+      "samples": 384,
+      "gaps": [
+        [
+          4.36818248,
+          8.33688054
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-8-1-run1",
+      "samples": 299,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-arc-1-run1",
+      "samples": 312,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-components-1-run1",
+      "samples": 25,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-components-1-run2",
+      "samples": 170,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-contour-1-run1",
+      "samples": 395,
+      "gaps": [
+        [
+          4.13040026,
+          13.30526564
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-8-entry-1-run1",
+      "samples": 381,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-exit-1-run1",
+      "samples": 116,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-far-exit-1-run1",
+      "samples": 171,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-8-far-guide-1-read1",
+      "samples": 392,
+      "gaps": [
+        [
+          4.16486082,
+          7.8699754
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-8-preview-1-run1",
+      "samples": 326,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-aligned-line-1-run1",
+      "samples": 394,
+      "gaps": [
+        [
+          4.101414,
+          18.98123312
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-compact-turn-1-run1",
+      "samples": 393,
+      "gaps": [
+        [
+          4.11454398,
+          24.81523884
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-continuity-1-run1",
+      "samples": 397,
+      "gaps": []
+    },
+    {
+      "name": "outer-lap-gap-smooth-1-run1",
+      "samples": 384,
+      "gaps": [
+        [
+          4.10502464,
+          27.56989762
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-measured-guide-1-run1",
+      "samples": 448,
+      "gaps": [
+        [
+          4.01065396,
+          35.60048274
+        ],
+        [
+          43.6909738,
+          51.56582312
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-upper-fit-1-run1",
+      "samples": 394,
+      "gaps": [
+        [
+          4.13606174,
+          27.54082674
+        ]
+      ]
+    },
+    {
+      "name": "outer-lap-upper-guide-1-run1",
+      "samples": 385,
+      "gaps": []
+    }
+  ],
+  "wheel_model": {
+    "modes": {
+      "rolling": [
+        {
+          "tau": 0.23,
+          "dead": 0.051000000000000004,
+          "gain": 234.32104486682374,
+          "train": 5281,
+          "held": 412,
+          "mae": 0.33598938756781366,
+          "persistence": 0.46059951456310677
+        },
+        {
+          "tau": 0.21000000000000002,
+          "dead": 0.051000000000000004,
+          "gain": 212.0243972667634,
+          "train": 5281,
+          "held": 412,
+          "mae": 0.446807416091872,
+          "persistence": 0.5645558252427184
+        }
+      ],
+      "turning": [
+        {
+          "tau": 0.12,
+          "dead": 0.084,
+          "gain": 240.0,
+          "train": 750,
+          "held": 102,
+          "mae": 0.71944299610167,
+          "persistence": 0.7868529411764704
+        },
+        {
+          "tau": 0.11000000000000001,
+          "dead": 0.051000000000000004,
+          "gain": 146.4355261426443,
+          "train": 750,
+          "held": 102,
+          "mae": 0.6329779340104883,
+          "persistence": 1.0275
+        }
+      ]
+    },
+    "training": [
+      "outer-lap-cruise-8-1-run2",
+      "outer-lap-cruise-8-1-run1",
+      "fan35-new-battery",
+      "outer-lap-8-1-run1",
+      "outer-lap-8-arc-1-run1",
+      "outer-lap-8-components-1-run1",
+      "outer-lap-8-components-1-run2",
+      "outer-lap-8-contour-1-run1",
+      "outer-lap-8-entry-1-run1",
+      "outer-lap-8-exit-1-run1",
+      "outer-lap-8-far-exit-1-run1",
+      "outer-lap-8-far-guide-1-read1",
+      "outer-lap-8-preview-1-run1",
+      "outer-lap-aligned-line-1-run1",
+      "outer-lap-compact-turn-1-run1",
+      "outer-lap-continuity-1-run1",
+      "outer-lap-gap-smooth-1-run1",
+      "outer-lap-measured-guide-1-run1",
+      "outer-lap-upper-fit-1-run1",
+      "outer-lap-upper-guide-1-run1"
+    ],
+    "held": [
+      "outer-lap-cruise-8-1-run3",
+      "outer-lap-8-tight-arc-1-run1"
+    ]
+  },
+  "video_prediction": [
+    {
+      "t": 3.3432000800000004,
+      "videoTime": 4.8,
+      "x": 0.149,
+      "y": 0.029,
+      "modelError": 0.0,
+      "odomError": 0.0
+    },
+    {
+      "t": 4.54320008,
+      "videoTime": 6.0,
+      "x": -0.09624702071888923,
+      "y": 0.07990830407021322,
+      "modelError": 0.07036608483823643,
+      "odomError": 0.03656076957389037
+    },
+    {
+      "t": 4.94320008,
+      "videoTime": 6.4,
+      "x": -0.09050809360041667,
+      "y": 0.14617140292261557,
+      "modelError": 0.04659560211063579,
+      "odomError": 0.038896021709381945
+    },
+    {
+      "t": 5.343200080000001,
+      "videoTime": 6.8,
+      "x": -0.02723785999141648,
+      "y": 0.18233235986140017,
+      "modelError": 0.03213529581426061,
+      "odomError": 0.050226936910446975
+    }
+  ],
+  "field_replays": [
+    {
+      "run": 2,
+      "near": 78,
+      "far": 70,
+      "nextNear": 80,
+      "nextFar": 73,
+      "recordFault": 6,
+      "phase": 1,
+      "corners": 3,
+      "missingSecondFault": 6
+    },
+    {
+      "run": 3,
+      "near": 50,
+      "far": 48,
+      "nextNear": 50,
+      "nextFar": 48,
+      "recordFault": 6,
+      "phase": 1,
+      "corners": 3,
+      "missingSecondFault": 6
+    }
+  ],
+  "simulated": [
+    {
+      "case": "标称工况",
+      "outcome": "故障 6",
+      "last": {
+        "t": 12.155,
+        "x": 0.09857609246993418,
+        "y": 1.6405281975485229,
+        "h": 0.04092214652105545,
+        "dist": 3.5998870842391235,
+        "counts": [
+          187190,
+          222520
+        ],
+        "l": 1.1458933548648518,
+        "r": 2.0306511340095166,
+        "yaw": 25.79505074407685,
+        "phase": 6,
+        "fault": 6,
+        "corners": 1,
+        "valid": 0,
+        "near": 48,
+        "far": 48,
+        "support": 0,
+        "miss": 0,
+        "frame": 143,
+        "pl": 0.0,
+        "pr": 0.0,
+        "fan": 0.0,
+        "volts": 8.3148,
+        "seg": 0,
+        "target": [
+          0.0,
+          0.0
+        ],
+        "cut": 256,
+        "tile": 142
+      }
+    },
+    {
+      "case": "实测帧间隔",
+      "outcome": "故障 4",
+      "last": {
+        "t": 5.77,
+        "x": 0.02592416964284194,
+        "y": -0.020303697159764385,
+        "h": 3.2108294703824973,
+        "dist": 1.826157863774139,
+        "counts": [
+          101416,
+          106089
+        ],
+        "l": 1.4036155465556288,
+        "r": 1.2970417436273203,
+        "yaw": -3.1071517191774465,
+        "phase": 6,
+        "fault": 4,
+        "corners": 0,
+        "valid": 0,
+        "near": 48,
+        "far": 48,
+        "support": 2,
+        "miss": 4,
+        "frame": 63,
+        "pl": 0.0,
+        "pr": 0.0,
+        "fan": 0.0,
+        "volts": 8.438,
+        "seg": 0,
+        "target": [
+          0.0,
+          0.0
+        ],
+        "cut": 76,
+        "tile": 62
+      }
+    },
+    {
+      "case": "电压跌落",
+      "outcome": "故障 2",
+      "last": {
+        "t": 3.0,
+        "x": 1.6483416890056939,
+        "y": 0.01807858452746951,
+        "h": 3.1309439579431984,
+        "dist": 0.20286958049880927,
+        "counts": [
+          11194,
+          11861
+        ],
+        "l": 5.79424880473608,
+        "r": 5.7826612221484295,
+        "yaw": -0.3378351543160099,
+        "phase": 6,
+        "fault": 2,
+        "corners": 0,
+        "valid": 1,
+        "near": 42,
+        "far": 44,
+        "support": 61,
+        "miss": 0,
+        "frame": 35,
+        "pl": 0.0,
+        "pr": 0.0,
+        "fan": 0.0,
+        "volts": 7.1,
+        "seg": 0,
+        "target": [
+          0.0,
+          0.0
+        ],
+        "cut": 148
+      }
+    },
+    {
+      "case": "相机全黑",
+      "outcome": "故障 4",
+      "last": {
+        "t": 3.4,
+        "x": 1.522767297885122,
+        "y": 0.01847299625847483,
+        "h": 3.1601345843307636,
+        "dist": 0.3284483408309933,
+        "counts": [
+          18264,
+          19056
+        ],
+        "l": 1.943690173010501,
+        "r": 1.731115982974722,
+        "yaw": -6.197585540479753,
+        "phase": 6,
+        "fault": 4,
+        "corners": 0,
+        "valid": 0,
+        "near": 48,
+        "far": 48,
+        "support": 0,
+        "miss": 5,
+        "frame": 40,
+        "pl": 0.0,
+        "pr": 0.0,
+        "fan": 0.0,
+        "volts": 8.438,
+        "seg": 0,
+        "target": [
+          0.0,
+          0.0
+        ],
+        "cut": 256,
+        "tile": 39
+      }
+    },
+    {
+      "case": "IMU 停更",
+      "outcome": "故障 12",
+      "last": {
+        "t": 3.22,
+        "x": 1.5460582458923726,
+        "y": 0.018770942568366988,
+        "h": 3.140707453676732,
+        "dist": 0.3051558179030434,
+        "counts": [
+          16898,
+          17779
+        ],
+        "l": 7.121792580990988,
+        "r": 6.988227805808427,
+        "yaw": -3.894071614477472,
+        "phase": 6,
+        "fault": 12,
+        "corners": 0,
+        "valid": 1,
+        "near": 44,
+        "far": 45,
+        "support": 61,
+        "miss": 0,
+        "frame": 37,
+        "pl": 0.0,
+        "pr": 0.0,
+        "fan": 0.0,
+        "volts": 8.2964,
+        "seg": 0,
+        "target": [
+          0.0,
+          0.0
+        ],
+        "cut": 148
+      }
+    }
+  ]
+}

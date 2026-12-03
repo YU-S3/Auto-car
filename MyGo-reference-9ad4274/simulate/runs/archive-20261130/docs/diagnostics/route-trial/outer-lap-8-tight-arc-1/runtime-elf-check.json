@@ -1,0 +1,14 @@
+{
+  ".constants": {
+    "address": "0x70001000",
+    "bytes": 3792,
+    "expected": "559507b57783b1abfe24825e31e1ef23b64f0671d41e20a4f21d27cdf7deab6a",
+    "readback": "559507b57783b1abfe24825e31e1ef23b64f0671d41e20a4f21d27cdf7deab6a"
+  },
+  ".payload": {
+    "address": "0x70100000",
+    "bytes": 16376,
+    "expected": "aeb75b394d58d182c0c196fc2694c2ea6031301e5e1909c631b4e6358bce754d",
+    "readback": "aeb75b394d58d182c0c196fc2694c2ea6031301e5e1909c631b4e6358bce754d"
+  }
+}

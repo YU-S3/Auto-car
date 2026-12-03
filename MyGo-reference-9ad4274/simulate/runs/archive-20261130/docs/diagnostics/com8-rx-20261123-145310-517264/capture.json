@@ -1,0 +1,27 @@
+{
+  "started": "2026-11-23T14:53:10.517+08:00",
+  "port": "COM8",
+  "opened": true,
+  "captures": [
+    {
+      "started": "2026-11-23T14:53:10.523+08:00",
+      "baud": 115200,
+      "format": "8N1",
+      "bytes": 15,
+      "elapsed_s": 12.15,
+      "byte_limit_reached": false,
+      "dap_sender_exit": 0,
+      "expected_hex": "57 4a 2d 32 36 34 44 41 2d 35 37 45 32 0d 0a",
+      "marker_matches": 1,
+      "exact_match": true
+    }
+  ],
+  "initial_baud": 1200,
+  "data_bits": 7,
+  "parity": 0,
+  "stop_bits_code": 0,
+  "dtr_mode": 1,
+  "rts_mode": 1,
+  "settings_restored": true,
+  "finished": "2026-11-23T14:53:22.924+08:00"
+}

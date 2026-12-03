@@ -1,0 +1,14 @@
+{
+  "previous": "bf48e050663fcf352a4f9a438f9490e7a891658c881af2c994414f111710a6ad",
+  "program": "70b579750249136a12a132639f1fbdb3b4a52202ced51c151ff54ee05468014a",
+  "image": "01f2e4e9cf4e0c31a97fc9bb5dc4f7c897277219cc0d0a8b43030868842c781d",
+  "volts": [
+    8.713772893772893,
+    8.766959706959707
+  ],
+  "bytes": 16384,
+  "mode": "single-corner-50-40",
+  "fan_permille": 500,
+  "speed_rps": 40,
+  "exit_drive_ms": 500
+}

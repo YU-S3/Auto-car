@@ -1,0 +1,3 @@
+frame: valid 1, support 61, near/far 22/32, side 27, diode -1; previous confirmed 18/27
+normal detector output: phase 6, fault 6, completed corners 0
+only removed side cue (PC counterfactual): phase 1, fault 0, completed corners 1

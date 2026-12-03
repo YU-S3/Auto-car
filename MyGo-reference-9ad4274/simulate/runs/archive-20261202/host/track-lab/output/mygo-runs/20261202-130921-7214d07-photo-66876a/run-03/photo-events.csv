@@ -1,0 +1,5 @@
+ms,step,photo_phase,reason,frame,confirmations,heading_mdeg,yaw_cdps,mean_mm_s
+0,0,0,0,1,0,0,0,0
+3342,0,1,1,168,0,-6269,-542,952
+3582,0,2,4,180,0,-6152,108,650
+4052,0,6,6,203,1,92466,4567,0

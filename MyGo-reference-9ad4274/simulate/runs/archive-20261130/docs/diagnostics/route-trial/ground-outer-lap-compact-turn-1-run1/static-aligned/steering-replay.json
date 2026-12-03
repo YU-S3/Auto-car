@@ -1,0 +1,13 @@
+{
+  "method": "PC steering() only with centered static images in STRAIGHT, trim=0; encoder and gyro loops excluded.",
+  "48": {
+    "median_yaw_dps": 2.24,
+    "median_left_goal_rps": 7.912,
+    "median_right_goal_rps": 7.976
+  },
+  "45": {
+    "median_yaw_dps": 0.0,
+    "median_left_goal_rps": 8.0,
+    "median_right_goal_rps": 8.0
+  }
+}

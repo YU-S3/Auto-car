@@ -1,0 +1,8 @@
+port mode before F003A218 10101000 mask 000000F8
+port mode before F003A018 10100080 mask 0000F800
+port mode before F003C010 00801000 mask F80000F8
+READY direction. GPT clock 00000003.
+port mode before F003A218 10101000 mask 000000F8
+port mode before F003A018 10100080 mask 0000F800
+port mode before F003C010 00801000 mask F80000F8
+Completed direction: 13872 samples; four encoder pins retained as inputs.

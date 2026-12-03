@@ -1,0 +1,24 @@
+[
+  {
+    "weak": 1,
+    "cross": 0,
+    "pulses": 1,
+    "max_high_ticks": 8027,
+    "high_ok": 4,
+    "left_edges": 0,
+    "right_edges": 0,
+    "min_adc": 851,
+    "reason": 0,
+    "final_input": 0,
+    "latch_bits": 1024,
+    "iocr8": "0x80808010",
+    "pad_bits_at_1_4_16_80us": [
+      1024,
+      1024,
+      1024,
+      1024
+    ],
+    "pin": "P11.10",
+    "supply_lower_V": 7.544
+  }
+]

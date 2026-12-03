@@ -1,0 +1,14 @@
+{
+  "base": "0xa011c000",
+  "previous": "482a8d42764d1cd531c81384d54d6e94eacfb1820ef75eceb7b3d67df7f40159",
+  "program": "506edbbfd5464b6cdd48f370bf4295fc29d565e15e4663717b10efaf258a232a",
+  "bytes": 11744,
+  "previous_module": "5929ae3d65870e5ca34db50750ab3a69f4dd3b703e6b0c2538846bf259504211",
+  "original_allocation": "D:\\\u6587\u6770\u676f\\docs\\diagnostics\\route-trial\\outer-lap-continuity-1-module",
+  "readback": "506edbbfd5464b6cdd48f370bf4295fc29d565e15e4663717b10efaf258a232a",
+  "outputs": [
+    0,
+    0
+  ],
+  "method": "PF1/S7 RAM page writer, independent DAP read"
+}

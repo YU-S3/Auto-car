@@ -1,0 +1,10 @@
+{
+  "run": 2,
+  "mode": "single-corner-50-40-recovery",
+  "source_name": "0fca514ae1cf6bc839b64c7154e35fbd.mp4",
+  "archive": "overhead.mp4",
+  "bytes": 233623,
+  "sha256": "2a16714bfda624c7c3147ec301263dafd41456d92d10b75b6c4e88477884b40f",
+  "decoded_frames": 286,
+  "fps": 30
+}

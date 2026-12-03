@@ -1,0 +1,28 @@
+{
+  "started": "2026-11-23T14:18:00.666+08:00",
+  "port": "COM8",
+  "opened": true,
+  "captures": [
+    {
+      "started": "2026-11-23T14:18:00.684+08:00",
+      "baud": 1200,
+      "bytes": 0,
+      "elapsed_s": 5.131,
+      "byte_limit_reached": false
+    },
+    {
+      "started": "2026-11-23T14:18:05.822+08:00",
+      "baud": 115200,
+      "bytes": 0,
+      "elapsed_s": 10.243,
+      "byte_limit_reached": false
+    }
+  ],
+  "initial_baud": 1200,
+  "data_bits": 7,
+  "parity": 0,
+  "stop_bits_code": 0,
+  "dtr_mode": 1,
+  "rts_mode": 1,
+  "finished": "2026-11-23T14:18:16.175+08:00"
+}

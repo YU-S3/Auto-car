@@ -1,0 +1,64 @@
+yaw gain, wheel gain, added delay ms = 1 1 0
+turn trigger x=722.1 y=15.1 heading=0.70
+exit handoff x=1756.2 y=1627.2 heading=87.99
+exit 503 ms, heading 92.15 deg, records 142
+fan 750 permille during 329 powered updates
+lag plant yaw=1.00 wheel_gain=1.00: entry 36.03 rps, turn 41.04 rps, turn 723 ms; entry max est. offset 15.0 mm, exit peak 93.00 deg
+coast pose 1752.8 3775.1 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 0.85 1 0
+turn trigger x=722.3 y=14.0 heading=0.81
+exit handoff x=1853.5 y=1826.4 heading=87.88
+exit 503 ms, heading 92.57 deg, records 150
+fan 750 permille during 345 powered updates
+lag plant yaw=0.85 wheel_gain=1.00: entry 36.04 rps, turn 40.96 rps, turn 804 ms; entry max est. offset 13.8 mm, exit peak 92.79 deg
+coast pose 1829.7 3975.2 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 1.15 1 0
+turn trigger x=722.2 y=15.2 heading=0.54
+exit handoff x=1682.2 y=1463.0 heading=87.99
+exit 503 ms, heading 89.73 deg, records 136
+fan 750 permille during 316 powered updates
+lag plant yaw=1.15 wheel_gain=1.00: entry 36.04 rps, turn 41.10 rps, turn 657 ms; entry max est. offset 15.1 mm, exit peak 89.69 deg
+coast pose 1766.2 3616.3 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 1 0.9 0
+turn trigger x=766.2 y=14.0 heading=0.28
+exit handoff x=1852.0 y=1784.5 heading=87.81
+exit 503 ms, heading 93.38 deg, records 152
+fan 750 permille during 354 powered updates
+lag plant yaw=1.00 wheel_gain=0.90: entry 33.47 rps, turn 39.94 rps, turn 804 ms; entry max est. offset 14.0 mm, exit peak 93.89 deg
+coast pose 1806.0 3943.3 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 1 1.1 0
+turn trigger x=671.5 y=14.6 heading=0.94
+exit handoff x=1680.9 y=1543.0 heading=88.08
+exit 503 ms, heading 90.39 deg, records 136
+fan 750 permille during 312 powered updates
+lag plant yaw=1.00 wheel_gain=1.10: entry 38.26 rps, turn 41.91 rps, turn 677 ms; entry max est. offset 14.4 mm, exit peak 90.35 deg
+coast pose 1760.1 3682.6 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 1 1 25
+turn trigger x=707.8 y=16.3 heading=0.98
+exit handoff x=1748.2 y=1496.3 heading=87.94
+exit 503 ms, heading 91.13 deg, records 140
+fan 750 permille during 323 powered updates
+lag plant yaw=1.00 wheel_gain=1.00: entry 35.94 rps, turn 41.04 rps, turn 697 ms; entry max est. offset 16.1 mm, exit peak 93.15 deg
+coast pose 1756.1 3645.4 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 1 1 50
+turn trigger x=707.6 y=18.7 heading=1.68
+exit handoff x=1753.6 y=1411.3 heading=88.23
+exit 503 ms, heading 91.45 deg, records 139
+fan 750 permille during 321 powered updates
+lag plant yaw=1.00 wheel_gain=1.00: entry 35.96 rps, turn 41.07 rps, turn 687 ms; entry max est. offset 18.2 mm, exit peak 93.91 deg
+coast pose 1751.1 3560.9 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults
+yaw gain, wheel gain, added delay ms = 1 1 70
+turn trigger x=707.5 y=19.5 heading=2.48
+exit handoff x=1776.2 y=1661.9 heading=89.45
+exit 503 ms, heading 91.84 deg, records 149
+fan 750 permille during 341 powered updates
+lag plant yaw=1.00 wheel_gain=1.00: entry 35.97 rps, turn 40.97 rps, turn 789 ms; entry max est. offset 18.9 mm, exit peak 94.26 deg
+coast pose 1747.5 3811.4 mm
+PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, timed exit, coast, voltage/IMU/key/deadline/fan faults

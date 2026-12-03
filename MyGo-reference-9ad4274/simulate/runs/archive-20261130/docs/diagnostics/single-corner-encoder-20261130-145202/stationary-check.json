@@ -1,0 +1,116 @@
+{
+  "chip": "0x5476852",
+  "gpt_clc": 0,
+  "samples": [
+    {
+      "t": 1796021522.5266657,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 906
+    },
+    {
+      "t": 1796021522.6369193,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 906
+    },
+    {
+      "t": 1796021522.7531548,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 905
+    },
+    {
+      "t": 1796021522.863775,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 905
+    },
+    {
+      "t": 1796021522.9747858,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 905
+    },
+    {
+      "t": 1796021523.084841,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 904
+    },
+    {
+      "t": 1796021523.1965117,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 904
+    },
+    {
+      "t": 1796021523.307755,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 905
+    },
+    {
+      "t": 1796021523.418081,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 905
+    },
+    {
+      "t": 1796021523.530032,
+      "left": 32625,
+      "right": 33912,
+      "left_ctl": 29001,
+      "right_ctl": 329,
+      "magic": "0x52544541",
+      "motor_pads": 0,
+      "fan_pad": 0,
+      "board_cv": 905
+    }
+  ]
+}

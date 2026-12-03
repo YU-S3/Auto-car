@@ -1,0 +1,31 @@
+{
+  "run": 1,
+  "mode": "single-corner-75-40-turn",
+  "source_name": "ddff7dc105ab0afb7a1c906dc1ada077.mp4",
+  "archive": "overhead.mp4",
+  "bytes": 260499,
+  "sha256": "459077552fc7b6593d91683b6af2cbb4bf513d1605743a5b4daadd102782efb1",
+  "decoded_frames": 320,
+  "fps": 30.0,
+  "duration_s": 10.666666666666666,
+  "width": 960,
+  "height": 444,
+  "telemetry_sha256": "2e062aa9f26ceb12ed5b6b9cc6ba406fb171b27ca0fb14c934ee0e90e9840ace",
+  "telemetry_records": 174,
+  "s0_sha256": "c58e6807a75e892ac0a61835b0aa77e242810c73f523d515a5a92bcdaa1f0dd4",
+  "keyframes": [
+    188,
+    195,
+    201,
+    206,
+    210,
+    213,
+    216,
+    219,
+    222,
+    225,
+    228,
+    233
+  ],
+  "clock": "video local; no shared board timestamp"
+}

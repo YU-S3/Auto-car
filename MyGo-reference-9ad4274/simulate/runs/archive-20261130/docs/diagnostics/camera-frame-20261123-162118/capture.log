@@ -1,0 +1,18 @@
+cores stopped 3 3
+RAM backup verified 0x60004000 96576 24ee24bfb906993f77f1c3bca94470f09231c22a1b706b5e30bdc85a1ebee510
+capture diagnostics 0x2 0x211c04 0x2a1c05 0x2 0x0 0x6001b92c 0x6001b700 0x50000 0x0 0x0
+stop status 0x0 0x0 0x6001b940 0x6001b700 0x50000 DMA errors 0x0 0x0
+capture offsets [0, 22680, 45360, 68040, 90720, 96000, 96000, 96000, 96000, 96000, 96000, 96000, 96000, 96000, 96000, 96000] end 0x6001b700
+stored camera stream 96000 bytes C:\Users\LOCAL_USER\AppData\Local\Temp\wenjie-tas-host-build\frame-run-20261123-162118
+Selected RAM frame 0x60009898 0x6000f130 offsets 22680 45360
+COM8 first block 090a070a09090907 expected 090a070a09090907 DMA ptr 0x600098a0
+COM8 transmit 4096
+COM8 transmit 8192
+COM8 transmit 12288
+COM8 transmit 16384
+COM8 transmit 20480
+COM8 verified byte-for-byte 22680 b2d55c0d3375ff5f87dc1f51bd63473841ac97fb159be6cf42f61a867fd04889 settings restored
+DMA and ERU released
+RAM restored and byte-verified
+Original sensor read mode restored 0x300
+final core states 1 1
