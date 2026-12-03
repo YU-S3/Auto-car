@@ -3,7 +3,7 @@
  * @brief 编码器轮速估计、目标方向和持续时间记录。
  */
 #include "wheel_speed.h"
-#include "control_math.h"
+#include "../common/control_math.h"
 
 /* 无符号差值判断时间戳新鲜度，天然兼容 32 位毫秒计数器回卷 */
 int sample_is_fresh(unsigned completed,unsigned checked,unsigned limit){
@@ -20,6 +20,18 @@ void wheel_record_target(WheelLoop *w,int goal,int dt){
 }
 
 void wheel_observe(WheelLoop *w,int steps,int cpr,int dt){
-    int measured=bound(steps,-4000,4000)*1000000/(cpr*dt);
-    w->speed+=(measured-w->speed)*dt/(15+dt);
+    if(cpr<=0 || dt<=0)return;
+    int raw=bound(steps,-4000,4000)*1000000/(cpr*dt);
+    int max_jump=8000+1500*bound(dt,1,20);
+    int diff=raw-w->last_raw;
+    if(diff<0)diff=-diff;
+    int measured;
+    if(w->has_raw && diff>max_jump){
+        measured=w->last_raw;
+    }else{
+        w->last_raw=raw;
+        w->has_raw=1;
+        measured=raw;
+    }
+    w->speed+=(measured-w->speed)*dt/(4+dt);
 }

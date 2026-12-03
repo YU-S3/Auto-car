@@ -10,7 +10,7 @@
  */
 #include "vision.h"
 #include "camera_geom.h"
-#include "control_math.h"
+#include "../common/control_math.h"
 
 /* ==================== 基础二值化与行宽度原语 ==================== */
 
@@ -589,95 +589,96 @@ typedef struct {
     int cx;
     int max_l;
     int max_r;
-} JunctionCand;
+} JunctionBand;
+
+static JunctionView probe_junction_band(const Pixel *im, const int thresh[3],
+                                        const JunctionBand *band, int near_diode){
+    int cand_x=band->cx, cand_y=band->y_bot;
+    int rx=vision_box_rx(cand_y), ry=vision_box_ry(cand_y);
+    int min_outer_dx=near_diode ? vision_component_outer_rx(cand_y) : rx+10;
+    int bx0=bound(cand_x-rx,1,WIDTH-2), bx1=bound(cand_x+rx,1,WIDTH-2);
+    int by0=bound(cand_y-ry,1,HEIGHT-2), by1=bound(cand_y+ry,1,HEIGHT-2);
+    int ports=0;
+    if(by1<HEIGHT-2 && probe_horiz_arm(im,by1,bx0,bx1,vision_row_threshold(thresh,by1)))ports|=PORT_DOWN;
+    if(by0>1 && probe_horiz_arm(im,by0,bx0,bx1,vision_row_threshold(thresh,by0)))ports|=PORT_UP;
+
+    int ly=cand_y, ry_hit=cand_y;
+    int side_req=near_diode ? 18 : 16;
+    int t=vision_row_threshold(thresh,cand_y);
+    if(band->max_l>=side_req && probe_vert_arm(im,bx0,by0,by1,t,&ly) &&
+       trace_branch_arm(im,cand_x,bx0,ly,-1,min_outer_dx,thresh))ports|=PORT_LEFT;
+    if(band->max_r>=side_req && probe_vert_arm(im,bx1,by0,by1,t,&ry_hit) &&
+       trace_branch_arm(im,cand_x,bx1,ry_hit,1,min_outer_dx,thresh))ports|=PORT_RIGHT;
+
+    int detected=(ports & (PORT_LEFT | PORT_RIGHT))!=0;
+    JunctionView jv={
+        .detected=detected, .cx=cand_x, .cy=cand_y, .ports=ports,
+        .arm_left=band->max_l, .arm_right=band->max_r,
+        .confidence=((ports&PORT_DOWN)?25:0)+((ports&PORT_UP)?25:0)+(detected?50:0),
+        .clear_ports=(ports&PORT_UP)?0:forward_port_clear(im,by0,bx0,bx1,thresh),
+    };
+    return jv;
+}
+
+static JunctionView scan_junction_bands(const Pixel *im, const RouteView *v, const int thresh[3],
+                                        int far_row, JunctionCandidateSet *out, void (*service)(void)){
+    JunctionView none={.cx=-1,.cy=-1};
+    if(thresh[1]>=256 && thresh[2]>=256)return none;
+
+    int near_x=v->near_x, far_x=v->far_x;
+    if(!v->valid && !vision_fit_centerline(im,thresh,&near_x,&far_x,0,service))return none;
+
+    JunctionBand band={0};
+    int band_count=0, in_band=0;
+    far_row=bound(far_row,0,HEIGHT);
+    for(int y=96;;y-=2){
+        int l=0,r=0,w=0,cx=0;
+        if(y>=far_row){
+            if(service && (y&7)==0)service();
+            cx=bound(far_x+(near_x-far_x)*(y-58)/40,6,WIDTH-7);
+            w=vision_width_at(im,y,cx,vision_row_threshold(thresh,y),&l,&r);
+        }
+        if(w>=12 && (l>=18 || r>=18)){
+            if(!in_band){
+                band=(JunctionBand){y,cx,l,r};
+                in_band=1;
+            }else{
+                if(l>band.max_l)band.max_l=l;
+                if(r>band.max_r)band.max_r=r;
+            }
+        }else if(in_band && w<12){
+            in_band=0;
+            if(out){
+                /* 标记分类不参与原始臂测量，保留给下游结合路线与里程判定。 */
+                JunctionView raw=probe_junction_band(im,thresh,&band,0);
+                if(raw.detected){
+                    out->candidates[out->count++]=(JunctionCandidate){raw,raw.ports};
+                    if(out->count==JUNCTION_CANDIDATE_MAX)break;
+                }
+            }else{
+                /* 单候选调用保留原有的元件筛选及最多四个宽带的查找范围。 */
+                if(!is_hollow_ring_below(im,band.cx,band.y_bot,thresh)){
+                    int near_diode=v->diode_y>=0 && magnitude_i(v->diode_y-band.y_bot)<=18;
+                    JunctionView jv=probe_junction_band(im,thresh,&band,near_diode);
+                    if(jv.detected)return jv;
+                }
+                if(++band_count==JUNCTION_CANDIDATE_MAX)break;
+            }
+        }
+        if(y<far_row)break;
+    }
+    return none;
+}
 
 JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,
                                         void (*service)(void)){
-    JunctionView jv={.cx=-1,.cy=-1};
-    if(thresh[1]>=256 && thresh[2]>=256)return jv;
+    return scan_junction_bands(im,v,thresh,far_row,0,service);
+}
 
-    int near_x=v->near_x, far_x=v->far_x;
-    if(!v->valid){
-        if(!vision_fit_centerline(im,thresh,&near_x,&far_x,0,service))return jv;
-    }
-
-    /* 沿引导线轴线自近向远枚举最多 4 个分离的横向出臂突增候选，防止近处元件截断前方真弯 */
-    JunctionCand cands[4];
-    int cand_count=0, in_band=0;
-    for(int y=96;y>=far_row;y-=2){
-        if(service && (y&7)==0)service();
-        int cx=bound(far_x+(near_x-far_x)*(y-58)/40,6,WIDTH-7);
-        int t=vision_row_threshold(thresh,y);
-        int l=0,r=0,w=vision_width_at(im,y,cx,t,&l,&r);
-        if(w>=12 && (l>=18 || r>=18)){
-            if(!in_band){
-                if(cand_count<4){
-                    cands[cand_count].y_bot=y;
-                    cands[cand_count].cx=cx;
-                    cands[cand_count].max_l=l;
-                    cands[cand_count].max_r=r;
-                    cand_count++;
-                    in_band=1;
-                }else{
-                    break;
-                }
-            }else{
-                JunctionCand *cur=&cands[cand_count-1];
-                if(l>cur->max_l)cur->max_l=l;
-                if(r>cur->max_r)cur->max_r=r;
-            }
-        }else if(in_band && w>=2 && w<12){
-            in_band=0;
-        }else if(w<2){
-            in_band=0;
-        }
-    }
-    if(!cand_count)return jv;
-
-    for(int ci=0;ci<cand_count;ci++){
-        int cand_y=cands[ci].y_bot;
-        int cand_x=cands[ci].cx;
-        int max_l=cands[ci].max_l;
-        int max_r=cands[ci].max_r;
-
-        /* 跳过下方呈现“跨轴镂空双边”的闭合圆弧元件（如灯泡），继续检查前方真正弯口 */
-        if(is_hollow_ring_below(im,cand_x,cand_y,thresh))continue;
-
-        /* 二极管附近不再一刀切否决，改为要求侧臂必须明确穿透元件外包尺度或直达视野边缘 */
-        int near_diode=(v->diode_y>=0 && magnitude_i(v->diode_y-cand_y)<=18);
-        int rx=vision_box_rx(cand_y), ry=vision_box_ry(cand_y);
-        int outer_rx=vision_component_outer_rx(cand_y);
-        int min_outer_dx=near_diode ? outer_rx : (rx+10);
-        int bx0=bound(cand_x-rx,1,WIDTH-2), bx1=bound(cand_x+rx,1,WIDTH-2);
-        int by0=bound(cand_y-ry,1,HEIGHT-2), by1=bound(cand_y+ry,1,HEIGHT-2);
-
-        int ports=0;
-        if(by1<HEIGHT-2 && probe_horiz_arm(im,by1,bx0,bx1,vision_row_threshold(thresh,by1)))ports|=PORT_DOWN;
-        if(by0>1 && probe_horiz_arm(im,by0,bx0,bx1,vision_row_threshold(thresh,by0)))ports|=PORT_UP;
-
-        int ly=cand_y, ry_hit=cand_y;
-        int left_req=near_diode ? 18 : 16;
-        int right_req=near_diode ? 18 : 16;
-        if(max_l>=left_req && probe_vert_arm(im,bx0,by0,by1,vision_row_threshold(thresh,cand_y),&ly)){
-            if(trace_branch_arm(im,cand_x,bx0,ly,-1,min_outer_dx,thresh))ports|=PORT_LEFT;
-        }
-        if(max_r>=right_req && probe_vert_arm(im,bx1,by0,by1,vision_row_threshold(thresh,cand_y),&ry_hit)){
-            if(trace_branch_arm(im,cand_x,bx1,ry_hit,1,min_outer_dx,thresh))ports|=PORT_RIGHT;
-        }
-
-        if(!(ports & (PORT_LEFT | PORT_RIGHT)))continue;
-        jv.detected=1;
-        jv.cx=cand_x;
-        jv.cy=cand_y;
-        jv.ports=ports;
-        jv.clear_ports=(ports&PORT_UP)?0:forward_port_clear(im,by0,bx0,bx1,thresh);
-        jv.arm_left=max_l;
-        jv.arm_right=max_r;
-        jv.confidence=((ports&PORT_DOWN)?25:0)+((ports&PORT_UP)?25:0)+
-                      ((ports&(PORT_LEFT|PORT_RIGHT))?50:0);
-        return jv;
-    }
-    return jv;
+void vision_junction_candidates_thresholds(const Pixel *im, const RouteView *v, const int thresh[3],
+                                           int far_row, JunctionCandidateSet *out, void (*service)(void)){
+    *out=(JunctionCandidateSet){0};
+    scan_junction_bands(im,v,thresh,far_row,out,service);
 }
 
 /* ==================== 单帧主视觉提取 ==================== */

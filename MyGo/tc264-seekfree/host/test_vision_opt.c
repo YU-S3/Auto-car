@@ -6,13 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../control/camera_geom.h"
-#include "../control/control_math.h"
-#include "../control/outer_lap.h"
-#include "../control/outer_lap_params.h"
-#include "../control/route_plan.h"
-#include "../control/vision.h"
-#include "../control/wheel_speed.h"
+#include "../control/common/control_math.h"
+#include "../control/common/outer_lap_params.h"
+#include "../control/vision/camera_geom.h"
+#include "../control/vision/vision.h"
+#include "../control/planning/outer_lap.h"
+#include "../control/planning/route_plan.h"
+#include "../control/motion/wheel_speed.h"
 
 /* ==================== 合成测试场景生成器 ==================== */
 
@@ -180,6 +180,45 @@ static void test_junction_detection(void)
     v = route_view(im);
     jv = vision_detect_junction(im, &v, 0);
     assert(jv.detected && jv.ports == (PORT_DOWN | PORT_LEFT | PORT_UP | PORT_RIGHT));
+}
+
+static void test_junction_candidates(void)
+{
+    Pixel im[HEIGHT * WIDTH];
+    const int cx = 56;
+    const int branch_y[] = {94, 76, 58, 40, 22};
+    int thresh[3];
+    JunctionCandidateSet set;
+
+    draw_bg(im, 35, 35);
+    draw_line_seg(im, 6, 118, cx, cx, 220);
+    for (int i = 0; i < 5; ++i) {
+        int left = (i % 2) == 0;
+        int cy = branch_y[i];
+        draw_rect(im, left ? 2 : cx, cy - 2, left ? cx : WIDTH - 3, cy + 2, 220);
+    }
+    vision_frame_thresholds(im, thresh);
+    /* 模拟双场校正后的中线，并让标记行与一条真实侧臂重合。 */
+    RouteView corrected = {.valid = COMPONENT_STEM, .near_x = cx, .far_x = cx, .diode_y = branch_y[1]};
+    vision_junction_candidates_thresholds(im, &corrected, thresh, 16, &set, 0);
+    assert(set.count == JUNCTION_CANDIDATE_MAX);
+    for (int i = 0; i < set.count; ++i) {
+        const JunctionCandidate *candidate = &set.candidates[i];
+        int side = (i % 2) == 0 ? PORT_LEFT : PORT_RIGHT;
+        assert(candidate->junction.detected && candidate->junction.cx == cx);
+        assert(magnitude_i(candidate->junction.cy - branch_y[i]) <= 2);
+        assert((candidate->raw_ports & (PORT_LEFT | PORT_RIGHT)) == side);
+        assert(candidate->raw_ports & PORT_DOWN);
+        assert((candidate->raw_ports & candidate->junction.clear_ports) == 0);
+        assert((side == PORT_LEFT ? candidate->junction.arm_left : candidate->junction.arm_right) >= 18);
+    }
+    JunctionView legacy = vision_junction_thresholds(im, &corrected, thresh, 16, 0);
+    assert(legacy.detected && legacy.cy == set.candidates[0].junction.cy);
+
+    draw_bg(im, 35, 35);
+    vision_frame_thresholds(im, thresh);
+    vision_junction_candidates_thresholds(im, &corrected, thresh, 16, &set, 0);
+    assert(set.count == 0 && !set.candidates[0].junction.detected);
 }
 
 /* ==================== 4. 照片路线路口窗口与航向桥接验证 ==================== */
@@ -366,6 +405,10 @@ static void test_bulb_and_diode_junctions(void)
     assert(jv.detected);
     assert(jv.cy >= 24 && jv.cy <= 38); /* 跳过灯泡并准确锁定远端真弯 */
     assert((jv.ports & (PORT_DOWN | PORT_LEFT)) == (PORT_DOWN | PORT_LEFT));
+    JunctionCandidateSet set;
+    vision_junction_candidates_thresholds(im, &v, thr, 16, &set, 0);
+    assert(set.count == 1 && set.candidates[0].junction.cy == jv.cy);
+    assert(set.candidates[0].raw_ports & PORT_LEFT);
 
     /* 7.2 直道上的孤立灯泡：不得误报为左右弯口 */
     draw_bg(im, 50, 40);
@@ -381,6 +424,9 @@ static void test_bulb_and_diode_junctions(void)
     v = route_view(im);
     jv = vision_detect_junction(im, &v, 0);
     assert(!jv.detected);
+    vision_frame_thresholds(im, thr);
+    vision_junction_candidates_thresholds(im, &v, thr, 16, &set, 0);
+    assert(set.count == 0);
 
     /* 7.3 中央二极管（▽+横杠）旁真实左下斜支路（对应 第 5 趟第 6 弯场景）：不得被 diode_y 否决 */
     draw_bg(im, 55, 45);
@@ -400,6 +446,10 @@ static void test_bulb_and_diode_junctions(void)
     jv = vision_detect_junction(im, &v, 0);
     assert(jv.detected && (jv.ports & PORT_DOWN) && (jv.ports & PORT_LEFT));
     assert(jv.cy >= 72 && jv.cy <= 88);
+    vision_frame_thresholds(im, thr);
+    vision_junction_candidates_thresholds(im, &v, thr, 16, &set, 0);
+    assert(set.count == 1 && set.candidates[0].junction.cy == jv.cy);
+    assert((set.candidates[0].raw_ports & (PORT_DOWN | PORT_LEFT)) == (PORT_DOWN | PORT_LEFT));
 
     /* 7.4 仅有二极管（▽+横杠，无真正延展出的支路）：不得误报 */
     draw_bg(im, 55, 45);
@@ -413,6 +463,9 @@ static void test_bulb_and_diode_junctions(void)
     assert(v.diode_y >= 0);
     jv = vision_detect_junction(im, &v, 0);
     assert(!jv.detected);
+    vision_frame_thresholds(im, thr);
+    vision_junction_candidates_thresholds(im, &v, thr, 16, &set, 0);
+    assert(set.count == 0);
 }
 
 static int archived_corner_candidate(RouteView view)
@@ -458,6 +511,7 @@ int main(int argc, char **argv)
     test_three_band_threshold();
     test_component_robustness();
     test_junction_detection();
+    test_junction_candidates();
     test_guide_bridge();
     test_bulb_and_far_to_near();
     test_exit_stripe();

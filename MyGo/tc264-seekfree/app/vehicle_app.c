@@ -4,7 +4,7 @@
  *
  * 数据流（双核解耦）：
  *   - CPU1 (vehicle_vision_run / step)：board_camera -> vision / vision_features -> VisionMailbox
- *   - CPU0 (vehicle_app_run / control_tick)：IMU / Encoder -> ControlHintMailbox / route_plan -> chassis_allocate -> board_drive
+ *   - CPU0 (vehicle_app_run / control_tick)：IMU / Encoder -> ControlHintMailbox / route_plan -> chassis_tracking -> wheel_servo -> board_drive
  * 并发与安全：
  *   - frame[11.5KB]、next_frame[11.5KB] 与 VisionWorker 独占 cpu1_dsram，彻底零抢占 CPU0 实时控制环；
  *   - 执行器输出、状态机 Vehicle.route 与硬件看门狗仅由 CPU0 独占写入；
@@ -14,20 +14,27 @@
 #include "ipc_mailbox.h"
 
 #include "../board/board.h"
-#include "../control/icon_log.h"
-#include "../control/outer_lap.h"
-#include "../control/outer_lap_params.h"
-#include "../control/route_plan.h"
-#include "../control/vision.h"
-#include "../control/vision_features.h"
-#include "../control/wheel_speed.h"
-#include "../control/course_dynamics.h"
-#include "../control/chassis_allocator.h"
-#include "../control/pose_history.h"
+#include "../control/common/course_dynamics.h"
+#include "../control/common/outer_lap_params.h"
+#include "../control/common/vehicle_model.h"
+#include "../control/vision/icon_log.h"
+#include "../control/vision/vision.h"
+#include "../control/vision/vision_features.h"
+#include "../control/planning/outer_lap.h"
+#include "../control/planning/pose_history.h"
+#include "../control/planning/route_plan.h"
+#include "../control/planning/speed_profile.h"
+#include "../control/motion/chassis_tracking.h"
+#include "../control/motion/wheel_servo.h"
+#include "../control/motion/wheel_speed.h"
 
 #include <math.h>
 #ifdef __TASKING__
 #include "IfxStm.h"
+#endif
+
+#ifndef MYGO_ENABLE_PRIOR_SPEED
+#define MYGO_ENABLE_PRIOR_SPEED 0
 #endif
 
 enum {
@@ -35,7 +42,7 @@ enum {
     PHOTO_MAX_OBSERVATION_MS = 175,               /* 照片观测最大可信延迟上限 (ms) */
     PHOTO_MAX_FIELD_GAP_MS = 35,                  /* 连续双场滑动配对允许的最大场间间隔 (ms) */
     CAMERA_WAIT_MS = 100,                         /* 等待单次采图完成的超时容限 (ms) */
-    IMU_MAX_AGE_MS = 220,                         /* IMU 数据新鲜度上限 (ms) */
+    IMU_MAX_AGE_MS = 35,                         /* IMU 数据新鲜度上限 (ms) */
     VIEW_MAX_AGE_MS = 450,                        /* 轮组驱动期间允许的最长视觉滞后 (ms)，超时触发 DRIVE_EXPIRED */
     FAN_RUN_PERMILLE = 350,                       /* 负压风机目标占空比 (35%) */
     FAN_LEAD_MS = 450,                            /* 发车时风机先行爬坡时间 (ms)，未满前禁止轮组出力 */
@@ -54,8 +61,7 @@ _Static_assert((int)BOARD_FRAME_WIDTH == (int)WIDTH &&
 typedef struct {
     RouteControl route;
     RoutePlanState plan;
-    ChassisAllocator chassis;
-    StraightTD straight_td;
+    WheelServoState servo;
     int heading_remainder;
     RouteView view;
     WheelLoop wheel[2];
@@ -63,12 +69,13 @@ typedef struct {
     int duty[2];               /* 左右轮当前输出占空比 (‰) */
     int target[2];             /* 上一控制周期经整形后的轮速目标 (mrps) */
     int gravity_mg[3];         /* 静置阶段标定的三轴重力投影向量 (mg) */
-    int bias_samples, quiet_samples, bias_sum, bias, yaw_cdps, filtered_yaw;
+    int bias_samples, quiet_samples, bias_sum, bias, yaw_cdps, filtered_yaw, raw_gyro_z;
     int fan_ramp_ms, fan_duty;
     int tilt_ms;               /* 持续倾仰/翘头累计时长 (ms) */
-    PoseHistory photo_poses;   /* 96 槽时间戳位姿环（供相机曝光时刻位置对齐） */
+    PoseHistory photo_poses;   /* 128 槽时间戳位姿环（供相机曝光时刻位置对齐） */
     RouteView photo_view;      /* 最近有效直道巡线视图 */
     uint32_t photo_start_ms, photo_view_ms, photo_line_ms, photo_gap_ms, photo_uncertainty_ms;
+    uint32_t photo_step_since_ms;
     enum RoutePhotoPhase photo_phase;
     enum RoutePhotoReason photo_reason;
     int photo_mean, photo_yaw_ref, photo_ports, photo_junction_row;
@@ -76,7 +83,6 @@ typedef struct {
     float photo_corner_x, photo_corner_y, photo_pending_x, photo_pending_y;
     uint32_t photo_corner_sequence, photo_pending_sequence;
     int photo_corner_step;
-    float photo_prev_yaw, photo_yaw_slope; /* 上一控制周期目标偏航率 (rad/s) 与平滑前馈角加速度 (rad/s^2) */
     uint32_t last_tick, next_tick, last_decision, imu_ms, fresh_view_ms, frame_sequence, frames;
     uint32_t last_mbox_seq, reset_gen;
     uint32_t missed_slots, max_tick_gap_ms;
@@ -90,6 +96,7 @@ typedef struct {
     int guide_odo, guide_near, guide_far, gap_odo;
     unsigned edge_fields, gap_fields;
     uint32_t last_delivery_ms;
+    int previous_step;
 #if MYGO_CAMERA_CONTINUOUS
     uint32_t previous_observed, previous_end;
     bool previous_in_next;
@@ -101,6 +108,14 @@ typedef struct {
     int phase, fault, corners, near_x, far_x, left, right, yaw_cdps, battery_cv;
     int photo_phase, photo_reason, photo_mean, photo_yaw_ref, photo_ports, photo_junction_row;
 } VehicleTrace;
+
+enum { CONTROL_TRACE_CAPACITY = 128 };
+typedef struct {
+    uint32_t ms;
+    int16_t dt_ms, battery_cv, duty[2];
+    int32_t raw_gyro_z, target[2], speed[2];
+    uint8_t step, phase, reason, fault, imu_valid;
+} ControlTrace;
 
 #ifdef __TASKING__
 #pragma section all "cpu0_dsram"
@@ -114,6 +129,9 @@ static uint32_t global_reset_gen = 1u;
 /* 供调试器在故障/停车后回读：每次视觉决策后及触发停机时写入一条记录 */
 static volatile VehicleTrace trace[TRACE_CAPACITY];
 static volatile uint32_t trace_count;
+static volatile ControlTrace control_trace[CONTROL_TRACE_CAPACITY];
+static volatile uint32_t control_trace_count;
+static volatile bool control_trace_frozen;
 /* 停车或故障后供调试器回读：耗时字段在 TC264 目标上为 STM 计数值，在主机模拟上为虚拟毫秒 */
 static volatile struct {
     uint32_t taken, published, consumed, sequence_gaps, heavy_frames;
@@ -158,6 +176,21 @@ static void record_trace(const Vehicle *v, uint32_t now, int battery_cv)
     trace_count = slot + 1;
 }
 
+static void record_control_trace(const Vehicle *v, uint32_t now, int dt, int cv, bool imu_valid)
+{
+    if (control_trace_frozen) return;
+    const uint32_t index = control_trace_count;
+    control_trace[index % CONTROL_TRACE_CAPACITY] = (ControlTrace){
+        .ms = now, .dt_ms = (int16_t)dt, .battery_cv = (int16_t)cv,
+        .raw_gyro_z = v->raw_gyro_z, .duty = {(int16_t)v->duty[0], (int16_t)v->duty[1]},
+        .target = {v->target[0], v->target[1]}, .speed = {v->wheel[0].speed, v->wheel[1].speed},
+        .step = (uint8_t)v->plan.step_idx, .phase = (uint8_t)v->photo_phase,
+        .reason = (uint8_t)v->photo_reason, .fault = (uint8_t)v->route.fault, .imu_valid = imu_valid,
+    };
+    control_trace_count = index + 1u;
+    if (v->route.phase >= PARKED) control_trace_frozen = true;
+}
+
 /* 发布 CPU0 最新控制提示至无锁邮箱，供 CPU1 选择搜索区域与出口走廊 */
 static void publish_control_hint(const Vehicle *v)
 {
@@ -167,7 +200,7 @@ static void publish_control_hint(const Vehicle *v)
         v->route.age_ms,
         v->route.heading_mdeg,
         v->route.pivot_start_mdeg,
-        lap_odo(v->count[0], v->count[1]),
+        vehicle_model_route_odo(v->count[0], v->count[1]),
         v->route.exit_lock_ms,
         v->route.guide_distance,
         v->route.guide_heading,
@@ -178,7 +211,7 @@ static void publish_control_hint(const Vehicle *v)
         v->camera_ready,
         v->photo_exit_step, v->photo_exit_near, v->photo_exit_far,
         v->yaw_cdps, v->last_tick,
-        v->plan.step_idx
+        v->plan.step_idx, v->photo_phase
     };
     control_hint_publish(&hint_mbox, &hint);
 }
@@ -190,8 +223,7 @@ static void stop(Vehicle *v, enum Fault fault)
     board_drive_cut();
     v->duty[0] = v->duty[1] = v->fan_duty = 0;
     v->target[0] = v->target[1] = 0;
-    chassis_allocator_reset(&v->chassis);
-    straight_td_reset(&v->straight_td);
+    wheel_servo_reset(&v->servo);
     v->fan_ramp_ms = 0;
     cpu0_shutdown = 1u;
     MYGO_DSYNC();
@@ -236,6 +268,7 @@ static void update_inertial(Vehicle *v, bool active)
     } else {
         v->bias_sum = v->quiet_samples = 0;
     }
+    v->raw_gyro_z = gyro_cdps[2];
     int yaw = vertical - v->bias;
     uint32_t elapsed = now - v->imu_ms;
     if (active && v->imu_seen && elapsed <= IMU_MAX_AGE_MS) {
@@ -245,8 +278,9 @@ static void update_inertial(Vehicle *v, bool active)
         if (v->gravity_mg[0] || v->gravity_mg[1] || v->gravity_mg[2]) {
             v->tilt_ms = proj_mg < TILT_MIN_PROJ_MG ? v->tilt_ms + (int)elapsed : 0;
         }
-    } else if (!active) {
+    } else {
         v->tilt_ms = 0;
+        v->heading_remainder = 0;
     }
     v->imu_seen = true;
     v->imu_ms = now;
@@ -284,15 +318,13 @@ static void refresh_monitor(const Vehicle *v, const char *status, uint8_t page, 
     board_display_monitor(&telemetry, page);
 }
 
-/* ==================== 照片路线位姿对齐、直道 TD 巡线与弯口制动控制 ==================== */
+/* ==================== 照片路线位姿对齐、直道循线与弯口制动控制 ==================== */
 
-static const float photo_counts_to_mm = 72.f / RIGHT_COUNTS_PER_REV;
-
-/* 记录当前控制周期位姿样本至 96 槽位姿环 */
+/* 记录当前控制周期位姿样本至 128 槽位姿环 */
 static void photo_record_pose(Vehicle *v, uint32_t now)
 {
-    pose_history_record(&v->photo_poses, now, lap_odo(v->count[0], v->count[1]),
-                        v->route.heading_mdeg, photo_counts_to_mm);
+    pose_history_record(&v->photo_poses, now, vehicle_model_route_odo(v->count[0], v->count[1]),
+                        v->route.heading_mdeg, 1000.f * vehicle_model_metres_per_count(1));
 }
 
 /* 查询指定观测时刻的车体位姿插值 */
@@ -314,6 +346,17 @@ static int photo_tangent(int near, int far)
                             (float)(vision_ground_range_mm(58) - vision_ground_range_mm(98))));
 }
 
+static void photo_measure_junction(RoutePhotoObservation *obs, JunctionView junction)
+{
+    obs->junction = junction;
+    obs->junction_range_mm = 0;
+    obs->junction_strong = 0;
+    if (junction.detected && junction.cy >= 0 && junction.cy < HEIGHT) {
+        obs->junction_range_mm = vision_ground_range_mm(junction.cy);
+        obs->junction_strong = junction.cy >= PHOTO_CONFIRM_ROW && junction.confidence >= 75;
+    }
+}
+
 /* 接收 CPU1 视觉观测：按拍摄时刻插值车体位姿，换算路口距与出弯走廊偏移后提交照片规划器 */
 static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t now)
 {
@@ -328,13 +371,32 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
         .step_idx = pkt->photo_step,
         .capture_odo = pose.odo,
         .capture_heading_mdeg = pose.heading_mdeg,
-        .junction = pkt->junction,
         .junction_error_mm = PHOTO_RANGE_ERROR_MM,
     };
-    if (obs.junction.detected && obs.junction.cy >= 0 && obs.junction.cy < HEIGHT) {
-        obs.junction_range_mm = vision_ground_range_mm(obs.junction.cy);
-        obs.junction_strong = obs.junction.cy >= PHOTO_CONFIRM_ROW && obs.junction.confidence >= 75;
+    photo_measure_junction(&obs, pkt->junction);
+    const RouteStep *step = route_plan_current(&v->plan);
+    int best = route_plan_photo_candidate_priority(&v->plan, &obs);
+    int best_match = route_plan_photo_junction_matches(step, &obs);
+    bool ambiguous = false;
+    for (int i = 0; i < pkt->junctions.count && i < JUNCTION_CANDIDATE_MAX; ++i) {
+        RoutePhotoObservation option = obs;
+        photo_measure_junction(&option, pkt->junctions.candidates[i].junction);
+        const int priority = route_plan_photo_candidate_priority(&v->plan, &option);
+        const int match = route_plan_photo_junction_matches(step, &option);
+        if (priority > best || (priority == best && priority > 0 && match > best_match)) {
+            obs = option;
+            best = priority;
+            best_match = match;
+            ambiguous = false;
+        } else if (priority == 1 && best == 1 && match && best_match &&
+                   abs_int(obs.junction_range_mm - option.junction_range_mm) >
+                       obs.junction_error_mm + option.junction_error_mm) {
+            ambiguous = true;
+        }
     }
+    if (ambiguous) photo_measure_junction(&obs, (JunctionView){.cx = -1, .cy = -1});
+    v->photo_ports = obs.junction.ports;
+    v->photo_junction_row = obs.junction.cy;
     PoseSample exit_pose;
     if (pkt->exit_bend == v->plan.step_idx + 1 && pkt->exit_sequence == obs.frame_seq &&
         v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
@@ -401,39 +463,39 @@ static void photo_exit_hint(Vehicle *v, bool looking, bool anchored, float acros
     if (v->photo_exit_far >= -8 && v->photo_exit_far < WIDTH + 8) v->photo_exit_step = v->plan.step_idx + 1;
 }
 
-/* 直道偏航参考解算：15 Hz 临界阻尼跟踪微分器 (StraightTD) + 3 mm 死区消画龙 + 正交航向护栏 */
-static int photo_line_ref(Vehicle *v, bool valid, int dt)
+/* Use geometric line error. Gyro feedback is applied when allocating wheel targets. */
+static int photo_line_ref(const Vehicle *v, bool valid)
 {
     const int heading_error = pose_wrap_mdeg(v->route.std_heading_mdeg - v->route.heading_mdeg);
-    if (!valid || v->photo_phase == PHOTO_PIVOT || v->photo_phase == PHOTO_RECOVERY) {
-        straight_td_reset(&v->straight_td);
+    if (!valid || v->photo_phase == PHOTO_PIVOT || v->photo_phase == PHOTO_RECOVERY)
         return clamp_int(3 * heading_error, -55000, 55000);
-    }
     const int tangent = photo_tangent(v->photo_view.near_x, v->photo_view.far_x);
     const float raw_cross = photo_left_mm(98, v->photo_view.near_x);
-    straight_td_update(&v->straight_td, raw_cross, 15.f, 1.f, 0.001f * (float)(dt > 0 ? dt : 1));
-    const float cross = straight_td_deadband_error(&v->straight_td, 3.0f);
-    const float td_damping = -45.f * v->straight_td.v2;
-    int ref = clamp_int(3 * tangent + (int)(1100.f * cross + td_damping), -95000, 95000);
+    const float cross = copysignf(fmaxf(0.f, fabsf(raw_cross) - 3.f), raw_cross);
+    int ref = clamp_int(3 * tangent + (int)(1100.f * cross), -95000, 95000);
     if (abs_int(heading_error) > 15000 && (int64_t)ref * heading_error <= 0)
         ref = clamp_int(heading_error * 3, -55000, 55000);
     return ref;
 }
 
-/* 将车体前进目标线速度与偏航角速率转为优先保偏航的左右轮目标转速 (mrps) */
-static void photo_wheel_targets(int mean_mm_s, int yaw_ref, int actual_yaw, int max_wheel, int goal[2])
+/* Shape common speed in metres per second; allocate once in wheel speed space. */
+static void photo_wheel_targets(const Vehicle *v, int mean_mm_s, int yaw_ref,
+                                int actual_yaw, int dt, int goal[2])
 {
     if (mean_mm_s <= 0) return;
-    const float wheel_mm = COURSE_WHEEL_DIAMETER_M * 1000.f * 3.14159265f;
-    const int mean = (int)lroundf(1000.f * mean_mm_s / wheel_mm);
+    const SpeedProfile shape = mygo_active_speed_profile();
+    const float previous = 0.5f * (vehicle_model_wheel_mps(0, v->target[0]) +
+                                    vehicle_model_wheel_mps(1, v->target[1]));
+    const float max_delta = vehicle_model_nominal_mps(shape.accel_rps2 *
+                                                       clamp_int(dt, 0, 2 * WHEEL_PERIOD_MS));
+    const float mean = fminf(0.001f * mean_mm_s, previous + max_delta);
     const int yaw_command = yaw_ref + clamp_int((yaw_ref - actual_yaw) * 3 / 5, -90000, 90000);
-    const int half_delta = (int)lroundf(COURSE_HALF_TRACK_M * 1000000.f * pose_radians(yaw_command) / wheel_mm);
-    const int margin = mean < max_wheel / 2 ? mean : max_wheel / 2;
-    const int feasible = clamp_int(half_delta, -margin, margin);
-    const int max_mean = max_wheel - abs_int(feasible);
-    const int base = mean < max_mean ? mean : max_mean;
-    goal[0] = base - feasible;
-    goal[1] = base + feasible;
+    const float wheel_max = fminf(vehicle_model_wheel_mps(0, MAX_WHEEL_SPEED),
+                                  vehicle_model_wheel_mps(1, MAX_WHEEL_SPEED));
+    const ChassisWheelGoals targets = chassis_tracking_allocate(mean,
+        COURSE_HALF_TRACK_M * pose_radians(yaw_command), wheel_max);
+    goal[0] = vehicle_model_wheel_mrps(0, targets.left);
+    goal[1] = vehicle_model_wheel_mrps(1, targets.right);
 }
 
 /* 照片路线主控周期决策：计算双帧确认带宽上限 + 无距离先验下的视距制动上限，并推进状态机 */
@@ -451,13 +513,15 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
         const unsigned elapsed = now - v->fresh_view_ms;
         const unsigned gap = v->photo_gap_ms > elapsed ? v->photo_gap_ms : elapsed;
         observe_limit = PHOTO_CONFIRM_BAND_MM * 1000 / (int)(2u * gap + v->photo_uncertainty_ms + 1u);
-        /* 无段距先验 (dist_mm <= 0) 时，保证在 376 mm 视距内即使计入交付滞后与制动滞后也能刹到 650 mm/s 进弯 */
-        if (step && step->action != ROUTE_STOP && step->dist_mm <= 0) {
-            const int room_mm = vision_ground_range_mm(PHOTO_PREVIEW_ROW) - 115 - PHOTO_RANGE_ERROR_MM;
-            const unsigned lag_ms = gap + v->photo_uncertainty_ms + 60u;
-            const float at = 2.5f * (float)lag_ms;
+        /* Segment distances filter route observations; keep sight guard active unless prior relocalization is enabled and anchored. */
+        const bool prior_locked = MYGO_ENABLE_PRIOR_SPEED && step && step->action != ROUTE_STOP &&
+                                  step->dist_mm > 0 && v->plan.photo.prior_anchored && line;
+        if (step && step->action != ROUTE_STOP && !prior_locked) {
+            const int room_mm = vision_ground_range_mm(PHOTO_PREVIEW_ROW) -
+                                SPEED_PROFILE_TURN_LEAD_MM - PHOTO_RANGE_ERROR_MM;
+            const unsigned lag_ms = gap + v->photo_uncertainty_ms + SPEED_PROFILE_BRAKE_LAG_MS;
             const int sight_limit = room_mm > 0
-                ? (int)(sqrtf(at * at + 650.f * 650.f + 5000.f * (float)room_mm) - at)
+                ? speed_profile_brake_limit_mm_s(SPEED_PROFILE_TURN_MM_S, room_mm, lag_ms)
                 : PHOTO_FALLBACK_MM_S;
             if (observe_limit > sight_limit) observe_limit = sight_limit;
         }
@@ -471,19 +535,26 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     const bool anchored = photo_corner_vector(v, &along, &across);
     const RoutePhotoInput input = {
         .now_ms = now,
-        .odo = lap_odo(v->count[0], v->count[1]),
+        .odo = vehicle_model_route_odo(v->count[0], v->count[1]),
         .heading_mdeg = r->heading_mdeg,
         .yaw_mdeg_s = v->yaw_cdps * 10,
-        .yaw_valid = sample_is_fresh(v->imu_ms, now, 35u),
-        .speed_mm_s = (int)((v->wheel[0].speed + v->wheel[1].speed) * .0361283f),
-        .cruise_mm_s = (int)(scaled_mrps * .0722566f),
+        .yaw_valid = imu_ready(v, now),
+        .speed_mm_s = (int)(500.f * (vehicle_model_wheel_mps(0, v->wheel[0].speed) +
+                                  vehicle_model_wheel_mps(1, v->wheel[1].speed))),
+        .cruise_mm_s = (int)(1000.f * vehicle_model_nominal_mps(scaled_mrps)),
         .observe_limit_mm_s = observe_limit,
-        .line_yaw_ref_mdeg_s = photo_line_ref(v, line, dt),
+        .line_yaw_ref_mdeg_s = photo_line_ref(v, line),
         .exit_progress_valid = anchored,
         .exit_progress_mm = (int)lroundf(along),
         .line_valid = line,
     };
+    const int previous_step = v->plan.step_idx;
     const RoutePhotoCommand cmd = route_plan_tick_photo(&v->plan, &input);
+    if (v->plan.step_idx != previous_step) {
+        v->photo_step_since_ms = now;
+        v->photo_view.valid = 0;
+        v->view.valid = 0;
+    }
     if (v->photo_pending_sequence && v->photo_pending_sequence == v->plan.photo.corner_frame_seq &&
         v->photo_pending_sequence != v->photo_corner_sequence) {
         v->photo_corner_x = v->photo_pending_x;
@@ -521,7 +592,7 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     photo_exit_hint(v, cmd.phase == PHOTO_PIVOT || cmd.phase == PHOTO_RECOVERY, have_corner, across);
     r->yaw_goal = cmd.yaw_ref_mdeg_s / 10;
     const int measured = input.yaw_valid ? input.yaw_mdeg_s : cmd.yaw_ref_mdeg_s;
-    photo_wheel_targets(cmd.mean_mm_s, cmd.yaw_ref_mdeg_s, measured, MAX_WHEEL_SPEED, goal);
+    photo_wheel_targets(v, cmd.mean_mm_s, cmd.yaw_ref_mdeg_s, measured, dt, goal);
     r->left_command = goal[0];
     r->right_command = goal[1];
 }
@@ -541,8 +612,7 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
             board_drive_cut();
             v->duty[0] = v->duty[1] = v->fan_duty = 0;
             v->target[0] = v->target[1] = 0;
-            chassis_allocator_reset(&v->chassis);
-            straight_td_reset(&v->straight_td);
+            wheel_servo_reset(&v->servo);
             record_trace(v, now, cv);
             return;
         }
@@ -556,18 +626,6 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         return;
     }
 
-    /* 按速度档位加速斜率整形平均转速基准，并在保留差动请求的前提下送入统一偏航优先物理分配器 */
-    if (goal[0] || goal[1]) {
-        SpeedProfile shape = mygo_active_speed_profile();
-        int sum = goal[0] + goal[1];
-        const int limit = v->target[0] + v->target[1] + 2 * shape.accel_rps2 * dt;
-        if (sum > limit) {
-            const int diff = clamp_int(goal[1] - goal[0], -limit, limit);
-            goal[0] = (limit - diff) / 2;
-            goal[1] = limit - goal[0];
-        }
-    }
-    const int prev_target_sum = v->target[0] + v->target[1];
     int previous_total = v->duty[0] + v->duty[1];
     int previous_stall[2] = {v->wheel[0].stall_ms, v->wheel[1].stall_ms};
     for (int i = 0; i < 2; ++i) {
@@ -584,38 +642,14 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
 
     /* 按实测 0.8 V / 总占空比压降模型对双轮总占空比做增量预算限流，防止拉低电压误触 7.20 V 停驱 */
     int budget = clamp_int(previous_total + (cv - 738) * 12, 0, 2 * RUN_DUTY_LIMIT);
-    if (goal[0] || goal[1]) {
-        const float sec = 0.001f * (float)(dt > 0 ? dt : 1);
-        const float target_rps = 0.0005f * (float)(goal[0] + goal[1]);
-        const float prev_rps = 0.0005f * (float)prev_target_sum;
-        const float mean_rps = 0.0005f * (float)(v->wheel[0].speed + v->wheel[1].speed);
-        const float yaw_goal = pose_radians(v->photo_yaw_ref);
-        const float raw_slope = chassis_clip((yaw_goal - v->photo_prev_yaw) / sec, -160.f, 160.f);
-        v->photo_yaw_slope += (raw_slope - v->photo_yaw_slope) * sec / (.012f + sec);
-        v->photo_prev_yaw = yaw_goal;
-        const bool line_load = !route->misses && (v->view.valid || route->phase == APPROACH) && route->phase != PIVOT;
-        const bool corner_load = route->phase == PIVOT && !route->misses && route->yaw_goal != 0;
-        const bool turn_left = route->turn_dir >= 0;
-        const float turn_mix = v->photo_phase == PHOTO_PIVOT ? 1.f
-                             : (v->photo_phase == PHOTO_RECOVERY ? .5f : 0.f);
-        const ChassisTarget ct = {
-            .target_rps = target_rps,
-            .accel_rps2 = chassis_clip((target_rps - prev_rps) / sec, -400.f, 500.f),
-            .yaw_goal = yaw_goal,
-            .yaw_slope = v->photo_yaw_slope,
-            .turn_mix = turn_mix,
-            .breakaway_left = corner_load ? (turn_left ? 90 : OUTER_BREAKAWAY) : (line_load ? LEFT_BREAKAWAY : 0),
-            .breakaway_right = corner_load ? (turn_left ? OUTER_BREAKAWAY : 90) : (line_load ? RIGHT_BREAKAWAY : 0),
-        };
-        chassis_eso_update(&v->chassis, yaw_goal, v->yaw_cdps, v->photo_phase == PHOTO_PIVOT, sec);
-        chassis_allocate(&v->chassis, &ct, mean_rps, v->yaw_cdps, cv, budget, dt, v->duty);
-    }
-    int demand = v->duty[0] + v->duty[1];
-    if (demand > budget) {
-        for (int i = 0; i < 2; ++i) {
-            v->duty[i] = v->duty[i] * budget / demand;
-        }
-    }
+    const float servo_dt = dt <= 2 * WHEEL_PERIOD_MS ? 0.001f * dt : 0.f;
+    const WheelServoOutput request = wheel_servo_update(&v->servo,
+        vehicle_model_wheel_mps(0, goal[0]), vehicle_model_wheel_mps(1, goal[1]),
+        vehicle_model_wheel_mps(0, v->wheel[0].speed), vehicle_model_wheel_mps(1, v->wheel[1].speed),
+        0.001f * RUN_DUTY_LIMIT, 0.001f * budget, (float)cv, servo_dt);
+    /* Truncation preserves order and keeps the integer pair within the sum budget. */
+    v->duty[0] = (int)(1000.f * request.left_pwm);
+    v->duty[1] = (int)(1000.f * request.right_pwm);
     /* 按偏航分配与电压限流后实际下发的占空比判定堵转 */
     for (int i = 0; i < 2; ++i) {
         WheelLoop *wheel = &v->wheel[i];
@@ -629,8 +663,11 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
     } else {
         v->fan_duty += clamp_int(FAN_RUN_PERMILLE - v->fan_duty, -2 * dt, 2 * dt);
     }
-    if (!board_drive_apply(v->duty[0], v->duty[1], v->fan_duty))
+    if (!board_drive_apply(v->duty[0], v->duty[1], v->fan_duty)) {
         stop(v, board_drive_expired() ? DRIVE_EXPIRED : MOTOR_CLOCK);
+        return;
+    }
+    wheel_servo_accept(&v->servo, 0.001f * v->duty[0], 0.001f * v->duty[1]);
 }
 
 /* 2/5 ms 周期控制节拍：更新统计间隔、惯导、安全互锁、编码器累计、位姿记录、轮速输出及 CPU1 提示 */
@@ -645,18 +682,26 @@ static void control_tick(Vehicle *v, uint32_t now)
     int dt = elapsed > 1000 ? 1000 : elapsed == 0 ? 1 : (int)elapsed;
 
     const bool active = v->route.phase > WAIT && v->route.phase < PARKED;
-    update_inertial(v, active);
-    v->filtered_yaw += (v->yaw_cdps - v->filtered_yaw) / 4;
+    const bool imu_gap = active && !imu_ready(v, now);
+    update_inertial(v, active && !imu_gap);
     uint32_t checked = board_now_ms();
+    const bool imu_valid = !imu_gap && imu_ready(v, checked);
+    if (imu_valid) v->filtered_yaw += (v->yaw_cdps - v->filtered_yaw) / 4;
     int cv = 0;
     if (active) {
         cv = board_battery_cv();
+        enum Fault fault = 0;
         if (board_drive_expired() || ((v->duty[0] || v->duty[1]) &&
-            !sample_is_fresh(v->fresh_view_ms, checked, VIEW_MAX_AGE_MS))) { stop(v, DRIVE_EXPIRED); return; }
-        if (board_key_pressed()) { stop(v, KEY_STOP); return; }
-        if (!imu_ready(v, checked)) { stop(v, IMU_LOST); return; }
-        if (v->tilt_ms >= TILT_HOLD_MS) { stop(v, TILT_LIMIT); return; }
-        if (cv < MIN_BATTERY_CV || cv > MAX_BATTERY_CV) { stop(v, VOLTAGE); return; }
+            !sample_is_fresh(v->fresh_view_ms, checked, VIEW_MAX_AGE_MS))) fault = DRIVE_EXPIRED;
+        else if (board_key_pressed()) fault = KEY_STOP;
+        else if (!imu_valid) fault = IMU_LOST;
+        else if (v->tilt_ms >= TILT_HOLD_MS) fault = TILT_LIMIT;
+        else if (cv < MIN_BATTERY_CV || cv > MAX_BATTERY_CV) fault = VOLTAGE;
+        if (fault) {
+            stop(v, fault);
+            record_control_trace(v, checked, dt, cv, imu_valid);
+            return;
+        }
     }
     int delta[2];
     board_encoder_delta(delta);
@@ -664,6 +709,7 @@ static void control_tick(Vehicle *v, uint32_t now)
     v->count[1] += delta[1];
     photo_record_pose(v, checked);
     update_wheels(v, active, delta, dt, cv, checked);
+    if (active) record_control_trace(v, checked, dt, cv, imu_valid);
     publish_control_hint(v);
 }
 
@@ -716,6 +762,7 @@ bool vehicle_vision_step(uint32_t now)
         old_pixels = w->previous_in_next ? next_frame : frame;
         new_pixels = destination;
         has_next = w->last_camera_seq && sequence - w->last_camera_seq == 1u &&
+                   w->previous_step == hint.photo_step &&
                    sample_is_fresh(w->previous_end, completed, PHOTO_MAX_FIELD_GAP_MS);
         older_observed = has_next ? w->previous_observed : latest_observed;
         if (!has_next) old_pixels = new_pixels;
@@ -746,7 +793,7 @@ bool vehicle_vision_step(uint32_t now)
                sample_is_fresh(completed, board_now_ms(), CAMERA_WAIT_MS);
     if (!captured && dt < VISION_INTERVAL_MS + CAMERA_WAIT_MS) return false;
 
-    (void)control_hint_read(&hint_mbox, &hint);
+    /* The pre-capture hint determines which route step owns the pixels. */
     int sampled_heading = hint.heading_mdeg;
     w->last_vision_ms = now;
 
@@ -759,9 +806,15 @@ bool vehicle_vision_step(uint32_t now)
     pkt.sampled_heading = sampled_heading;
     pkt.odo = hint.odo;
     pkt.photo_step = hint.photo_step;
+    pkt.reset_gen = hint.reset_gen;
     pkt.view = (RouteView){0, 48, 48, -1, -1, -1, 0, 0};
 
     if (captured) {
+        if (w->last_camera_seq && w->previous_step != hint.photo_step) {
+            w->guide_tick = w->gap_tick = 0;
+            w->upper = (UpperHistory){0};
+        }
+        w->previous_step = hint.photo_step;
         vision_timing.taken++;
         if (time_spent > vision_timing.take_max) vision_timing.take_max = time_spent;
         if (w->last_camera_seq) vision_timing.sequence_gaps += sequence - w->last_camera_seq - 1u;
@@ -802,16 +855,15 @@ bool vehicle_vision_step(uint32_t now)
         int dir = hint.turn_dir < 0 ? -1 : 1;
         int near_exit = hint.corners && hint.age_ms < 2000 &&
                         (hint.phase == STRAIGHT || hint.phase == FINAL_LINE);
-        int late = hint.phase == PIVOT && ((hint.heading_mdeg - hint.pivot_start_mdeg) * dir) >= 75000;
-        int follow = hint.phase == STRAIGHT || hint.phase == FINAL_LINE;
-        int mode = ((hint.phase == PIVOT || near_exit) ? FIND_EXIT : 0) |
+        int late = hint.photo_phase == PHOTO_RECOVERY ||
+                   (hint.phase == PIVOT && ((hint.heading_mdeg - hint.pivot_start_mdeg) * dir) >= 75000);
+        int follow = (hint.phase == STRAIGHT && hint.photo_phase != PHOTO_RECOVERY) || hint.phase == FINAL_LINE;
+        int mode = ((hint.phase == PIVOT || hint.photo_phase == PHOTO_RECOVERY || near_exit) ? FIND_EXIT : 0) |
                    ((late || follow) ? FIND_COMPONENT : 0) |
                    ((follow && hint.exit_lock_ms > 0) ? FIND_FAR_ONLY : 0);
 
-        /* 1. 主场基础巡线 + 路口检测 + Far-to-Near 拟合 + 轮廓/出弯/遮挡分析 */
+        /* 1. 主场基础巡线、Far-to-Near 拟合和轮廓/出弯分析。 */
         view = vision_route_thresholds(primary, (mode & FIND_FAR_ONLY) != 0, thresholds, global, 0);
-        if (hint.phase == STRAIGHT || hint.phase == APPROACH)
-            pkt.junction = vision_junction_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW, 0);
         int paired_edges = 0;
         if (!MYGO_CAMERA_CONTINUOUS || (mode & FIND_EXIT) || !cruise_stripe(view)) {
             vision_timing.heavy_frames++;
@@ -916,6 +968,13 @@ bool vehicle_vision_step(uint32_t now)
         if (follow && paired_edges == OBJECT_GUIDE && view.side_y < 0 && view.support < 35)
             view.valid = COMPONENT_STEM;
 
+        if (hint.phase == STRAIGHT || hint.phase == APPROACH) {
+            vision_junction_candidates_thresholds(primary, &view, thresholds, PHOTO_PREVIEW_ROW,
+                                                  &pkt.junctions, 0);
+            pkt.junction = pkt.junctions.count ? pkt.junctions.candidates[0].junction
+                                               : (JunctionView){.cx = -1, .cy = -1};
+        }
+
         w->frames++;
         if (hint.phase != WAIT)
             observe_icon(&w->icon_log, icon, hint.corners, odo, (int)w->frames);
@@ -955,8 +1014,12 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
 #endif
     }
 
-    if (pkt.captured && v->frame_sequence &&
-        (int32_t)(pkt.cam_sequence - v->frame_sequence) <= 0) return;
+    if (has_pkt && (pkt.reset_gen != v->reset_gen || pkt.photo_step != v->plan.step_idx)) return;
+    const bool active = v->route.phase > WAIT && v->route.phase < PARKED;
+    if (pkt.captured && (!pkt.cam_sequence ||
+        (v->frame_sequence && (int32_t)(pkt.cam_sequence - v->frame_sequence) <= 0))) return;
+    if (pkt.captured && active && ((int32_t)(pkt.observed_ms - v->photo_step_since_ms) < 0 ||
+        (int32_t)(pkt.support_ms - v->photo_step_since_ms) < 0)) return;
     v->last_decision = now;
     if (pkt.captured) {
         v->frame_sequence = pkt.cam_sequence;
@@ -967,20 +1030,24 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     uint32_t decide_now = board_now_ms();
     bool pkt_fresh = pkt.captured && sample_is_fresh(pkt.completed_ms, decide_now, CAMERA_WAIT_MS + 40u);
     bool usable = pkt_fresh && (v->route.phase != WAIT || imu_ready(v, decide_now));
+    PoseSample capture_pose = {0};
     bool view_fresh = usable && sample_is_fresh(pkt.support_ms, decide_now, PHOTO_MAX_OBSERVATION_MS) &&
-                      sample_is_fresh(pkt.observed_ms, decide_now, PHOTO_MAX_OBSERVATION_MS);
+                      sample_is_fresh(pkt.observed_ms, decide_now, PHOTO_MAX_OBSERVATION_MS) &&
+                      (!active || photo_pose_at(v, pkt.observed_ms, &capture_pose));
     v->view = view_fresh ? pkt.view : (RouteView){0, 48, 48, -1, -1, -1, 0, 0};
-    if (view_fresh) v->photo_view_ms = pkt.support_ms;
 
     int was_wait = v->route.phase == WAIT;
     if (was_wait)
         route_start_update(&v->route, v->view, usable, board_key_pressed(), cv,
                            dt > 10000 ? 10000 : (int)dt);
-    if (usable && sample_is_fresh(pkt.support_ms, decide_now, PHOTO_MAX_OBSERVATION_MS)) {
+    if (view_fresh) {
         v->photo_view = pkt.view;
         v->photo_view_ms = pkt.support_ms;
-        if (v->photo_view.valid && v->photo_phase != PHOTO_PIVOT && v->photo_phase != PHOTO_RECOVERY)
+        if (v->photo_view.valid && v->photo_phase != PHOTO_PIVOT && v->photo_phase != PHOTO_RECOVERY) {
             v->photo_line_ms = pkt.support_ms;
+            if (active && pkt.view.valid == 1 && pkt.view.support >= 35)
+                remember_heading(&v->route, pkt.view, capture_pose.odo);
+        }
     }
     if (pkt_fresh && pkt.gap_ms) {
         /* 相机交付延迟增大时立刻抬升间隔估计，帧率恢复后按 7/8 指数平滑回落 */
@@ -993,16 +1060,17 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
     v->photo_ports = pkt.junction.ports;
     v->photo_junction_row = pkt.junction.cy;
     if (was_wait && v->route.phase == STRAIGHT) {
+        v->photo_step_since_ms = decide_now;
         v->photo_start_ms = v->photo_line_ms = decide_now;
         route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT,
-                        lap_odo(v->count[0], v->count[1]), v->route.heading_mdeg);
-    } else if (usable && v->route.phase > WAIT && v->route.phase < PARKED) {
+                        vehicle_model_route_odo(v->count[0], v->count[1]), v->route.heading_mdeg);
+    } else if (view_fresh && active) {
         photo_accept_vision(v, &pkt, decide_now);
     }
     if (usable && v->view.valid && !v->route.misses &&
         (v->route.phase == STRAIGHT || v->route.phase == FINAL_LINE))
         v->route.guide_heading = pkt.sampled_heading;
-    if (pkt_fresh) {
+    if (view_fresh) {
         v->fresh_view_ms = pkt.completed_ms;
         uint32_t age = decide_now - pkt.observed_ms;
         if (age > vision_timing.control_age_max_ms) vision_timing.control_age_max_ms = age;

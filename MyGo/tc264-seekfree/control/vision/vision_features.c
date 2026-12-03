@@ -6,7 +6,7 @@
  * upper_fit.h / features.c，汇总为可直接编译链接的标准 C 模块（无独立 Flash 跳转表开销）。
  */
 #include "vision_features.h"
-#include "control_math.h"
+#include "../common/control_math.h"
 
 /* ==================== 轮廓扫描与图标模板分类 ==================== */
 

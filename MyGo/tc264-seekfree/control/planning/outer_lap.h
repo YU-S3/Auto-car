@@ -8,8 +8,8 @@
 #ifndef MYGO_OUTER_LAP_H
 #define MYGO_OUTER_LAP_H
 
-#include "camera_geom.h"
-#include "vision.h"
+#include "../vision/camera_geom.h"
+#include "../vision/vision.h"
 
 /* ==================== 状态机与速度/故障定义 ==================== */
 /* 编码器正计数均代表车体前进方向 */

@@ -6,10 +6,12 @@
 #include <stdio.h>
 
 #include "../app/vehicle_app.c"
+#include "../control/planning/turn_path.h"
 
 /* ==================== 模拟板级驱动桩 ==================== */
 static uint32_t fake_ms;
 static bool fake_expired, fake_key, cut;
+static bool fake_imu_ok = true;
 static uint32_t fake_frame, fake_completed;
 static int fake_delta[2];
 static int fake_accel[3] = {0, 0, 1000};
@@ -27,6 +29,7 @@ void board_encoder_delta(int delta[2])
 }
 bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
 {
+    if (!fake_imu_ok) return false;
     for (int i = 0; i < 3; ++i) {
         accel_mg[i] = fake_accel[i];
         gyro_cdps[i] = fake_gyro[i];
@@ -109,6 +112,10 @@ int main(void)
     test.last_decision = fake_ms;
     test.fresh_view_ms = fake_ms;
     tick(&test);
+    for (int n = 0; n < 40 / WHEEL_PERIOD_MS && (!output[0] || !output[1]); ++n) {
+        test.last_decision = fake_ms;
+        tick(&test);
+    }
     assert(output[0] > 0 && output[1] > 0);
     fake_expired = true;
     test.last_decision = fake_ms;
@@ -136,9 +143,13 @@ int main(void)
     planned.photo_uncertainty_ms = 15;
     tick(&planned);
     assert(planned.route.phase == STRAIGHT && planned.route.fault == 0);
-    assert(output[0] > 0 && output[1] > 0 && planned.target[0] > 0 && planned.target[1] > 0);
+    assert(planned.target[0] > 0 && planned.target[1] > 0);
     /* 无段距先验时必须受 376 mm 相机视距物理制动上限约束，防止冲过第二弯制动窗 */
-    assert(planned.photo_mean > 0 && planned.photo_mean <= 1200);
+#if MYGO_HIGH_SPEED_MODE
+    assert(planned.photo_mean == 1052);
+#else
+    assert(planned.photo_mean > PHOTO_FALLBACK_MM_S && planned.photo_mean <= 1052);
+#endif
 
     planned.photo_gap_ms = 40;
     planned.photo_uncertainty_ms = 0;
@@ -293,11 +304,250 @@ int main(void)
     assert(rx.cam_sequence == 12u && rx.view.valid == COMPONENT_STEM);
 
     ControlHintMailbox hbox = {0};
-    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u, 1};
+    ControlHint h_in = {STRAIGHT, 2, 100, 180000, 90000, 50000, 200, 48000, 180000, 0, 1, fake_ms, 99u, true, 0, 0, 0, 0, 0u, 1, PHOTO_RECOVERY};
     ControlHint h_out = {0};
     control_hint_publish(&hbox, &h_in);
     assert(control_hint_read(&hbox, &h_out));
-    assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready && h_out.photo_step == 1);
+    assert(h_out.corners == 2 && h_out.exit_lock_ms == 200 && h_out.camera_ready && h_out.photo_step == 1 &&
+           h_out.photo_phase == PHOTO_RECOVERY);
+
+    /* 7. 验证 T1/S4: 直道 IMU 过期超过 35 ms 立即切出闭环停驱并冻结控制日志 */
+    cut = false;
+    fake_imu_ok = false;
+    control_trace_count = 0u;
+    control_trace_frozen = false;
+    Vehicle stale_imu = {0};
+    stale_imu.camera_ready = stale_imu.imu_seen = true;
+    stale_imu.bias_samples = 32;
+    stale_imu.imu_ms = fake_ms;
+    stale_imu.last_tick = fake_ms;
+    stale_imu.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    stale_imu.fan_ramp_ms = FAN_LEAD_MS;
+    stale_imu.fan_duty = FAN_RUN_PERMILLE;
+    stale_imu.yaw_cdps = 1500;
+    stale_imu.view = clean_view;
+    stale_imu.route.phase = STRAIGHT;
+    stale_imu.last_decision = fake_ms;
+    stale_imu.fresh_view_ms = fake_ms;
+    route_plan_init(&stale_imu.plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT, 0, 0);
+    fake_ms += 40u;
+    stale_imu.last_decision = fake_ms - WHEEL_PERIOD_MS;
+    stale_imu.fresh_view_ms = fake_ms;
+    tick(&stale_imu);
+    assert(stale_imu.route.phase == FAULT && stale_imu.route.fault == IMU_LOST);
+    assert(cut && output[0] == 0 && output[1] == 0 && output[2] == 0);
+    assert(control_trace_frozen && control_trace_count == 1u && control_trace[0].fault == IMU_LOST);
+
+    /* 150 ms 缺口后即使样本恢复，也不跨越缺口积分航向，且当拍仍按 IMU_LOST 安全停驱 */
+    cut = false;
+    fake_imu_ok = true;
+    fake_gyro[2] = 1500;
+    Vehicle gap_imu = {0};
+    gap_imu.camera_ready = gap_imu.imu_seen = true;
+    gap_imu.bias_samples = 32;
+    gap_imu.imu_ms = fake_ms;
+    gap_imu.last_tick = fake_ms;
+    gap_imu.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    gap_imu.fan_ramp_ms = FAN_LEAD_MS;
+    gap_imu.fan_duty = FAN_RUN_PERMILLE;
+    gap_imu.yaw_cdps = 1500;
+    gap_imu.view = clean_view;
+    gap_imu.route.phase = STRAIGHT;
+    gap_imu.last_decision = fake_ms;
+    gap_imu.fresh_view_ms = fake_ms;
+    route_plan_init(&gap_imu.plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT, 0, 0);
+    fake_ms += 150u;
+    gap_imu.last_decision = fake_ms - WHEEL_PERIOD_MS;
+    gap_imu.fresh_view_ms = fake_ms;
+    tick(&gap_imu);
+    assert(gap_imu.route.phase == FAULT && gap_imu.route.fault == IMU_LOST);
+    assert(gap_imu.route.heading_mdeg == 0 && gap_imu.heading_remainder == 0);
+    fake_gyro[2] = 0;
+
+    /* 8. 验证 T2: 跨步包、错世代包不得污染直道 photo_view，验证 S4 非零执行日志 */
+    cut = false;
+    control_trace_count = 0u;
+    control_trace_frozen = false;
+    Vehicle step_guard = {0};
+    step_guard.reset_gen = 7u;
+    step_guard.camera_ready = step_guard.imu_seen = true;
+    step_guard.bias_samples = 32;
+    step_guard.imu_ms = fake_ms;
+    step_guard.last_tick = fake_ms;
+    step_guard.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    step_guard.fan_ramp_ms = FAN_LEAD_MS;
+    step_guard.fan_duty = FAN_RUN_PERMILLE;
+    step_guard.view = clean_view;
+    step_guard.photo_view = clean_view;
+    step_guard.route.phase = STRAIGHT;
+    step_guard.last_decision = fake_ms;
+    step_guard.fresh_view_ms = fake_ms;
+    step_guard.photo_step_since_ms = fake_ms;
+    step_guard.photo_line_ms = step_guard.photo_view_ms = fake_ms;
+    route_plan_init(&step_guard.plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT, 0, 0);
+    step_guard.plan.step_idx = 2;
+    step_guard.last_mbox_seq = vision_mbox.published_seq;
+    for (int n = 0; n < 40 / WHEEL_PERIOD_MS; ++n) {
+        fake_ms += WHEEL_PERIOD_MS;
+        step_guard.imu_ms = step_guard.fresh_view_ms = fake_ms;
+        step_guard.photo_line_ms = step_guard.photo_view_ms = fake_ms;
+        control_tick(&step_guard, fake_ms);
+    }
+    assert(control_trace_count > 0u && !control_trace_frozen);
+    uint32_t last_idx = (control_trace_count - 1u) % CONTROL_TRACE_CAPACITY;
+    assert(control_trace[last_idx].target[0] > 0 && control_trace[last_idx].duty[0] > 0);
+    VisionPacket stale_step_pkt = {
+        .captured = true, .cam_sequence = 500u, .photo_step = 1, .reset_gen = 7u,
+        .completed_ms = fake_ms, .observed_ms = fake_ms, .support_ms = fake_ms,
+        .view = {1, 57, 57, -1, -1, -1, 160, 60},
+    };
+    vision_mailbox_publish(&vision_mbox, &stale_step_pkt);
+    consume_vision_mailbox(&step_guard, fake_ms);
+    assert(step_guard.photo_view.near_x == STRAIGHT_CENTRE_X);
+    VisionPacket wrong_epoch_pkt = stale_step_pkt;
+    wrong_epoch_pkt.cam_sequence = 501u;
+    wrong_epoch_pkt.photo_step = 2;
+    wrong_epoch_pkt.reset_gen = 99u;
+    vision_mailbox_publish(&vision_mbox, &wrong_epoch_pkt);
+    consume_vision_mailbox(&step_guard, fake_ms);
+    assert(step_guard.photo_view.near_x == STRAIGHT_CENTRE_X);
+
+    /* 9. 验证 T3: 128 槽位姿环 200 ms 回溯及超隙插值拒收 */
+    PoseHistory pose_ring = {0};
+    pose_history_reset(&pose_ring);
+    assert(POSE_HISTORY_CAPACITY == 128);
+    for (uint32_t t = 0; t <= 220u; t += 2u) {
+        pose_history_record(&pose_ring, t, (int)t * 10, 0, 1.f);
+    }
+    PoseSample back200 = {0};
+    assert(pose_history_at(&pose_ring, 20u, 2u, &back200) && back200.odo == 200);
+    PoseHistory sparse_ring = {0};
+    pose_history_reset(&sparse_ring);
+    pose_history_record(&sparse_ring, 100u, 1000, 0, 1.f);
+    pose_history_record(&sparse_ring, 110u, 1100, 0, 1.f);
+    assert(!pose_history_at(&sparse_ring, 105u, 2u, &back200));
+
+    /* 10. 验证 L3/A1/A2: 失线 280 mm/s 兜底与正 dist_mm 不得绕过视距制动护栏 */
+    cut = false;
+    Vehicle sight_cases = {0};
+    sight_cases.camera_ready = sight_cases.imu_seen = true;
+    sight_cases.bias_samples = 32;
+    sight_cases.imu_ms = fake_ms;
+    sight_cases.last_tick = fake_ms;
+    sight_cases.next_tick = fake_ms + WHEEL_PERIOD_MS;
+    sight_cases.fan_ramp_ms = FAN_LEAD_MS;
+    sight_cases.fan_duty = FAN_RUN_PERMILLE;
+    sight_cases.route.phase = STRAIGHT;
+    sight_cases.photo_gap_ms = 20u;
+    sight_cases.photo_uncertainty_ms = 15u;
+    sight_cases.photo_line_ms = fake_ms;
+    sight_cases.fresh_view_ms = fake_ms;
+    const RouteStep positive_dist_step = {
+        .action = ROUTE_LEFT, .expected_ports = PORT_DOWN | PORT_LEFT,
+        .dist_mm = 1000, .window_before_mm = 250, .window_after_mm = 250,
+        .target_heading_mdeg = 90000
+    };
+    route_plan_init(&sight_cases.plan, &positive_dist_step, 1, 0, 0);
+    tick(&sight_cases);
+    assert(sight_cases.photo_mean == PHOTO_FALLBACK_MM_S);
+    sight_cases.view = clean_view;
+    sight_cases.last_decision = fake_ms;
+    sight_cases.fresh_view_ms = fake_ms;
+    sight_cases.imu_ms = fake_ms;
+    tick(&sight_cases);
+#if MYGO_HIGH_SPEED_MODE
+    assert(sight_cases.photo_mean == 1052);
+#else
+    assert(sight_cases.photo_mean > PHOTO_FALLBACK_MM_S && sight_cases.photo_mean <= 1052);
+#endif
+
+    /* 11. 验证 C1/C3/C4/C5: 0.15 rad/s 微调不打满 115‰、紧预算不反转差速、迟拍冻结积分 */
+    Vehicle servo_check = {0};
+    servo_check.target[0] = servo_check.target[1] = vehicle_model_wheel_mrps(0, 1.0f);
+    int small_goal[2] = {0};
+    photo_wheel_targets(&servo_check, 1000, 8594, 0, WHEEL_PERIOD_MS, small_goal);
+    assert(vehicle_model_wheel_mps(1, small_goal[1]) > vehicle_model_wheel_mps(0, small_goal[0]));
+    WheelServoState servo_st = {0};
+    WheelServoOutput small_pwm = wheel_servo_update(
+        &servo_st,
+        vehicle_model_wheel_mps(0, small_goal[0]),
+        vehicle_model_wheel_mps(1, small_goal[1]),
+        vehicle_model_wheel_mps(0, small_goal[0]),
+        vehicle_model_wheel_mps(1, small_goal[1]),
+        0.75f, 1.50f, 830.f, 0.002f);
+    int duty_l = (int)(1000.f * small_pwm.left_pwm);
+    int duty_r = (int)(1000.f * small_pwm.right_pwm);
+    assert(duty_r > duty_l && (duty_r - duty_l) < 115);
+
+    WheelServoState tight_st = {0};
+    WheelServoOutput tight_pwm = wheel_servo_update(
+        &tight_st, 0.149f, 0.157f, 0.0f, 0.0f, 0.75f, 0.160f, 810.f, 0.002f);
+    assert(tight_pwm.left_pwm >= 0.f && tight_pwm.right_pwm >= 0.f);
+    assert(tight_pwm.left_pwm + tight_pwm.right_pwm <= 0.160f + 1e-5f);
+    assert(tight_pwm.right_pwm > tight_pwm.left_pwm);
+
+    WheelServoState late_st = {0};
+    WheelServoOutput late_pwm = wheel_servo_update(
+        &late_st, 1.0f, 1.0f, 0.5f, 0.5f, 0.75f, 1.50f, 810.f, 0.020f);
+    assert(isfinite(late_pwm.left_pwm) && isfinite(late_pwm.right_pwm) && late_st.pending_dt_s == 0.f);
+    wheel_servo_accept(&late_st, late_pwm.left_pwm, late_pwm.right_pwm);
+    assert(late_st.left.integral == 0.f && late_st.right.integral == 0.f);
+
+    /* 12. 验证 P6 影子几何 turn_path.h 对称性、端点精度及非法入参拒收 */
+    TurnPath path_l, path_r, bad_path;
+    assert(turn_path_build(&path_l, +1, 250.f, 80.f) == 1);
+    assert(turn_path_build(&path_r, -1, 250.f, 80.f) == 1);
+    assert(fabsf(path_l.lead_mm - path_r.lead_mm) < 1e-5f &&
+           fabsf(path_l.length_mm - path_r.length_mm) < 1e-5f &&
+           fabsf(path_l.cutoff_mm - path_r.cutoff_mm) < 1e-5f);
+    TurnPathSample mid_l, mid_r, end_l, end_r;
+    assert(turn_path_sample(&path_l, 0.5f * path_l.length_mm, &mid_l) == 1);
+    assert(turn_path_sample(&path_r, 0.5f * path_r.length_mm, &mid_r) == 1);
+    assert(fabsf(mid_l.x_mm - mid_r.x_mm) < 1e-5f &&
+           fabsf(mid_l.y_mm + mid_r.y_mm) < 1e-5f &&
+           fabsf(mid_l.yaw_rad + mid_r.yaw_rad) < 1e-5f &&
+           fabsf(mid_l.curvature_per_mm + mid_r.curvature_per_mm) < 1e-6f);
+    assert(turn_path_sample(&path_l, path_l.length_mm, &end_l) == 1);
+    assert(turn_path_sample(&path_r, path_r.length_mm, &end_r) == 1);
+    assert(fabsf(end_l.x_mm) < 1e-3f && fabsf(end_l.y_mm - path_l.lead_mm) < 1e-3f &&
+           fabsf(end_l.yaw_rad - TURN_PATH_HALF_PI_RAD) < 1e-5f);
+    assert(fabsf(end_r.x_mm) < 1e-3f && fabsf(end_r.y_mm + path_r.lead_mm) < 1e-3f &&
+           fabsf(end_r.yaw_rad + TURN_PATH_HALF_PI_RAD) < 1e-5f);
+    assert(turn_path_build(&bad_path, 0, 250.f, 80.f) == 0);
+    assert(turn_path_build(&bad_path, 1, 0.f, 80.f) == 0);
+    assert(turn_path_build(&bad_path, 1, 250.f, 0.f) == 0);
+    assert(turn_path_build(&bad_path, 1, 100.f, 200.f) == 0);
+
+    /* 13. 验证 MyGo 适配改进: 轮速突刺剔除+4ms滤波、内轮优先差速、反向积分快泄、15cm锥桶走廊过滤 */
+    WheelLoop obs_w = {0};
+    for (int n = 0; n < 5; ++n) wheel_observe(&obs_w, 40, 4000, 2);
+    assert(obs_w.speed > 4000 && obs_w.speed <= 5000);
+    const int pre_spike = obs_w.speed;
+    wheel_observe(&obs_w, 1000, 4000, 2);
+    assert(obs_w.speed >= pre_spike && obs_w.speed <= 5000);
+
+    ChassisWheelGoals asym = chassis_tracking_allocate(2.0f, 0.25f, 3.0f);
+    assert(fabsf((asym.right - asym.left) - 0.50f) < 1e-5f);
+    assert(fabsf(0.5f * (asym.left + asym.right) - 1.85f) < 1e-5f);
+    ChassisWheelGoals clamp_asym = chassis_tracking_allocate(0.5f, 0.8f, 3.0f);
+    assert(clamp_asym.left >= 0.f && clamp_asym.right <= 3.0f);
+
+    WheelServoState hold_st = {0};
+    hold_st.left.integral = 0.08f;
+    WheelServoOutput hold_out = wheel_servo_update(&hold_st, 1.0f, 0.f, 0.2f, 0.f, 0.75f, 1.50f, 830.f, 0.002f);
+    wheel_servo_accept(&hold_st, hold_out.left_pwm, 0.f);
+    assert(fabsf(hold_st.left.integral - 0.08f) < 1e-6f);
+
+    WheelServoState bleed_st = {0};
+    bleed_st.left.integral = 0.08f;
+    WheelServoOutput bleed_out = wheel_servo_update(&bleed_st, 0.5f, 0.f, 1.3f, 0.f, 0.75f, 1.50f, 830.f, 0.002f);
+    wheel_servo_accept(&bleed_st, bleed_out.left_pwm, 0.f);
+    assert(bleed_st.left.integral < 0.079f);
+
+    TurnPath corridor_ok;
+    assert(turn_path_build(&corridor_ok, 1, 130.f, 40.f) == 1);
+    assert(turn_path_within_corridor(&corridor_ok, TURN_PATH_MAX_CUTOFF_MM) == 1);
+    assert(turn_path_within_corridor(&path_l, TURN_PATH_MAX_CUTOFF_MM) == 0);
 
     puts("PASS: 2/5 ms scheduler, dual-core Ping-Pong mailbox, stationary calibration, S3 start, fan lead, expiry cut, photo route control, NO_LINE & TILT_LIMIT protection, stale and duplicate frames");
     return 0;

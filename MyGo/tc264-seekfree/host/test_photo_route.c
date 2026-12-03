@@ -2,8 +2,9 @@
  * @file test_photo_route.c
  * @brief 照片路线规划器单元测试：验证候选路口制动、镜像双帧收角、出弯双帧确认与末段投影停车。
  */
-#include "../control/camera_geom.h"
-#include "../control/route_plan.h"
+#include "../control/common/vehicle_model.h"
+#include "../control/planning/route_plan.h"
+#include "../control/planning/speed_profile.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -368,19 +369,38 @@ static void test_junction_evidence_changes(void)
     route_plan_init(&st, end_left, 1, 0, 0);
     RoutePhotoObservation obs = corner(1, 10, 0, 0, left, 300, 1);
     obs.junction.clear_ports = 0;
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 0);
     RoutePhotoCommand out = observe(&st, input(15, 5, 0, 0, 650), obs);
     assert(out.phase == PHOTO_STRAIGHT); /* 未检出前向线不足以确认尽头 */
-    out = observe(&st, input(35, 105, 0, 0, 650), corner(2, 30, 100, 0, left, 200, 1));
+    obs = corner(2, 30, 100, 0, left, 200, 1);
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 1);
+    RoutePhotoObservation wrong_heading = obs;
+    wrong_heading.capture_heading_mdeg = 30000;
+    assert(route_plan_photo_candidate_priority(&st, &wrong_heading) == 0);
+    RouteStep gated_step = *end_left;
+    gated_step.dist_mm = 400;
+    RoutePlanState gated;
+    route_plan_init(&gated, &gated_step, 1, 0, 0);
+    assert(route_plan_photo_candidate_priority(&gated, &obs) == 0);
+    out = observe(&st, input(35, 105, 0, 0, 650), obs);
     assert(out.phase == PHOTO_APPROACH);
     out = observe(&st, input(55, 155, 0, 0, 650), corner(3, 50, 150, 0, left, 150, 1));
     assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 2);
     obs = corner(4, 70, 185, 0, left, 115, 1);
     obs.junction.clear_ports = 0;
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 2);
+    RoutePhotoObservation exact = obs;
+    exact.junction.clear_ports = PORT_UP;
+    assert(route_plan_photo_candidate_priority(&st, &exact) == 2);
+    assert(route_plan_photo_junction_matches(end_left, &exact));
+    assert(!route_plan_photo_junction_matches(end_left, &obs));
     out = observe(&st, input(75, 190, 0, 0, 650), obs);
     assert(out.phase == PHOTO_APPROACH && out.mean_mm_s == 0 && !st.executing_turn);
     out = observe(&st, input(95, 191, 0, 0, 0), corner(5, 90, 191, 0, left, 109, 1));
     assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 1);
-    out = observe(&st, input(115, 192, 0, 0, 0), corner(6, 110, 192, 0, left | PORT_UP, 108, 1));
+    obs = corner(6, 110, 192, 0, left | PORT_UP, 108, 1);
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 3);
+    out = observe(&st, input(115, 192, 0, 0, 0), obs);
     assert(out.phase == PHOTO_STRAIGHT && !st.executing_turn && st.photo.corner_frames == 0);
     out = observe(&st, input(135, 193, 0, 0, 0), corner(7, 130, 193, 0, left, 107, 1));
     assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 1);
@@ -423,6 +443,7 @@ static void test_straight_dropout_and_nearby_bend(void)
     obs = corner(4, 330, 584, 90000, left, 81, 1);
     obs.step_idx = 2;
     obs.junction_error_mm = 25;
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 0);
     out = observe(&st, input(335, 586, 90000, 0, 450), obs);
     assert(out.phase == PHOTO_STRAIGHT && st.photo.corner_frames == 0);
 
@@ -430,6 +451,7 @@ static void test_straight_dropout_and_nearby_bend(void)
     obs = corner(5, 350, 593, 90000, left, 107, 0);
     obs.step_idx = 2;
     obs.junction_error_mm = 25;
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 0);
     out = observe(&st, input(355, 595, 90000, 0, 450), obs);
     assert(out.phase == PHOTO_STRAIGHT && st.photo.corner_frames == 0);
     obs.frame_seq = 6;
@@ -437,6 +459,7 @@ static void test_straight_dropout_and_nearby_bend(void)
     obs.capture_odo = mygo_mm_to_counts(602);
     obs.junction_range_mm = 98;
     obs.junction_strong = 1;
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 1);
     out = observe(&st, input(375, 604, 90000, 0, 450), obs);
     assert(out.phase == PHOTO_APPROACH && st.photo.corner_frames == 1);
     obs.frame_seq = 7;
@@ -472,12 +495,65 @@ static void test_straight_crossing_protection(void)
     RoutePhotoObservation obs = corner(3, 75, 529, 90000, PORT_DOWN | PORT_LEFT, 81, 1);
     obs.step_idx = 1;
     obs.junction_error_mm = 25;
+    assert(route_plan_photo_candidate_priority(&st, &obs) == 3);
     out = observe(&st, input(80, 531, 90000, 0, 450), obs);
     assert(out.phase == PHOTO_FAULT && out.reason == PHOTO_REASON_STRAIGHT_CONFLICT && st.step_idx == 1);
 }
 
+static void test_shared_braking_envelope(void)
+{
+    const int entry = SPEED_PROFILE_TURN_MM_S;
+    const int room = 100;
+    const unsigned lag = SPEED_PROFILE_BRAKE_LAG_MS;
+    const int command = speed_profile_brake_limit_mm_s(entry, room, lag);
+    const int budget = entry * entry + 2 * SPEED_PROFILE_BRAKE_MM_S2 * room;
+    const int lag_term = 2 * SPEED_PROFILE_BRAKE_MM_S2 * (int)lag / 1000;
+    assert(command * (command + lag_term) <= budget);
+    assert((command + 1) * (command + 1 + lag_term) > budget);
+    assert(speed_profile_brake_limit_mm_s(entry, room, lag + 30) < command);
+    assert(speed_profile_brake_limit_mm_s(entry, room - 20, lag) < command);
+    assert(speed_profile_brake_limit_for_speed_mm_s(entry, room, lag, 1400) < command);
+    assert(speed_profile_brake_limit_for_speed_mm_s(0, 10, lag, 1400) == 0);
+    assert(speed_profile_brake_limit_mm_s(entry, -1, lag) == entry);
+}
+
+static void test_prior_braking_and_relocalization(void)
+{
+    const RouteStep prior_plan[2] = {
+        {ROUTE_LEFT, PORT_DOWN | PORT_LEFT, SEG_NONE, 1200, 250, 250, 90000, 0, 0},
+        {ROUTE_STOP, 0, SEG_NONE, 500, 0, 0, 90000, 0, 0},
+    };
+    RoutePlanState st;
+    route_plan_init(&st, prior_plan, 2, 0, 0);
+    assert(st.photo.prior_anchored == 1 && st.photo.reloc_count == 0);
+
+    RoutePhotoCommand out = tick(&st, 20, 600, 0, 0, 1200);
+    RoutePhotoInput hi = input(22, 700, 0, 0, 1200);
+    hi.cruise_mm_s = 3000;
+    hi.observe_limit_mm_s = 3000;
+    out = route_plan_tick_photo(&st, &hi);
+    assert(out.phase == PHOTO_STRAIGHT && out.mean_mm_s > 0 && out.mean_mm_s < 1200);
+
+    out = observe(&st, input(40, 1000, 0, 0, 900),
+                  corner(1, 38, 990, 0, PORT_DOWN | PORT_LEFT, 250, 1));
+    assert(out.phase == PHOTO_APPROACH);
+    out = observe(&st, input(60, 1040, 0, 0, 800),
+                  corner(2, 58, 1030, 0, PORT_DOWN | PORT_LEFT, 210, 1));
+    assert(st.photo.prior_anchored == 1 && st.photo.reloc_count >= 1);
+
+    RoutePlanState drifted;
+    route_plan_init(&drifted, prior_plan, 2, 0, 0);
+    out = observe(&drifted, input(40, 1050, 0, 0, 900),
+                  corner(1, 38, 1040, 0, PORT_DOWN | PORT_LEFT, 300, 1));
+    out = observe(&drifted, input(60, 1090, 0, 0, 800),
+                  corner(2, 58, 1080, 0, PORT_DOWN | PORT_LEFT, 260, 1));
+    assert(drifted.photo.prior_anchored == 0 && drifted.photo.reloc_count == 0);
+}
+
 int main(void)
 {
+    test_shared_braking_envelope();
+    test_prior_braking_and_relocalization();
     test_braking_and_wrong_corner();
     test_turn_budget_and_mirrored_settle();
     test_exit_and_terminal();

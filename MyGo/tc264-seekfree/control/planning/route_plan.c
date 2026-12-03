@@ -3,8 +3,9 @@
  * @brief 通用表驱动路线执行引擎实现。
  */
 #include "route_plan.h"
-#include "camera_geom.h"
-#include "control_math.h"
+#include "../common/control_math.h"
+#include "../common/vehicle_model.h"
+#include "speed_profile.h"
 
 /* ==================== 默认外圈 4 弯路线表 ==================== */
 /* 外圈无场地里程先验 (dist_mm = 0)，依次执行 4 次左直角拐弯并在第 5 步停车。 */
@@ -73,6 +74,8 @@ void route_plan_init(RoutePlanState *st, const RouteStep *steps, int count,
     st->photo = (RoutePhotoState){0};
     st->photo.origin_heading_mdeg = wrap_heading_error_mdeg(start_heading_mdeg, 0);
     st->photo.reference_heading_mdeg = st->photo.origin_heading_mdeg;
+    st->photo.prior_anchored = (steps && count > 0 && steps[0].action != ROUTE_STOP && steps[0].dist_mm > 0);
+    st->photo.reloc_count = 0;
     st->photo.terminal_origin_odo = start_odo;
     st->photo.terminal_ready = 1; /* 独立 ROUTE_STOP 测试步骤直接以起点作为停距计量基准 */
 }
@@ -217,16 +220,11 @@ enum {
     PHOTO_STRAIGHT_HANDOFF_MM = 35,     /* 接近岔心时交接下一步，保留近邻弯的相机视距 */
     PHOTO_STRAIGHT_LIMIT_MS = 650,
     PHOTO_STRAIGHT_LIMIT_MM = 180,
-    PHOTO_STRAIGHT_SPEED_MM_S = 450,
     PHOTO_CAPTURE_HEADING_MDEG = 25000,
     PHOTO_CORNER_MAX_RANGE_MM = 550,
     PHOTO_CORNER_MAX_ERROR_MM = 80,
-    PHOTO_TURN_LEAD_MM = 115,
     PHOTO_TURN_LATE_MM = 35,
-    PHOTO_TURN_SPEED_MM_S = 650,
     PHOTO_TURN_SPEED_MARGIN_MM_S = 120,
-    PHOTO_BRAKE_MM_S2 = 2500,
-    PHOTO_BRAKE_LAG_MS = 60,
     PHOTO_APPROACH_LIMIT_MS = 1500,
     PHOTO_APPROACH_LIMIT_MM = 580,
     PHOTO_TURN_LIMIT_MS = 1200,
@@ -234,10 +232,11 @@ enum {
     PHOTO_TURN_YAW_LIMIT_MDEG_S = 470000,
     PHOTO_TURN_RAMP_MS = 60,
     PHOTO_TURN_RAMP_START_MDEG_S = 180000,
-    PHOTO_TURN_DAMP_ANGLE_MDEG = 35000,
-    PHOTO_TURN_END_PREDICTION_MS = 80,
+    PHOTO_TURN_DAMP_ANGLE_MDEG = 45000,
+    PHOTO_TURN_END_PREDICTION_MS = 95,
     PHOTO_TURN_TAPER_ANGLE_MDEG = 25000,
     PHOTO_PREDICTION_MS = 50,
+    PHOTO_RELOC_MAX_DRIFT_MM = 90,
     PHOTO_SETTLE_ANGLE_MDEG = 7500,
     PHOTO_SETTLE_RATE_MDEG_S = 45000,
     PHOTO_OVERTURN_MDEG = 27000,
@@ -268,28 +267,9 @@ static int photo_recent(uint32_t now, uint32_t captured, uint32_t uncertainty)
            now - captured <= PHOTO_FRAME_AGE_MS - uncertainty;
 }
 
-static int photo_travel_mm(int odo, int origin)
-{
-    /* 与 lap_odo() 的右轮等效计数换算互逆：1 圈 = 72 mm 近似投影 */
-    return (int)(((int64_t)odo - origin) * 72 / RIGHT_COUNTS_PER_REV);
-}
-
 static int lower_speed(int limit, int next_limit)
 {
     return limit < next_limit ? limit : next_limit;
-}
-
-static int photo_brake_limit(int end_speed, int room_mm)
-{
-    /* 制动包络的整数平方根下界，制动余量截断在 0..3000 mm 范围内以防乘法溢出 */
-    unsigned int square = (unsigned int)(end_speed * end_speed +
-                             2 * PHOTO_BRAKE_MM_S2 * bound(room_mm, 0, 3000));
-    unsigned int root = 0;
-    for (unsigned int bit = 4096; bit; bit >>= 1) {
-        unsigned int candidate = root | bit;
-        if (candidate * candidate <= square) root = candidate;
-    }
-    return (int)root;
 }
 
 static void photo_phase(RoutePhotoState *p, enum RoutePhotoPhase phase,
@@ -357,38 +337,72 @@ static enum PhotoJunctionMatch photo_junction_match(const RouteStep *step,
     return PHOTO_JUNCTION_MATCH;
 }
 
-static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
-                                     const RoutePhotoInput *in, const RoutePhotoObservation *obs)
+int route_plan_photo_junction_matches(const RouteStep *step, const RoutePhotoObservation *obs)
 {
-    RoutePhotoState *p = &st->photo;
+    return photo_junction_match(step, obs) == PHOTO_JUNCTION_MATCH;
+}
+
+static int photo_candidate_position(const RoutePlanState *st, const RoutePhotoObservation *obs,
+                                    enum PhotoJunctionMatch match, int *center_odo)
+{
+    const RoutePhotoState *p = &st->photo;
     if (!photo_junction_observable(obs) ||
         magnitude_i(wrap_heading_error_mdeg(obs->capture_heading_mdeg,
-                                           p->reference_heading_mdeg)) > PHOTO_CAPTURE_HEADING_MDEG ||
-        photo_travel_mm(in->odo, obs->capture_odo) < -6) return;
+                                           p->reference_heading_mdeg)) > PHOTO_CAPTURE_HEADING_MDEG) return 0;
 
-    int center_odo = obs->capture_odo + mygo_mm_to_counts(obs->junction_range_mm);
-    if (!route_plan_in_window(st, center_odo)) return;
-    enum PhotoJunctionMatch match = photo_junction_match(step, obs);
+    *center_odo = obs->capture_odo + mygo_mm_to_counts(obs->junction_range_mm);
+    if (!route_plan_in_window(st, *center_odo)) return 0;
     if (p->passed_straight) {
-        int separation = photo_travel_mm(center_odo, p->passed_straight_odo);
+        int separation = vehicle_model_odo_delta_mm(*center_odo, p->passed_straight_odo);
         int site_error = p->passed_straight_error_mm + obs->junction_error_mm + PHOTO_STRAIGHT_SITE_MARGIN_MM;
         /* 位置仍可能重叠时按旧岔口处理。近邻弯初次确认还需强观测证明此处前向无路。
          * 矛盾或不完整的观测仍交由同一候选的复核逻辑处理。 */
         if (separation <= site_error ||
             (match == PHOTO_JUNCTION_MATCH && separation <= PHOTO_STRAIGHT_NEAR_MM &&
              (!obs->junction_strong || !(obs->junction.clear_ports & PORT_UP) ||
-              (obs->junction.ports & PORT_UP)))) return;
+              (obs->junction.ports & PORT_UP)))) return 0;
     }
+    return 1;
+}
+
+static int photo_same_site(const RoutePhotoState *p, const RoutePhotoObservation *obs, int center_odo)
+{
+    if (!p->straight_locked && !p->corner_frames) return 0;
+    int combined_error = p->corner_error_mm + obs->junction_error_mm;
+    int tolerance = p->straight_locked ? combined_error + PHOTO_STRAIGHT_SITE_MARGIN_MM
+                                       : PHOTO_CORNER_AGREE_MM + combined_error / 2;
+    return magnitude_i(vehicle_model_odo_delta_mm(center_odo, p->corner_odo)) <= tolerance;
+}
+
+int route_plan_photo_candidate_priority(const RoutePlanState *st, const RoutePhotoObservation *obs)
+{
+    const RouteStep *step = route_plan_current(st);
+    if (!step || step->action >= ROUTE_STOP || !obs || obs->step_idx != st->step_idx ||
+        (st->photo.phase != PHOTO_STRAIGHT && st->photo.phase != PHOTO_APPROACH)) return 0;
+
+    int center_odo;
+    enum PhotoJunctionMatch match = photo_junction_match(step, obs);
+    if (!photo_candidate_position(st, obs, match, &center_odo)) return 0;
+    if (photo_same_site(&st->photo, obs, center_odo))
+        return match == PHOTO_JUNCTION_CONFLICT ? 3 : 2;
+    return !st->photo.straight_locked && match == PHOTO_JUNCTION_MATCH;
+}
+
+static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
+                                     const RoutePhotoInput *in, const RoutePhotoObservation *obs)
+{
+    RoutePhotoState *p = &st->photo;
+    int center_odo;
+    enum PhotoJunctionMatch match = photo_junction_match(step, obs);
+    if (!photo_candidate_position(st, obs, match, &center_odo) ||
+        vehicle_model_odo_delta_mm(in->odo, obs->capture_odo) < -6) return;
+
+    int same_corner = photo_same_site(p, obs, center_odo);
     if (p->straight_locked) {
-        int site_error = p->corner_error_mm + obs->junction_error_mm + PHOTO_STRAIGHT_SITE_MARGIN_MM;
-        if (match == PHOTO_JUNCTION_CONFLICT &&
-            magnitude_i(photo_travel_mm(center_odo, p->corner_odo)) <= site_error)
+        if (match == PHOTO_JUNCTION_CONFLICT && same_corner)
             photo_phase(p, PHOTO_FAULT, PHOTO_REASON_STRAIGHT_CONFLICT, in);
         return;
     }
-    int same_corner = p->corner_frames &&
-        magnitude_i(photo_travel_mm(center_odo, p->corner_odo)) <=
-            PHOTO_CORNER_AGREE_MM + (p->corner_error_mm + obs->junction_error_mm) / 2;
     if (match != PHOTO_JUNCTION_MATCH) {
         if (same_corner) {
             /* 同一地面路口的拓扑变化使先前确认失效。证据不足时保留弯心供制动。 */
@@ -412,18 +426,18 @@ static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
         photo_phase(p, PHOTO_APPROACH, PHOTO_REASON_CANDIDATE, in);
     } else if (p->corner_frames &&
                (!same_corner ||
-                photo_travel_mm(obs->capture_odo, p->corner_capture_odo) < -6 ||
+                vehicle_model_odo_delta_mm(obs->capture_odo, p->corner_capture_odo) < -6 ||
                 obs->captured_ms - p->corner_capture_ms > PHOTO_CORNER_PAIR_MS)) {
         /* 已双帧强确认的弯口估测在过期前予以锁定；相互矛盾的弱观测或偏移几何不能篡改已锁定的转向窗口 */
         if (p->corner_frames >= 2 && p->corner_strong) return;
         /* 若主候选仅 1 帧仍在跟踪远处弯口，而新候选突然大幅跳近 (>120 mm) 且直落近端危险区，
          * 先写入备用槽要求连续两帧自洽确认，避免近处单帧伪目标抢占并瞬时触发故障 6 */
-        int jump_closer_mm = photo_travel_mm(p->corner_odo, center_odo);
-        int near_range_min = photo_travel_mm(center_odo, in->odo) - obs->junction_error_mm;
-        if (jump_closer_mm > 120 && near_range_min < PHOTO_TURN_LEAD_MM) {
+        int jump_closer_mm = vehicle_model_odo_delta_mm(p->corner_odo, center_odo);
+        int near_range_min = vehicle_model_odo_delta_mm(center_odo, in->odo) - obs->junction_error_mm;
+        if (jump_closer_mm > 120 && near_range_min < SPEED_PROFILE_TURN_LEAD_MM) {
             int alt_agree = p->alt_corner_frames &&
                             obs->captured_ms - p->alt_corner_ms <= PHOTO_CORNER_PAIR_MS &&
-                            magnitude_i(photo_travel_mm(center_odo, p->alt_corner_odo)) <=
+                            magnitude_i(vehicle_model_odo_delta_mm(center_odo, p->alt_corner_odo)) <=
                                 PHOTO_CORNER_AGREE_MM + obs->junction_error_mm;
             if (!alt_agree) {
                 p->alt_corner_odo = center_odo;
@@ -451,6 +465,16 @@ static void photo_corner_observation(RoutePlanState *st, const RouteStep *step,
     p->corner_error_mm = obs->junction_error_mm;
     p->corner_strong |= !!obs->junction_strong;
     if (p->corner_frames < 2) ++p->corner_frames;
+    if (step->dist_mm > 0 && p->corner_frames >= 2 && p->corner_strong) {
+        int expected_odo = st->step_start_odo + mygo_mm_to_counts(step->dist_mm);
+        int drift_mm = vehicle_model_odo_delta_mm(center_odo, expected_odo);
+        if (magnitude_i(drift_mm) <= PHOTO_RELOC_MAX_DRIFT_MM) {
+            p->prior_anchored = 1;
+            ++p->reloc_count;
+        } else {
+            p->prior_anchored = 0;
+        }
+    }
 }
 
 static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int from_turn)
@@ -472,11 +496,12 @@ static void photo_advance(RoutePlanState *st, const RoutePhotoInput *in, int fro
     p->reference_heading_mdeg = p->exit_heading_mdeg;
     const enum RoutePhotoReason reason = from_turn ? PHOTO_REASON_EXIT_CONFIRMED : PHOTO_REASON_STRAIGHT_PASSED;
     const RouteStep *next = route_plan_current(st);
+    p->prior_anchored = (next && next->action != ROUTE_STOP && next->dist_mm > 0);
     if (!next) {
         photo_phase(p, PHOTO_FAULT, PHOTO_REASON_ROUTE_INVALID, in);
     } else if (next->action == ROUTE_STOP) {
         p->terminal_ready = !from_turn || (in->exit_progress_valid &&
-                             in->exit_progress_mm >= -PHOTO_TURN_LEAD_MM &&
+                             in->exit_progress_mm >= -SPEED_PROFILE_TURN_LEAD_MM &&
                              in->exit_progress_mm <= PHOTO_TURN_LIMIT_MM + PHOTO_RECOVERY_LIMIT_MM);
         p->terminal_origin_odo = in->odo;
         p->terminal_projection_mm = from_turn ? in->exit_progress_mm : 0;
@@ -490,8 +515,8 @@ static void photo_cross_straight(RoutePlanState *st, const RouteStep *step,
                                  const RoutePhotoInput *in, RoutePhotoCommand *out)
 {
     RoutePhotoState *p = &st->photo;
-    int travel = photo_travel_mm(in->odo, p->phase_start_odo);
-    int range = photo_travel_mm(p->corner_odo, in->odo);
+    int travel = vehicle_model_odo_delta_mm(in->odo, p->phase_start_odo);
+    int range = vehicle_model_odo_delta_mm(p->corner_odo, in->odo);
     if (travel < -8 || travel > PHOTO_STRAIGHT_LIMIT_MM ||
         in->now_ms - p->phase_start_ms >= PHOTO_STRAIGHT_LIMIT_MS ||
         range < -p->corner_error_mm) {
@@ -507,9 +532,9 @@ static void photo_cross_straight(RoutePlanState *st, const RouteStep *step,
         out->yaw_ref_mdeg_s = 0;
         return;
     }
-    out->mean_mm_s = lower_speed(out->mean_mm_s, PHOTO_STRAIGHT_SPEED_MM_S);
+    out->mean_mm_s = lower_speed(out->mean_mm_s, SPEED_PROFILE_STRAIGHT_JUNCTION_MM_S);
     if (range <= PHOTO_STRAIGHT_HANDOFF_MM &&
-        in->speed_mm_s <= PHOTO_STRAIGHT_SPEED_MM_S + PHOTO_TURN_SPEED_MARGIN_MM_S) {
+        in->speed_mm_s <= SPEED_PROFILE_STRAIGHT_JUNCTION_MM_S + PHOTO_TURN_SPEED_MARGIN_MM_S) {
         p->exit_heading_mdeg = wrap_heading_error_mdeg(p->origin_heading_mdeg + step->target_heading_mdeg, 0);
         photo_advance(st, in, 0);
     }
@@ -519,7 +544,7 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
                            const RoutePhotoInput *in, RoutePhotoCommand *out)
 {
     RoutePhotoState *p = &st->photo;
-    int range_mm = photo_travel_mm(p->corner_odo, in->odo);
+    int range_mm = vehicle_model_odo_delta_mm(p->corner_odo, in->odo);
     int range_min = range_mm - p->corner_error_mm;
     int range_max = range_mm + p->corner_error_mm;
     int confirmed = !p->corner_obscured && p->corner_frames >= 2 && p->corner_strong;
@@ -528,11 +553,11 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
         photo_cross_straight(st, step, in, out);
         return;
     }
-    int local_travel = photo_travel_mm(in->odo, p->phase_start_odo);
+    int local_travel = vehicle_model_odo_delta_mm(in->odo, p->phase_start_odo);
     if (local_travel < -8 || local_travel > PHOTO_APPROACH_LIMIT_MM ||
         in->now_ms - p->phase_start_ms >= PHOTO_APPROACH_LIMIT_MS ||
         in->now_ms - p->corner_capture_ms > PHOTO_CORNER_HISTORY_MS || range_max < 0) {
-        if (confirmed && range_min <= PHOTO_TURN_LEAD_MM) {
+        if (confirmed && range_min <= SPEED_PROFILE_TURN_LEAD_MM) {
             photo_phase(p, PHOTO_FAULT, step->action == ROUTE_STRAIGHT ? PHOTO_REASON_STRAIGHT_LIMIT :
                         PHOTO_REASON_BRAKING_WINDOW, in);
         } else {
@@ -554,13 +579,16 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
         return;
     }
 
-    int speed = bound(in->speed_mm_s, 0, 10000);
-    int exec_margin = speed * PHOTO_BRAKE_LAG_MS / 1000;
-    int time_margin = speed * (int)p->corner_uncertainty_ms / 1000;
-    int brake_room = range_min - PHOTO_TURN_LEAD_MM - exec_margin - time_margin;
-    int turn_speed = lower_speed(PHOTO_TURN_SPEED_MM_S, out->mean_mm_s);
-    out->mean_mm_s = lower_speed(out->mean_mm_s, photo_brake_limit(turn_speed, brake_room));
-    if ((!fresh || p->corner_obscured) && range_min <= PHOTO_TURN_LEAD_MM) {
+    int speed = bound(in->speed_mm_s, 0, SPEED_PROFILE_MAX_MM_S);
+    int straight = step->action == ROUTE_STRAIGHT;
+    int endpoint = straight ? SPEED_PROFILE_STRAIGHT_JUNCTION_MM_S : SPEED_PROFILE_TURN_MM_S;
+    int lead_mm = straight ? PHOTO_STRAIGHT_LOCK_RANGE_MM : SPEED_PROFILE_TURN_LEAD_MM;
+    int entry_speed = lower_speed(endpoint, out->mean_mm_s);
+    unsigned brake_lag = SPEED_PROFILE_BRAKE_LAG_MS + p->corner_uncertainty_ms;
+    int approach = speed_profile_brake_limit_for_speed_mm_s(entry_speed, range_min - lead_mm,
+                                                            brake_lag, in->speed_mm_s);
+    out->mean_mm_s = lower_speed(out->mean_mm_s, approach);
+    if ((!fresh || p->corner_obscured) && range_min <= SPEED_PROFILE_TURN_LEAD_MM) {
         /* 接近入弯窗口但尚未收到新鲜证据时，先停住车速等待有效帧到来 */
         out->mean_mm_s = 0;
         out->yaw_ref_mdeg_s = 0;
@@ -569,7 +597,7 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
 
     /* 即使旧帧在两次释放间短暂过期，连续延迟帧仍可相互印证确认位置；但真正下达转弯偏航必须依赖实时新鲜证据 */
     if (range_min < PHOTO_TURN_LATE_MM ||
-        (range_min <= PHOTO_TURN_LEAD_MM && (!fresh || speed > turn_speed + PHOTO_TURN_SPEED_MARGIN_MM_S))) {
+        (range_min <= SPEED_PROFILE_TURN_LEAD_MM && (!fresh || speed > entry_speed + PHOTO_TURN_SPEED_MARGIN_MM_S))) {
         p->reason = PHOTO_REASON_BRAKING_WINDOW;
         if (range_min < PHOTO_TURN_LATE_MM) {
             photo_phase(p, PHOTO_FAULT, PHOTO_REASON_BRAKING_WINDOW, in);
@@ -579,7 +607,7 @@ static void photo_approach(RoutePlanState *st, const RouteStep *step,
         }
         return;
     }
-    if (!fresh || range_mm > PHOTO_TURN_LEAD_MM || !in->yaw_valid || in->speed_mm_s < -50 ||
+    if (!fresh || range_mm > SPEED_PROFILE_TURN_LEAD_MM || !in->yaw_valid || in->speed_mm_s < -50 ||
         magnitude_i(wrap_heading_error_mdeg(in->heading_mdeg,
                                            p->reference_heading_mdeg)) > PHOTO_CAPTURE_HEADING_MDEG) return;
 
@@ -610,18 +638,18 @@ static void photo_pivot(RoutePlanState *st, const RoutePhotoInput *in,
     int error = wrap_heading_error_mdeg(p->exit_heading_mdeg, in->heading_mdeg);
     int remaining = p->direction * error;
     int turned = p->direction * wrap_heading_error_mdeg(in->heading_mdeg, p->pivot_start_heading_mdeg);
-    int travel_mm = photo_travel_mm(in->odo, p->phase_start_odo);
+    int travel_mm = vehicle_model_odo_delta_mm(in->odo, p->phase_start_odo);
     if (in->now_ms - p->phase_start_ms >= PHOTO_TURN_LIMIT_MS || travel_mm < -8 ||
         travel_mm > PHOTO_TURN_LIMIT_MM || remaining < -PHOTO_OVERTURN_MDEG ||
         turned < -PHOTO_OVERTURN_MDEG) {
         photo_phase(p, PHOTO_FAULT, PHOTO_REASON_TURN_LIMIT, in);
         return;
     }
-    int turn_speed = PHOTO_TURN_SPEED_MM_S;
+    int turn_speed = SPEED_PROFILE_TURN_MM_S;
     if (remaining < PHOTO_TURN_TAPER_ANGLE_MDEG) {
         int rem_taper = bound(remaining, 0, PHOTO_TURN_TAPER_ANGLE_MDEG);
         turn_speed = PHOTO_RECOVERY_SPEED_MM_S +
-                     rem_taper * (PHOTO_TURN_SPEED_MM_S - PHOTO_RECOVERY_SPEED_MM_S) /
+                     rem_taper * (SPEED_PROFILE_TURN_MM_S - PHOTO_RECOVERY_SPEED_MM_S) /
                          PHOTO_TURN_TAPER_ANGLE_MDEG;
     }
     out->mean_mm_s = lower_speed(out->mean_mm_s, turn_speed);
@@ -667,7 +695,7 @@ static void photo_pivot(RoutePlanState *st, const RoutePhotoInput *in,
 static int photo_exit_fresh(const RoutePhotoInput *in, uint32_t captured_ms,
                             uint32_t uncertainty_ms, int odo)
 {
-    int travel_mm = photo_travel_mm(in->odo, odo);
+    int travel_mm = vehicle_model_odo_delta_mm(in->odo, odo);
     return photo_recent(in->now_ms, captured_ms, uncertainty_ms) &&
            travel_mm >= -6 && travel_mm <= PHOTO_EXIT_AGE_TRAVEL_MM;
 }
@@ -689,7 +717,7 @@ static void photo_exit_observation(RoutePhotoState *p, const RoutePhotoInput *in
     }
 
     /* 配对时间窗内的历史几何特征可与新场共同组成双帧确认；而实际加速权限另受 photo_exit_fresh() 新鲜度约束 */
-    int separation = photo_travel_mm(obs->capture_odo, p->exit_capture_odo);
+    int separation = vehicle_model_odo_delta_mm(obs->capture_odo, p->exit_capture_odo);
     int agrees = allow_pair && p->exit_have_history &&
                  obs->captured_ms - p->exit_capture_ms <= PHOTO_EXIT_PAIR_MS &&
                  separation >= -6 && separation <= PHOTO_EXIT_AGE_TRAVEL_MM &&
@@ -710,7 +738,7 @@ static void photo_recovery(RoutePlanState *st, const RoutePhotoInput *in,
 {
     RoutePhotoState *p = &st->photo;
     int error = wrap_heading_error_mdeg(p->exit_heading_mdeg, in->heading_mdeg);
-    int travel_mm = photo_travel_mm(in->odo, p->phase_start_odo);
+    int travel_mm = vehicle_model_odo_delta_mm(in->odo, p->phase_start_odo);
     if (in->now_ms - p->phase_start_ms >= PHOTO_RECOVERY_LIMIT_MS || travel_mm < -8 ||
         travel_mm > PHOTO_RECOVERY_LIMIT_MM || magnitude_i(error) > PHOTO_OVERTURN_MDEG) {
         photo_phase(p, PHOTO_FAULT, PHOTO_REASON_EXIT_LIMIT, in);
@@ -750,7 +778,7 @@ static void photo_terminal(RoutePlanState *st, const RouteStep *step,
         photo_phase(p, PHOTO_FAULT, PHOTO_REASON_NO_STOP_DISTANCE, in);
         return;
     }
-    int progress = p->terminal_projection_mm + photo_travel_mm(in->odo, p->terminal_origin_odo);
+    int progress = p->terminal_projection_mm + vehicle_model_odo_delta_mm(in->odo, p->terminal_origin_odo);
     int remaining = step->dist_mm - progress;
     if (remaining < -PHOTO_STOP_OVERRUN_MM ||
         (remaining < -PHOTO_STOP_TOL_MM && magnitude_i(in->speed_mm_s) <= PHOTO_STOP_SPEED_MM_S)) {
@@ -762,8 +790,8 @@ static void photo_terminal(RoutePlanState *st, const RouteStep *step,
         photo_phase(p, PHOTO_PARKED, PHOTO_REASON_STOP_REACHED, in);
         return;
     }
-    int lag_room = bound(in->speed_mm_s, 0, 10000) * PHOTO_BRAKE_LAG_MS / 1000;
-    int approach = photo_brake_limit(0, remaining - PHOTO_STOP_TOL_MM / 2 - lag_room);
+    int approach = speed_profile_brake_limit_for_speed_mm_s(0, remaining - PHOTO_STOP_TOL_MM / 2,
+                                                            SPEED_PROFILE_BRAKE_LAG_MS, in->speed_mm_s);
     out->mean_mm_s = lower_speed(out->mean_mm_s, approach);
     if (!out->mean_mm_s) out->yaw_ref_mdeg_s = 0;
 }
@@ -780,13 +808,24 @@ RoutePhotoCommand route_plan_tick_photo(RoutePlanState *st, const RoutePhotoInpu
         goto done;
     }
     out.mean_mm_s = lower_speed(in->cruise_mm_s, in->observe_limit_mm_s);
-    if (step->cruise_rps > 0) out.mean_mm_s = lower_speed(out.mean_mm_s, step->cruise_rps * 72);
+    if (step->cruise_rps > 0)
+        out.mean_mm_s = lower_speed(out.mean_mm_s, (int)(1000.f * vehicle_model_nominal_mps(step->cruise_rps * 1000)));
     out.yaw_ref_mdeg_s = in->line_yaw_ref_mdeg_s;
 
     if (p->phase == PHOTO_STRAIGHT && step->action == ROUTE_STOP)
         photo_phase(p, PHOTO_TERMINAL, PHOTO_REASON_NONE, in);
     if (p->phase == PHOTO_STRAIGHT || p->phase == PHOTO_APPROACH)
         photo_corner_observation(st, step, in, obs);
+    if (p->phase == PHOTO_STRAIGHT && step->action != ROUTE_STOP && step->dist_mm > 0) {
+        int traveled_mm = vehicle_model_odo_delta_mm(in->odo, st->step_start_odo);
+        int margin_mm = step->window_before_mm > 0 ? step->window_before_mm : PHOTO_CORNER_MAX_ERROR_MM;
+        int lead_mm = step->action == ROUTE_STRAIGHT ? PHOTO_STRAIGHT_LOCK_RANGE_MM : SPEED_PROFILE_TURN_LEAD_MM;
+        int endpoint = step->action == ROUTE_STRAIGHT ? SPEED_PROFILE_STRAIGHT_JUNCTION_MM_S : SPEED_PROFILE_TURN_MM_S;
+        int room_mm = step->dist_mm - traveled_mm - margin_mm - lead_mm;
+        int prior_limit = speed_profile_brake_limit_for_speed_mm_s(endpoint, room_mm, SPEED_PROFILE_BRAKE_LAG_MS,
+                                                                   in->speed_mm_s);
+        out.mean_mm_s = lower_speed(out.mean_mm_s, prior_limit);
+    }
     if (p->phase == PHOTO_APPROACH)
         photo_approach(st, step, in, &out);
     if (p->phase == PHOTO_PIVOT)

@@ -6,7 +6,7 @@
  *   - 左轮编码器：GPT120 T4，计数 P02.8、方向 P00.9（取反使前进为正）
  *   - 右轮编码器：GPT120 T6，计数 P20.3、方向 P20.0
  *   - 电池电压：VADC G0 AN11 背景连续扫描，换算 0..4095 -> 0..3630 cV
- *   - IMU660RB：QSPI0 (P20.11~P20.14)，低速 104 Hz / 高速 416 Hz、±2 g、±1000 °/s
+ *   - IMU660RB：QSPI0 (P20.11~P20.14)，低速 104 Hz / ±2 g / ±1000 °/s，高速 416 Hz / ±8 g / ±2000 °/s
  *   - 发车/急停按键 S3：P20.7（上拉输入，低电平有效）
  */
 #include "board.h"
@@ -42,8 +42,10 @@ enum {
     IMU_DATA_READY = 0x03,
     IMU_ID = 0x6b,
     IMU_CTRL3 = 0x44,       /* 开启 BDU 块数据更新保护与寄存器地址自增 */
-    IMU_ACC_CONFIG = MYGO_IMU_ODR_416HZ ? 0x60 : 0x40,  /* 加速度计 416/104 Hz，量程 ±2 g */
-    IMU_GYR_CONFIG = MYGO_IMU_ODR_416HZ ? 0x68 : 0x48   /* 陀螺仪 416/104 Hz，量程 ±1000 °/s */
+    IMU_ACC_CONFIG = MYGO_IMU_ODR_416HZ ? 0x6C : 0x40,  /* 加速度计 416 Hz ±8 g / 104 Hz ±2 g */
+    IMU_GYR_CONFIG = MYGO_IMU_ODR_416HZ ? 0x6C : 0x48,  /* 陀螺仪 416 Hz ±2000 °/s / 104 Hz ±1000 °/s */
+    IMU_ACC_SCALE_NUM = MYGO_IMU_ODR_416HZ ? 244 : 61,  /* mg = raw * NUM / 1000 */
+    IMU_GYR_SCALE_NUM = MYGO_IMU_ODR_416HZ ? 70 : 35    /* cdps = raw * NUM / 10 */
 };
 
 static uint32_t ticks_per_ms;
@@ -51,6 +53,7 @@ static uint16_t position[2];
 static bool encoder_ready;
 static bool battery_ready;
 static bool imu_ready;
+volatile BoardImuRawStats board_imu_raw_stats;
 
 /* ==================== 编码器、ADC 与 IMU 初始化 ==================== */
 
@@ -210,6 +213,17 @@ void board_encoder_delta(int delta[2])
     position[1] = right;
 }
 
+static void imu_record_axis(volatile BoardImuRawAxisStats *stats, int raw)
+{
+    uint16_t magnitude = (uint16_t)(raw < 0 ? -raw : raw);
+    if (magnitude > stats->peak_abs) {
+        stats->peak_abs = magnitude;
+    }
+    if ((raw == INT16_MIN || raw == INT16_MAX) && stats->rail_samples != UINT32_MAX) {
+        ++stats->rail_samples;
+    }
+}
+
 bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
 {
     uint8_t status = 0;
@@ -235,8 +249,12 @@ bool board_imu_sample(int accel_mg[3], int gyro_cdps[3])
     for (i = 0; i < 3u; ++i) {
         uint16_t gyro = (uint16_t)(raw[2u * i] | (raw[2u * i + 1u] << 8));
         uint16_t accel = (uint16_t)(raw[6u + 2u * i] | (raw[7u + 2u * i] << 8));
-        accel_mg[i] = encoder_displacement(accel, 0u) * 61 / 1000;
-        gyro_cdps[i] = encoder_displacement(gyro, 0u) * 35 / 10;
+        int gyro_raw = encoder_displacement(gyro, 0u);
+        int accel_raw = encoder_displacement(accel, 0u);
+        imu_record_axis(&board_imu_raw_stats.gyro[i], gyro_raw);
+        imu_record_axis(&board_imu_raw_stats.accel[i], accel_raw);
+        accel_mg[i] = accel_raw * IMU_ACC_SCALE_NUM / 1000;
+        gyro_cdps[i] = gyro_raw * IMU_GYR_SCALE_NUM / 10;
     }
     return true;
 }

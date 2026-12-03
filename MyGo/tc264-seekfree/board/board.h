@@ -32,6 +32,20 @@ void board_encoder_delta(int delta[2]);
 /* 读取 IMU660RB 三轴加速度 (mg) 与角速度 (cdps)；仅当有新数据就绪时返回 true */
 bool board_imu_sample(int accel_mg[3], int gyro_cdps[3]);
 
+/* 调试器可读的上电累计统计，轴序为 X/Y/Z，单位为原始 ADC 计数。 */
+typedef struct {
+    uint32_t rail_samples;  /* 原始值等于 -32768 或 32767 的次数，饱和于 UINT32_MAX。 */
+    uint16_t peak_abs;      /* 已接收样本的绝对值峰值，最高 32768。 */
+} BoardImuRawAxisStats;
+
+typedef struct {
+    BoardImuRawAxisStats accel[3];
+    BoardImuRawAxisStats gyro[3];
+} BoardImuRawStats;
+
+/* CPU0 在每次成功采样时更新，调试器可在停驱后读取。 */
+extern volatile BoardImuRawStats board_imu_raw_stats;
+
 /* ==================== 相机采集 ==================== */
 
 /* TC264 目标构建 (__TASKING__) 默认开启连续环形 DMA 采图（可用 -DMYGO_CAMERA_CONTINUOUS=0 切回批采）；
@@ -64,18 +78,21 @@ bool board_camera_take(uint8_t frame[BOARD_FRAME_BYTES],
                        uint8_t next_frame[BOARD_FRAME_BYTES], bool *has_next,
                        uint32_t *sequence, uint32_t *completed_ms);
 
-/* ==================== 电机/风机驱动与独立超时看门狗 ==================== */
+/* ==================== 电机/风机驱动与 STM0 超时保护 ==================== */
 
-/* 初始化 GTM TOM0 PWM 通道、内部校验 50% 占空比输出并自检 STM0 CMP1 110 ms 硬件看门狗 */
+/* CPU0 启动专用，在双核同步前将轮驱和风机控制脚配置为 GPIO 低电平，仅访问 GPIO。 */
+void board_drive_safe_pins_init(void);
+
+/* 初始化 GTM TOM0 PWM，校验隔离在引脚内侧的 TOM 波形并自检 STM0 CMP1 中断。 */
 bool board_drive_init(void);
 
-/* 立即硬件切断左右轮与风机输出并撤除驱动看门狗 */
+/* 关闭左右轮与风机输出并解除 STM0 CMP1 驱动超时保护。 */
 void board_drive_cut(void);
 
 /* 仅关闭左右轮 PWM 输出并拉低控制脚（保留风机运行） */
 void board_wheels_off(void);
 
-/* 下发左右轮与负压风机占空比（单位：‰，0..1000）并喂狗刷新 110 ms 硬件看门狗 */
+/* 下发左右轮与负压风机占空比（单位：‰，0..1000）并刷新 110 ms 超时保护。 */
 bool board_drive_apply(int left_permille, int right_permille, int fan_permille);
 
 /* 验证风机 TOM 比较值、引脚复用及 P21.2 电气高低电平翻转是否正常 */
@@ -84,10 +101,10 @@ bool board_fan_signal_ok(void);
 /* 在控制节拍间隙由主循环调用，采样并刷新负压风机脉冲监测窗口 */
 void board_fan_service(void);
 
-/* 查询 STM0 CMP1 硬件驱动看门狗是否曾超时触发 */
+/* 查询 STM0 CMP1 驱动超时是否已锁存。 */
 bool board_drive_expired(void);
 
-/* STM0 CMP1 看门狗中断处理函数（由硬件中断向量调用） */
+/* 超时切断由 STM0 CMP1 中断触发，依赖 CPU0 执行此处理函数。 */
 void board_drive_guard_isr(void);
 
 /* ==================== IPS 调试显示 ==================== */

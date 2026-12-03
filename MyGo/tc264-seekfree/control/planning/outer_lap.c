@@ -3,8 +3,8 @@
  * @brief 照片路线共用的丢线航向桥接、双场上沿历史校验、里程归一化与 S3 发车判定实现。
  */
 #include "outer_lap.h"
-#include "outer_lap_params.h"
-#include "control_math.h"
+#include "../common/outer_lap_params.h"
+#include "../common/control_math.h"
 
 /* ==================== 丢线航向桥接与上沿历史校验 ==================== */
 

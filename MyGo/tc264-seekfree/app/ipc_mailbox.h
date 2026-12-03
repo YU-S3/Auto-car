@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "../control/vision.h"
+#include "../control/vision/vision.h"
 
 /* ==================== 双核编译开关与硬件内存屏障 ==================== */
 
@@ -45,6 +45,7 @@ typedef struct {
     ExitStripe exit_stripe;  /* 出弯走廊白线远近支撑观测 */
     int exit_bend;           /* 当前搜索的目标出弯步骤编号 */
     RouteView view;          /* 最终提取并融合后的视觉视图 */
+    JunctionCandidateSet junctions;  /* Raw-evidence junctions, nearest first. */
     JunctionView junction;   /* 四方向路口检测结果（供照片路线判断弯口、端口与测距） */
     bool captured;           /* true=成功采集并分析有效相机帧；false=采集超时占位通知 */
     uint32_t observed_ms;    /* 主观测场的时间代理，板端以场起止中点近似 (ms) */
@@ -53,6 +54,7 @@ typedef struct {
     uint32_t gap_ms;         /* 相邻视觉结果交付间隔 (ms) */
     uint32_t exit_observed_ms, exit_sequence, exit_uncertainty_ms; /* 出弯条纹采图时刻、帧号与时间不确定度 */
     int photo_step;          /* 该帧视觉提取时对应的路线步索引 */
+    uint32_t reset_gen;      /* 采集前固定的应用世代 */
 } VisionPacket;
 
 typedef struct {
@@ -121,6 +123,7 @@ typedef struct {
     int yaw_cdps;            /* 最新陀螺仪竖直轴角速度 (cdps) */
     uint32_t sampled_ms;     /* 控制提示发布时刻 (ms) */
     int photo_step;          /* 当前执行的照片路线步索引 */
+    int photo_phase;         /* enum RoutePhotoPhase, including RECOVERY */
 } ControlHint;
 
 typedef struct {

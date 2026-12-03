@@ -10,7 +10,7 @@
 #ifndef MYGO_ROUTE_PLAN_H
 #define MYGO_ROUTE_PLAN_H
 
-#include "vision.h"
+#include "../vision/vision.h"
 
 /* ==================== 路线步骤动作与段内元件标志 ==================== */
 enum RouteAction {
@@ -128,6 +128,7 @@ typedef struct {
     int passed_straight_odo, passed_straight_error_mm; /* 上一直穿路口的中心计数和定位误差 */
     int next_brake;
     uint32_t next_brake_ms;
+    int prior_anchored, reloc_count;
     int terminal_ready, terminal_origin_odo, terminal_projection_mm;
 } RoutePhotoState;
 
@@ -169,6 +170,13 @@ const RouteStep *route_plan_current(const RoutePlanState *st);
 int route_plan_update(RoutePlanState *st, const JunctionView *jv, int odo,
                       int heading_mdeg, int dt_ms,
                       int *out_action, int *out_target_heading_mdeg);
+
+/* 检查候选距离误差与必要/禁止端口，供视觉侧筛选候选；时序和位姿由控制周期验证。 */
+int route_plan_photo_junction_matches(const RouteStep *step, const RoutePhotoObservation *obs);
+
+/* 候选优先级：0 忽略，1 新匹配，2 同址观测，3 同址明确冲突。
+ * 同为 2 时优先选择 route_plan_photo_junction_matches() 返回真者。 */
+int route_plan_photo_candidate_priority(const RoutePlanState *st, const RoutePhotoObservation *obs);
 
 /* 缓存与拍摄时刻对齐的视觉观测；仅由控制周期 tick 推进阶段与步骤。
  * 里程使用右轮等效编码器计数 (lap_odo)，前进为正；速度/距离单位 mm/s、mm，时间单位 ms，

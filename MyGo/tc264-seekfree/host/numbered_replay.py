@@ -365,7 +365,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory(dir=lab/'output') as staging:
         tree,_,_,guard=mygo.sources(Path(tmp),rev,PROJECT)
         source_dirty = overlay_working_sources(tree) if args.working_tree else None
-        route_plan_sha256 = sha(tree/'control/route_plan.c')
+        route_plan_sha256 = sha(tree/'control/planning/route_plan.c')
         exe=mygo.build(Path(tmp),tree,1,guard,True)
         exe_sha = sha(exe)
         if args.expect_executable_sha256 is not None and exe_sha != args.expect_executable_sha256.lower():

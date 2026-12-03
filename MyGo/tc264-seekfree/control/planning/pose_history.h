@@ -1,6 +1,6 @@
 /**
  * @file pose_history.h
- * @brief 用于相机曝光时刻位姿对齐的 96 槽时间戳环形缓冲及角度环绕辅助原语。
+ * @brief 用于相机曝光时刻位姿对齐的 128 槽时间戳环形缓冲及角度环绕辅助原语。
  */
 #ifndef MYGO_POSE_HISTORY_H
 #define MYGO_POSE_HISTORY_H
@@ -9,7 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { POSE_HISTORY_CAPACITY = 96 };
+/* 128 slots cover 254 ms at 2 ms cadence. */
+enum { POSE_HISTORY_CAPACITY = 128 };
 
 /* 单个带时间戳的平面位姿样本 */
 typedef struct {
@@ -97,6 +98,7 @@ static inline bool pose_history_at(const PoseHistory *h, uint32_t ms,
                 *out = *pose;
                 return true;
             }
+            if (span > 2u * max_forward_gap_ms) return false;
             const float u = (float)(ms - pose->ms) / (float)span;
             *out = (PoseSample){
                 ms,

@@ -1,14 +1,16 @@
 /**
  * @file board_drive.c
- * @brief 双轮与负压风机 GTM TOM0 PWM 驱动、安全断电及 STM0 CMP1 110 ms 独立硬件看门狗。
+ * @brief 双轮与负压风机 GTM TOM0 PWM 驱动，以及 STM0 CMP1 触发的 110 ms 驱动超时保护。
  *
  * 引脚与定时器映射：
  *   - 左轮：PWM P11.11 / TOUT100 (GTM TOM0 CH14, ALT1)、方向 P11.12
  *   - 右轮：PWM P11.9  / TOUT98  (GTM TOM0 CH12, ALT1)、方向 P11.10
  *   - 风机：PWM P21.2  / TOUT53  (GTM TOM0 CH0,  ALT1)
- *   - 看门狗中断：STM0 CMP1 -> SRC_STM0SR1 -> CPU0 优先级 230（高于 DMA4 与逐飞延时 CMP0）
+ *   - 超时中断：STM0 CMP1 -> SRC_STM0SR1 -> CPU0 优先级 230（高于 DMA4 与逐飞延时 CMP0）
  *
- * 安全出厂默认值：MYGO_ENABLE_DRIVE 默认为 0（仅做引脚拉低检查并拒绝非零出力），
+ * STM0 独立于控制循环计时，切断输出依赖 CPU0 执行 ISR。CPU0 停止执行或持续屏蔽中断时，
+ * CMP1 不会自行切换 PWM 管脚。上电复位至进入 core0_main 前的电平由硬件决定。
+ * MYGO_ENABLE_DRIVE 默认为 0（保留引脚低电平及定时器自检，并拒绝非零出力），
  * 仅在台架波形验收和跑车构建时显式定义 MYGO_ENABLE_DRIVE=1。
  */
 #include "board.h"
@@ -41,8 +43,11 @@ enum {
     DRIVE_GUARD_MS = 110,        /* 驱动刷新看门狗超时 (ms) */
     FAN_PROBE_INTERVAL_MS = 250, /* 风机脉冲周期性复检间隔 (ms) */
     FAN_PROBE_WINDOW_MS = 50,    /* 非阻塞跨周期电平跳变观察窗口 (ms) */
-    PWM_HZ = 1000,               /* 轮驱与风机 PWM 载波频率 1 kHz */
-    PWM_CLOCK_DIVIDER = 16,      /* 使用 FXCLK1 = GTM 全局时钟 / 16 */
+    WHEEL_PWM_HZ = 16000,        /* 轮驱 PWM 载波频率 16 kHz (FXCLK0) */
+    WHEEL_TOM_CTRL = 0x0800u,    /* 高电平有效 PWM，时钟源选择 FXCLK0 (GTM 全局时钟 / 1) */
+    FAN_PWM_HZ = 1000,           /* 负压风机 PWM 载波频率 1 kHz (FXCLK1) */
+    FAN_PWM_CLOCK_DIVIDER = 16,  /* 使用 FXCLK1 = GTM 全局时钟 / 16 */
+    FAN_TOM_CTRL = 0x1800u,      /* 高电平有效 PWM，时钟源选择 FXCLK1 (GTM 全局时钟 / 16) */
     LEFT_PWM_PIN = 1u << 11,
     LEFT_DIR_PIN = 1u << 12,
     RIGHT_PWM_PIN = 1u << 9,
@@ -61,7 +66,8 @@ enum {
 #define FAN_TOM (MODULE_GTM.TOM[0].CH0)
 
 static uint32_t ticks_per_ms;
-static uint32_t pwm_period;
+static uint32_t wheel_pwm_period;
+static uint32_t fan_pwm_period;
 static volatile bool guard_armed;
 static volatile bool expired;
 static volatile uint32_t deadline;
@@ -74,7 +80,7 @@ static volatile unsigned fan_seen;
 static volatile bool fan_checked;
 static volatile bool fan_probing;
 
-/* ==================== 硬件切断与 STM0 CMP1 看门狗保护 ==================== */
+/* ==================== GPIO 安全态与 STM0 CMP1 超时保护 ==================== */
 
 static uint32_t timer_now(void)
 {
@@ -88,12 +94,29 @@ static bool deadline_reached(void)
                             || STM0_ICR.B.CMP1IR != 0u);
 }
 
-static void wheels_off(void)
+static void wheel_pins_low(void)
 {
-    /* 先预置 GPIO 输出低电平，再切回 GPIO 复用（断开 TOM 输出），最后清零影子比较寄存器 */
+    /* 先将输出锁存器预置为低，再切换为 GPIO 推挽输出。 */
     P11_OMR.U = (uint32_t)WHEEL_PINS << 16;
     P11_IOCR8.U = (P11_IOCR8.U & ~0xf8f8f800u) | 0x80808000u;
     P11_IOCR12.U = (P11_IOCR12.U & ~0xf8u) | 0x80u;
+}
+
+static void fan_pin_low(void)
+{
+    P21_OMR.U = (uint32_t)FAN_PIN << 16;
+    P21_IOCR0.U = (P21_IOCR0.U & ~0xf80000u) | 0x800000u;
+}
+
+void board_drive_safe_pins_init(void)
+{
+    wheel_pins_low();
+    fan_pin_low();
+}
+
+static void wheels_off(void)
+{
+    wheel_pins_low();
     if (pwm_configured) {
         LEFT_TOM.SR1.U = 0;
         RIGHT_TOM.SR1.U = 0;
@@ -102,8 +125,7 @@ static void wheels_off(void)
 
 static void fan_off(void)
 {
-    P21_OMR.U = (uint32_t)FAN_PIN << 16;
-    P21_IOCR0.U = (P21_IOCR0.U & ~0xf80000u) | 0x800000u;
+    fan_pin_low();
     if (pwm_configured) {
         FAN_TOM.SR1.U = 0;
     }
@@ -170,15 +192,15 @@ IFX_INTERRUPT(mygo_drive_guard_irq, 0, DRIVE_GUARD_PRIORITY)
 
 /* ==================== GTM TOM0 PWM 初始化与上电自检 ==================== */
 
-static void setup_tom_channel(volatile Ifx_GTM_TOM_CH *channel)
+static void setup_tom_channel(volatile Ifx_GTM_TOM_CH *channel, uint32_t ctrl, uint32_t period)
 {
-    /* 高电平有效 PWM，时钟源选择 FXCLK1 (GTM 全局时钟 / 16) */
-    channel->CTRL.U = 0x1800u;
+    /* 高电平有效 PWM，按通道分别绑定 FXCLK0 (16 kHz) 或 FXCLK1 (1 kHz) */
+    channel->CTRL.U = ctrl;
     channel->CN0.U = 0u;
-    channel->CM0.U = pwm_period;
-    channel->SR0.U = pwm_period;
-    channel->CM1.U = pwm_period / 2u;
-    channel->SR1.U = pwm_period / 2u;
+    channel->CM0.U = period;
+    channel->SR0.U = period;
+    channel->CM1.U = period / 2u;
+    channel->SR1.U = period / 2u;
 }
 
 static bool check_tom_outputs(void)
@@ -216,14 +238,18 @@ static bool init_pwm(void)
     if (!(frequency >= 1600000.0f && frequency <= 200000000.0f)) {
         return false;
     }
-    pwm_period = (uint32_t)frequency / (PWM_CLOCK_DIVIDER * PWM_HZ);
+    wheel_pwm_period = (uint32_t)frequency / WHEEL_PWM_HZ;
+    fan_pwm_period = (uint32_t)frequency / (FAN_PWM_CLOCK_DIVIDER * FAN_PWM_HZ);
+    if (wheel_pwm_period < 2u || fan_pwm_period < 2u) {
+        return false;
+    }
     GTM_CMU_FXCLK_CTRL.U = 0;
     GTM_CMU_CLK_EN.U = 2u << 22;
     GTM_INOUTSEL_T_OUTSEL6.U &= ~0x330u;
     GTM_INOUTSEL_T_OUTSEL3.U &= ~(3u << 10);
-    setup_tom_channel(&LEFT_TOM);
-    setup_tom_channel(&RIGHT_TOM);
-    setup_tom_channel(&FAN_TOM);
+    setup_tom_channel(&LEFT_TOM, WHEEL_TOM_CTRL, wheel_pwm_period);
+    setup_tom_channel(&RIGHT_TOM, WHEEL_TOM_CTRL, wheel_pwm_period);
+    setup_tom_channel(&FAN_TOM, FAN_TOM_CTRL, fan_pwm_period);
     pwm_configured = true;
     GTM_TOM0_TGC1_ENDIS_CTRL.U = wheel_enable;
     GTM_TOM0_TGC1_OUTEN_CTRL.U = wheel_enable;
@@ -351,7 +377,7 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
     guard_armed = true;
     STM0_ICR.B.CMP1EN = 1;
 
-    fan = pwm_period * (uint32_t)fan_permille / 1000u;
+    fan = fan_pwm_period * (uint32_t)fan_permille / 1000u;
     fan_compare = fan;
     FAN_TOM.SR1.U = fan;
     P21_IOCR0.U |= FAN_PWM_ALT;
@@ -361,8 +387,8 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
         direction = (left_permille ? LEFT_DIR_PIN : 0u)
                     | (right_permille ? RIGHT_DIR_PIN : 0u);
         P11_OMR.U = direction | (((LEFT_DIR_PIN | RIGHT_DIR_PIN) & ~direction) << 16);
-        LEFT_TOM.SR1.U = pwm_period * (uint32_t)left_permille / 1000u;
-        RIGHT_TOM.SR1.U = pwm_period * (uint32_t)right_permille / 1000u;
+        LEFT_TOM.SR1.U = wheel_pwm_period * (uint32_t)left_permille / 1000u;
+        RIGHT_TOM.SR1.U = wheel_pwm_period * (uint32_t)right_permille / 1000u;
         /* 任意单轮目标为 0 时立即将该轮 PWM 脚拉回 GPIO 低电平 */
         P11_IOCR8.U = (P11_IOCR8.U & ~(uint32_t)WHEEL_PWM_ALT)
                         | (left_permille ? LEFT_PWM_ALT : 0u)

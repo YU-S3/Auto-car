@@ -8,7 +8,7 @@
 #ifndef MYGO_ROUTE_VISION_H
 #define MYGO_ROUTE_VISION_H
 
-#include "control_math.h"
+#include "../common/control_math.h"
 
 /* ==================== 图像网格与视觉标志枚举 ==================== */
 enum { WIDTH=96, HEIGHT=120, STRAIGHT_CENTRE_X=45 }; /* 图像尺寸及实测直道中心列 */
@@ -57,6 +57,18 @@ typedef struct {
     int clear_ports;  /* 框外已观察且确认无白线的端口；未置位表示未知或有路 */
 } JunctionView;
 
+enum { JUNCTION_CANDIDATE_MAX = 4 };
+
+typedef struct {
+    JunctionView junction;
+    int raw_ports; /* 框边与框外连续线段的原始端口证据 */
+} JunctionCandidate;
+
+typedef struct {
+    int count;
+    JunctionCandidate candidates[JUNCTION_CANDIDATE_MAX];
+} JunctionCandidateSet;
+
 /* ==================== 公共视觉原语与单帧入口 ==================== */
 
 /* 判断当前视图是否为满足全速直道巡航条件的可靠引导线 */
@@ -74,6 +86,9 @@ RouteView vision_route_thresholds(const Pixel *im, int far_only, const int thres
 /* 基于三带复用阈值与起始扫描行 far_row 执行四方向路口与臂延伸检测 */
 JunctionView vision_junction_thresholds(const Pixel *im, const RouteView *v, const int thresh[3],
                                         int far_row, void (*service)(void));
+/* 沿传入中线（可用双场校正结果）从近到远输出有侧臂证据的候选；复用本帧阈值。 */
+void vision_junction_candidates_thresholds(const Pixel *im, const RouteView *v, const int thresh[3],
+                                           int far_row, JunctionCandidateSet *out, void (*service)(void));
 ExitStripe vision_exit_stripe_thresholds(const Pixel *im, int near_hint, int far_hint, const int thresh[3]);
 
 /* 查询第 y 行对应的自适应分割阈值 */

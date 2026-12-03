@@ -1,11 +1,11 @@
 # MyGo TC264D 视觉智能车固件
 
-MyGo 当前统一使用**最新照片路线规划器**作为单一比赛路线控制器：`control/route_plan.c` 按照片导出的拓扑序列与路口端口执行“直道 → 逼近 → 枢轴转弯 → 双帧出弯恢复 → 终点投影停车”，搭配 `control/pose_history.h` 曝光位姿对齐、`control/chassis_allocator.h` 二阶跟踪微分器 (`StraightTD`) 与偏航优先底盘分配器，并针对 12 月 2 日实测瓶颈加入无段距先验下的 **376 mm 相机视距物理制动上限**。
+MyGo 当前统一使用**最新照片路线规划器**作为单一比赛路线控制器：`control/planning/route_plan.c` 按照片导出的拓扑序列与路口端口执行“直道 → 逼近 → 枢轴转弯 → 双帧出弯恢复 → 终点投影停车”，搭配 `control/common/vehicle_model.h` 单一米制模型、`control/planning/pose_history.h`（128 槽曝光位姿对齐）、`control/planning/speed_profile.h` 统一制动包络，以及 `control/motion/chassis_tracking.h` + `control/motion/wheel_servo.h` 独立双轮速度闭环；默认保留 376 mm 相机视距物理制动上限。
 
 > [!IMPORTANT]
-> **当前固件暂不能直接烧录上车。** ADS/TASKING 目标构建尚未验证，当前没有新版 HEX 或链接 `.map`，台架、外部 Track Lab 闭环复测和实车验收待完成。
+> **当前固件暂不能直接烧录上车。** ADS/TASKING 目标构建尚未验证，当前没有新版 HEX 或链接 `.map`，台架（16 kHz PWM / IMU ±8 g / 风机压降）、外部 Track Lab 闭环复测和实车验收待完成。
 
-[本车硬件](docs/hardware.md) · [参数标定](docs/calibration.md) · [实车归档](../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
+[架构拆分、改动说明与保留项清单](docs/architecture-and-changes-2026-12-03.md) · [本车硬件](docs/hardware.md) · [参数标定](docs/calibration.md) · [实车归档](../../field-tests/tc264-outer-lap-cruise-8-1/README.md) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
 
 ## 路口框线与执行判据
 
@@ -30,7 +30,8 @@ MyGo 当前统一使用**最新照片路线规划器**作为单一比赛路线�
 
 | 构建选项 | 用途 |
 | --- | --- |
-| `MYGO_HIGH_SPEED_MODE=1` | 将控制节拍从 5 ms 改为 2 ms，并将 IMU 默认输出速率从 104 Hz 改为 416 Hz。 |
+| `MYGO_HIGH_SPEED_MODE=1` | 将控制节拍从 5 ms 改为 2 ms，并将 IMU 默认配置从 104 Hz / ±2 g / ±1000 °/s 切至 416 Hz / ±8 g / ±2000 °/s。 |
+| `MYGO_ENABLE_PRIOR_SPEED=1` | 在段距先验 `dist_mm > 0` 且视觉 ±90 mm 有界重定位保持锚定、白线新鲜时放宽 377 mm 视距限制；默认 `0`。 |
 | `MYGO_CAMERA_CONTINUOUS` | TC264 目标构建（`__TASKING__`）默认使用 `1`，启用连续环形 DMA 和逐场滑动双场处理。设为 `0` 可选择批采。主机默认使用 `0`。 |
 | `MYGO_SPEED_SCALE_PERMILLE` | 将规划速度按 `200..1000` 千分比缩放，默认 `1000`；实测盲跑受视距与交付带宽约束自动限速。 |
 | `MYGO_ENABLE_IPS=1` | 启用上电和停车状态显示。启用前核对 P15.4 背光接线。 |
@@ -40,19 +41,22 @@ MyGo 当前统一使用**最新照片路线规划器**作为单一比赛路线�
 | 路径 | 职责 |
 | --- | --- |
 | `user/` | ADS 的 CPU0/CPU1 入口和中断接线。CPU0 运行控制，CPU1 负责相机与视觉。 |
-| `app/vehicle_app.c` | 调度照片路线状态机、轮速、视觉、时序位姿对齐和安全检查。批采模式下视觉间隔下限为 55/12 ms，连续采集模式下每个新场立即进入滑动双场处理。记录故障、帧序号、相机和视觉计时直方图及最大控制间隔。 |
-| `board/` | 引脚与定时资源、IMU/编码器/ADC 采样、相机 DMA 和输出切断。逐飞接口和 iLLD 寄存器访问集中在此处。 |
-| `control/` | 照片路线规划器 (`route_plan.c`)、96 槽位姿环 (`pose_history.h`)、直道 `StraightTD` 与偏航优先底盘分配器 (`chassis_allocator.h`)、视觉巡线与四方向路口识别 (`vision.c` / `vision_features.c`)、轮速状态与动力学标定。 |
-| `docs/` | 硬件适配说明、标定与第三方声明。 |
+| `app/` | 双核无锁邮箱 (`ipc_mailbox.h`)、调度与故障互锁 (`vehicle_app.c`)、128 槽控制周期黑匣子 `control_trace`。批采下视觉间隔下限 55/12 ms，连续采集每场立即入滑动双场处理。 |
+| `board/` | 引脚与定时资源（轮驱 16 kHz / 风机 1 kHz）、IMU/编码器/ADC 采样、`board_imu_raw_stats`、相机 DMA 与 GPIO 急停切断。逐飞接口和 iLLD 寄存器访问集中在此处。 |
+| `control/common/` | L0 单一物理模型 (`vehicle_model.h`)、动力学标定 (`course_dynamics.h`)、速度档位与 CPR (`outer_lap_params.h`) 及基础数学 (`control_math.h`)。 |
+| `control/vision/` | CPU1 视觉主轴拟合、四候选原始端口检测 (`vision.c`)、双场恢复 (`vision_features.c`)、地面投影 (`camera_geom.h`) 与元件日志 (`icon_log.h`)。 |
+| `control/planning/` | CPU0 128 槽位姿环 (`pose_history.h`)、统一制动包络 (`speed_profile.h`)、24 步路线状态机与有界重定位 (`route_plan.c`)、15 cm 锥桶走廊切弯影子几何 (`turn_path.h`) 与发车/外圈辅助 (`outer_lap.c`)。 |
+| `control/motion/` | CPU0 编码器突刺剔除与 4 ms 低通轮速观测 (`wheel_speed.c`)、内轮优先不对称差速 (`chassis_tracking.h`)、双轮独立伺服与预算投影 (`wheel_servo.h`)。 |
+| `docs/` | 架构改进与保留项说明、硬件适配说明、标定与第三方声明。 |
 | `host/` | 应用调度、视觉与照片路线单元测试，以及闭环回放/离线审计工具。ADS 配置排除该目录。 |
 
-数据流为 `board_camera → vision (巡线/路口/出弯) → pose_history + route_plan → StraightTD + chassis_allocate → board_drive`。相机采集期间，应用继续更新轮速。DMA 交还缓冲后，相机适配按现版规则解包为 96×120 灰度图。`PARKED` 和 `FAULT` 会切断执行器并保持终态，重置后重新完成静置校准和 S3 起步流程。
+数据流为 `board_camera → control/vision → ipc_mailbox → pose_history + speed_profile + route_plan → chassis_tracking → wheel_servo → board_drive`。相机采集期间，应用继续更新轮速。DMA 交还缓冲后，相机适配按现版规则解包为 96×120 灰度图。`PARKED` 和 `FAULT` 会切断执行器并保持终态，重置后重新完成静置校准和 S3 起步流程。
 
 ## 内存与外设选择
 
 - 实车 MT9V034 的 SCCB 为 SDA P32.4 / SCL P33.13，PCLK P14.3 / VSYNC P33.7，灰度数据 P00.0–P00.7。该裸传感器模式带行消隐，沿用实车采集边沿、行解包和图像方向。
-- 相机在 CPU1 DSPR 段使用约 **48,160 B** 原始区、描述符及标记，CPU1 DSPR 另有两张各 **11,520 B** 的解包图，CPU0 的诊断环使用约 **2,880 B**。对齐、模块状态、逐飞库、栈和 CSA 另外以 `.map` 为准。旧版 PSPR 的 16 KiB 与启动扇区的 16 KiB 各自核算。新版使用常规 PFlash 布局。
-- 保留 TOM PWM 的实车引脚与输出切断顺序。IMU 用逐飞 RB 初始化和 SPI，编码器和 ADC 使用 iLLD 保留现场计数模式及非阻塞采样。用硬件确认采图方向、编码器倍率、ADC 定标和输出电平后再改变驱动后端。
+- 相机在 CPU1 DSPR 段使用约 **48,160 B** 原始区、描述符及标记，CPU1 DSPR 另有两张各 **11,520 B** 的解包图，CPU0 的 `trace[40]` 约 **2,880 B**，控制周期环 `control_trace[128]` 约 **3,584 B**。对齐、模块状态、逐飞库、栈和 CSA 另外以 `.map` 为准。旧版 PSPR 的 16 KiB 与启动扇区的 16 KiB 各自核算。新版使用常规 PFlash 布局。
+- 保留 TOM PWM 的实车引脚与输出切断顺序（轮驱切至 FXCLK0 `16 kHz`，风机保持 FXCLK1 `1 kHz`）。IMU 用逐飞 RB 初始化和 SPI，编码器和 ADC 使用 iLLD 保留现场计数模式及非阻塞采样。用硬件确认采图方向、编码器倍率、ADC 定标和输出电平后再改变驱动后端。
 
 | 资源 | 当前实车映射 |
 | --- | --- |
@@ -73,9 +77,9 @@ foreach ($fast in 0, 1) {
         $appTest = Join-Path $env:TEMP "mygo-test-vehicle-app-$fast-$cont.exe"
         gcc -std=c11 -O2 -Wall -Wextra -Werror "-DMYGO_HIGH_SPEED_MODE=$fast" `
             "-DMYGO_CAMERA_CONTINUOUS=$cont" "$project/host/test_vehicle_app.c" `
-            "$project/control/vision.c" "$project/control/vision_features.c" `
-            "$project/control/outer_lap.c" "$project/control/wheel_speed.c" `
-            "$project/control/route_plan.c" "$project/board/board_display.c" -lm -o $appTest
+            "$project/control/vision/vision.c" "$project/control/vision/vision_features.c" `
+            "$project/control/planning/outer_lap.c" "$project/control/motion/wheel_speed.c" `
+            "$project/control/planning/route_plan.c" "$project/board/board_display.c" -lm -o $appTest
         if ($LASTEXITCODE -ne 0) { throw 'app test build failed' }
         & $appTest
         if ($LASTEXITCODE -ne 0) { throw 'app test failed' }
@@ -84,16 +88,16 @@ foreach ($fast in 0, 1) {
 
 $photoTest = Join-Path $env:TEMP 'mygo-test-photo-route.exe'
 gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_photo_route.c" `
-    "$project/control/route_plan.c" "$project/control/vision.c" -lm -o $photoTest
+    "$project/control/planning/route_plan.c" "$project/control/vision/vision.c" -lm -o $photoTest
 if ($LASTEXITCODE -ne 0) { throw 'photo test build failed' }
 & $photoTest
 if ($LASTEXITCODE -ne 0) { throw 'photo test failed' }
 
 $visTest = Join-Path $env:TEMP 'mygo-test-vision-opt.exe'
 gcc -std=c11 -O2 -Wall -Wextra -Werror -DMYGO_HIGH_SPEED_MODE=1 "$project/host/test_vision_opt.c" `
-    "$project/control/vision.c" "$project/control/vision_features.c" `
-    "$project/control/outer_lap.c" "$project/control/wheel_speed.c" `
-    "$project/control/route_plan.c" -lm -o $visTest
+    "$project/control/vision/vision.c" "$project/control/vision/vision_features.c" `
+    "$project/control/planning/outer_lap.c" "$project/control/motion/wheel_speed.c" `
+    "$project/control/planning/route_plan.c" -lm -o $visTest
 if ($LASTEXITCODE -ne 0) { throw 'vision test build failed' }
 & $visTest
 if ($LASTEXITCODE -ne 0) { throw 'vision test failed' }

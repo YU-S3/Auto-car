@@ -13,6 +13,8 @@ typedef struct {
     int sign;       /* 当前指令请求方向 (+1=正转, 0=零速, -1=反转) */
     int sign_ms;    /* 当前方向指令持续保持时间 (ms) */
     int stall_ms;   /* 高占空比下持续低速堵转累计时间 (ms) */
+    int last_raw;   /* 上一次有效原始轮速估计 (mrps) */
+    int has_raw;    /* 1=已有有效原始轮速基线 */
 } WheelLoop;
 
 enum {

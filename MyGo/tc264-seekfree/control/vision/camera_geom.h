@@ -9,8 +9,8 @@
 #ifndef MYGO_CAMERA_GEOM_H
 #define MYGO_CAMERA_GEOM_H
 
-#include "control_math.h"
-#include "outer_lap_params.h"
+#include "../common/control_math.h"
+#include "../common/vehicle_model.h"
 
 /* ==================== 车轮与赛道规则物理不变量 ==================== */
 enum {
@@ -30,15 +30,6 @@ enum {
 };
 
 /* ==================== 物理里程与图像透视换算 ==================== */
-
-/* 将物理位移 (mm) 换算为右轮等效编码器计数（23 mm 轮径下 100 mm ≈ 5846 计数） */
-static inline int mygo_mm_to_counts(int mm)
-{
-    if (mm >= 0) {
-        return (mm * RIGHT_COUNTS_PER_REV + 36) / 72;
-    }
-    return -(((-mm) * RIGHT_COUNTS_PER_REV + 36) / 72);
-}
 
 /* 估算第 y 行标准 2 cm 白线的期望像素宽度（两段分段线性插值） */
 static inline int vision_expected_width(int y)
