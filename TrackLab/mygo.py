@@ -86,7 +86,9 @@ def build(tmp, tree, enabled, guard, high_speed=False, numbered_course=False, ph
                      and not control_file(tree,"route_plan.c").exists())
     staged = "RoutePhotoCommand" in (tree/"app/vehicle_app.c").read_text(encoding="utf-8")
     photo_only = staged and not control_file(tree,"numbered_course.c").exists()
-    subprocess.run(["gcc","-std=c11",*(["-D_POSIX_C_SOURCE=200809L"] if os.name != "nt" else []),"-O2","-Wall","-Wextra","-Werror",f"-DMYGO_ENABLE_DRIVE={enabled}",
+    # Match the SDK's standard NULL definition and expose the POSIX host clock.
+    host_headers = [] if os.name == "nt" else ["-D_POSIX_C_SOURCE=200809L", "-include", "stddef.h"]
+    subprocess.run(["gcc","-std=c11",*host_headers,"-O2","-Wall","-Wextra","-Werror",f"-DMYGO_ENABLE_DRIVE={enabled}",
                     *(["-DMYGO_HIGH_SPEED_MODE=1"] if high_speed else []),
                     *(["-DMYGO_NUMBERED_COURSE=1"] if numbered_course and not photo_only else []),
                     *(["-DMYGO_ROUTE_PLAN_MODE=1"] if photo_route and not photo_only else []),
