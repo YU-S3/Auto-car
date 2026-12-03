@@ -1,0 +1,165 @@
+{
+  "gates": [
+    {
+      "marker": 1,
+      "t": 2.9124,
+      "lateral_m": -0.0383,
+      "heading": "W"
+    },
+    {
+      "marker": 2,
+      "t": 5.2196,
+      "lateral_m": 0.0445,
+      "heading": "S"
+    },
+    {
+      "marker": 3,
+      "t": 6.9247,
+      "lateral_m": -0.0734,
+      "heading": "N"
+    },
+    {
+      "marker": 4,
+      "t": 7.3751,
+      "lateral_m": -0.0308,
+      "heading": "N"
+    },
+    {
+      "marker": 5,
+      "t": 8.6143,
+      "lateral_m": -0.0408,
+      "heading": "E"
+    },
+    {
+      "marker": 6,
+      "t": 9.258,
+      "lateral_m": -0.0675,
+      "heading": "N"
+    },
+    {
+      "marker": 7,
+      "t": 10.262,
+      "lateral_m": 0.0249,
+      "heading": "W"
+    },
+    {
+      "marker": 8,
+      "t": 11.8947,
+      "lateral_m": -0.0205,
+      "heading": "S"
+    },
+    {
+      "marker": 9,
+      "t": 13.9971,
+      "lateral_m": -0.0359,
+      "heading": "N"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "direction": "L",
+      "t": 4.06,
+      "yaw_deg": 87.7,
+      "passed": true,
+      "gate_entry_s": 3.665,
+      "gate_duration_s": 0.395,
+      "gate_peak_abs_yaw_dps": 417.475
+    },
+    {
+      "turn": 2,
+      "direction": "L",
+      "t": 6.03,
+      "yaw_deg": 84.4,
+      "passed": true,
+      "gate_entry_s": 5.635,
+      "gate_duration_s": 0.395,
+      "gate_peak_abs_yaw_dps": 467.741
+    },
+    {
+      "turn": 3,
+      "direction": "L",
+      "t": 7.0,
+      "yaw_deg": 85.6,
+      "passed": true,
+      "gate_entry_s": 6.6,
+      "gate_duration_s": 0.4,
+      "gate_peak_abs_yaw_dps": 449.058
+    },
+    {
+      "turn": 4,
+      "direction": "R",
+      "t": 7.995,
+      "yaw_deg": -75.2,
+      "passed": true,
+      "gate_entry_s": 7.565,
+      "gate_duration_s": 0.43,
+      "gate_peak_abs_yaw_dps": 493.636
+    },
+    {
+      "turn": 5,
+      "direction": "L",
+      "t": 9.055,
+      "yaw_deg": 61.5,
+      "passed": true,
+      "gate_entry_s": 8.885,
+      "gate_duration_s": 0.17,
+      "gate_peak_abs_yaw_dps": 525.086
+    },
+    {
+      "turn": 6,
+      "direction": "L",
+      "t": 9.655,
+      "yaw_deg": 89.9,
+      "passed": true,
+      "gate_entry_s": 9.33,
+      "gate_duration_s": 0.325,
+      "gate_peak_abs_yaw_dps": 506.643
+    },
+    {
+      "turn": 7,
+      "direction": "L",
+      "t": 11.445,
+      "yaw_deg": 85.6,
+      "passed": true,
+      "gate_entry_s": 10.995,
+      "gate_duration_s": 0.45,
+      "gate_peak_abs_yaw_dps": 465.129
+    },
+    {
+      "turn": 8,
+      "direction": "L",
+      "t": 12.67,
+      "yaw_deg": 89.0,
+      "passed": true,
+      "gate_entry_s": 12.24,
+      "gate_duration_s": 0.43,
+      "gate_peak_abs_yaw_dps": 412.899
+    },
+    {
+      "turn": 9,
+      "direction": "L",
+      "t": 13.84,
+      "yaw_deg": 89.3,
+      "passed": true,
+      "gate_entry_s": 13.375,
+      "gate_duration_s": 0.465,
+      "gate_peak_abs_yaw_dps": 410.547
+    }
+  ],
+  "parked_at_start": false,
+  "straight_p95_error_m": 0.05983266423525835,
+  "straight_max_error_m": 0.07548680388052598,
+  "turn_mean_wheel_rps_median": 7.399663910365548,
+  "passed": false,
+  "driving_s": 12.614,
+  "phase_s": {
+    "straight": 6.846,
+    "approach": 2.844,
+    "turn": 2.924,
+    "return": 0.0
+  },
+  "peak_lateral_mps2": 9.237,
+  "peak_bend_offset_m": 0.0979,
+  "min_voltage": 8.227803407399588
+}

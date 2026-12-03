@@ -1,0 +1,10 @@
+seed 1: 8 turns, fault 4, drive 10.492 s
+seed 2: 20 turns, fault 4, drive 19.914 s
+seed 3: 20 turns, fault 6, drive 17.694 s
+seed 4: 20 turns, fault 4, drive 19.874 s
+seed 5: 20 turns, fault 4, drive 19.854 s
+E:\InteligentAutomove\TrackLab\output\mygo-runs\20261203-153932-9ad4274-photo-13d85e\index.html
+Exact frame hashes matching archive: 0/5
+Route, fault, drive duration and per-frame trajectory match for 5 run(s).
+
+Exit code: 0

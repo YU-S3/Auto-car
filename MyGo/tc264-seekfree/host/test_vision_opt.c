@@ -382,6 +382,24 @@ static void test_bulb_and_diode_junctions(void)
     Pixel im[HEIGHT * WIDTH];
     int cx = 32;
 
+    /* Near broken T and distant elbow must both survive candidate enumeration. */
+    draw_bg(im, 40, 40);
+    draw_line_seg(im, 82, 118, 48, 48, 220);
+    draw_rect(im, 1, 76, 94, 80, 220);
+    draw_line_seg(im, 28, 48, 48, 48, 220);
+    draw_rect(im, 1, 28, 48, 32, 220);
+    const int mixed_thr[3] = {130, 130, 130};
+    RouteView mixed_view = {.valid=1, .near_x=48, .far_x=48, .diode_y=-1};
+    JunctionCandidateSet mixed;
+    vision_junction_candidates_thresholds(im, &mixed_view, mixed_thr, 16, &mixed, 0);
+    int near_tee = 0, far_elbow = 0;
+    for (int i = 0; i < mixed.count; ++i) {
+        JunctionView j = mixed.candidates[i].junction;
+        near_tee |= j.cy >= 70 && (j.ports & (PORT_LEFT|PORT_RIGHT)) == (PORT_LEFT|PORT_RIGHT);
+        far_elbow |= j.cy < 45 && (j.ports & PORT_LEFT);
+    }
+    assert(near_tee && far_elbow && mixed.count <= JUNCTION_CANDIDATE_MAX);
+
     /* 7.1 近端灯泡（y=72..114 闭合圆环 + 叉丝 + 中轴线）+ 远端 y=30 真实左直角 */
     draw_bg(im, 50, 40);
     draw_line_seg(im, 28, 118, cx, cx, 220);
@@ -407,7 +425,10 @@ static void test_bulb_and_diode_junctions(void)
     assert((jv.ports & (PORT_DOWN | PORT_LEFT)) == (PORT_DOWN | PORT_LEFT));
     JunctionCandidateSet set;
     vision_junction_candidates_thresholds(im, &v, thr, 16, &set, 0);
-    assert(set.count == 1 && set.candidates[0].junction.cy == jv.cy);
+    int found_far = 0;
+    for (int i = 0; i < set.count; ++i)
+        if (set.candidates[i].junction.cy == jv.cy) found_far = 1;
+    assert(found_far && set.count <= JUNCTION_CANDIDATE_MAX);
     assert(set.candidates[0].raw_ports & PORT_LEFT);
 
     /* 7.2 直道上的孤立灯泡：不得误报为左右弯口 */
@@ -448,7 +469,10 @@ static void test_bulb_and_diode_junctions(void)
     assert(jv.cy >= 72 && jv.cy <= 88);
     vision_frame_thresholds(im, thr);
     vision_junction_candidates_thresholds(im, &v, thr, 16, &set, 0);
-    assert(set.count == 1 && set.candidates[0].junction.cy == jv.cy);
+    found_far = 0;
+    for (int i = 0; i < set.count; ++i)
+        if (set.candidates[i].junction.cy == jv.cy) found_far = 1;
+    assert(found_far && set.count <= JUNCTION_CANDIDATE_MAX);
     assert((set.candidates[0].raw_ports & (PORT_DOWN | PORT_LEFT)) == (PORT_DOWN | PORT_LEFT));
 
     /* 7.4 仅有二极管（▽+横杠，无真正延展出的支路）：不得误报 */

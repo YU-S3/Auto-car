@@ -22,10 +22,11 @@ enum RouteAction {
 
 enum RouteSegFlags {
     SEG_NONE = 0,
-    SEG_GAP = 1,        /* 段内存在断口类元件（电容/开关/电池） */
-    SEG_WIDE = 2,       /* 段内存在宽实心类元件（二极管/LED/可控硅） */
-    SEG_ASYM = 4,       /* 段内存在斜线/非对称元件（三极管/开关斜刀） */
-    SEG_NODE_PART = 8   /* 节点本体由三端元件（可控硅/三极管/MOS）构成 */
+    SEG_GAP = 1,          /* 段内存在断口类元件（电容/开关/电池） */
+    SEG_WIDE = 2,         /* 段内存在宽实心类元件（二极管/LED/可控硅） */
+    SEG_ASYM = 4,         /* 段内存在斜线/非对称元件（三极管/开关斜刀） */
+    SEG_NODE_PART = 8,    /* 节点本体由三端元件（可控硅/三极管/MOS）构成 */
+    SEG_ALLOW_REENTRY = 16 /* 明确允许该步骤沿合法出弯方向复入已驶直道（如第 10 弯 T 字口） */
 };
 
 /* 单步路线规划条目 */
@@ -80,6 +81,7 @@ enum RoutePhotoReason {
 typedef struct {
     uint32_t frame_seq, captured_ms, uncertainty_ms; /* 帧序号、中心曝光代理时刻 (ms)、时间不确定度 (ms) */
     int step_idx, capture_odo, capture_heading_mdeg; /* 所属路线步索引、曝光时刻里程及航向 (mdeg) */
+    float junction_x_mm, junction_y_mm;              /* 路口在世界坐标系下的估计坐标 (mm) */
     JunctionView junction;                           /* 路口四边端口检测结果 */
     int junction_range_mm, junction_error_mm, junction_strong; /* 路口前向距离 (mm, <=0 无效)、误差 (mm)、强确认标志 */
     int exit_far, exit_near;                         /* 走廊内出弯远端/近端有效性（近端需实测支撑） */
@@ -93,7 +95,8 @@ typedef struct {
     int speed_mm_s, cruise_mm_s, observe_limit_mm_s; /* 实测地速、巡航目标、观测/视距限速上限 (mm/s) */
     int line_yaw_ref_mdeg_s;                         /* 直道巡线输出的偏航参考角速率 (mdeg/s) */
     int exit_progress_valid, exit_progress_mm;       /* 沿出弯方向相对弯心的实测前向投影进度有效标志及距离 (mm) */
-    int line_valid;                                   /* 当前直道循线观测有效且新鲜 */
+    int line_valid;                                  /* 当前直道循线观测有效且新鲜 */
+    int fan_permille;                                /* 当前激活负压占空比 (‰，<=0 使用 MYGO_FAN_PERMILLE) */
 } RoutePhotoInput;
 
 /* 照片路线每个控制周期输出的速度与偏航控制指令 */
@@ -101,18 +104,33 @@ typedef struct {
     enum RoutePhotoPhase phase;
     enum RoutePhotoReason reason;
     int mean_mm_s, yaw_ref_mdeg_s, exit_heading_mdeg, exit_confirmations;
+    int remaining_turn_mm, drs_eligible;
 } RoutePhotoCommand;
+
+enum { MYGO_ROUTE_MAX_STEPS = 32 };
+
+/* 首圈自学习/先验段距剖面 */
+typedef struct {
+    int count;
+    int dist_mm[MYGO_ROUTE_MAX_STEPS];
+    uint8_t valid[MYGO_ROUTE_MAX_STEPS];
+} RoutePriorProfile;
 
 /* 照片路线内部运行时状态（仅在控制周期内更新） */
 typedef struct {
     enum RoutePhotoPhase phase;
     enum RoutePhotoReason reason;
     uint32_t phase_start_ms, corner_frame_seq;
+    float corner_x_mm, corner_y_mm;
+    struct { float x0, y0, x1, y1; } driven_legs[24];
+    unsigned leg_count;
+    int have_leg_start;
+    float leg_start_x, leg_start_y;
     int phase_start_odo, corner_odo, exit_heading_mdeg;
     int origin_heading_mdeg, reference_heading_mdeg, pivot_start_heading_mdeg, direction;
     int pending, have_frame;
     RoutePhotoObservation observation;
-    uint32_t last_frame_seq, last_capture_ms;
+    uint32_t last_frame_seq, last_capture_ms, last_uncertainty_ms;
     int corner_frames, corner_strong, corner_error_mm, corner_capture_odo;
     int corner_obscured; /* 同一候选当前证据不足，等待重新双帧确认 */
     uint32_t corner_capture_ms, corner_uncertainty_ms;
@@ -126,6 +144,8 @@ typedef struct {
     int straight_locked;    /* 已锁定直穿路口的位置，继续按里程推进 */
     int passed_straight;      /* 上一步为直穿路口 */
     int passed_straight_odo, passed_straight_error_mm; /* 上一直穿路口的中心计数和定位误差 */
+    RoutePhotoObservation preview[2]; /* 出弯恢复阶段预观测的下一节点双曝光 */
+    unsigned preview_count;
     int next_brake;
     uint32_t next_brake_ms;
     int prior_anchored, reloc_count;
@@ -144,6 +164,8 @@ typedef struct {
     int last_cand_cy;         /* 上一确认帧的路口行号 cy */
     int finished;             /* 1=已完成全部步骤（达到 ROUTE_STOP） */
     RoutePhotoState photo;
+    RoutePriorProfile prior;
+    RoutePriorProfile learned;
 } RoutePlanState;
 
 /* 默认 4 弯外圈标准路线表（不绑定特定场地长度） */
@@ -158,6 +180,15 @@ extern const RouteStep MYGO_NUMBERED_PHOTO_PLAN[MYGO_NUMBERED_PHOTO_STEP_COUNT];
 /* 初始化路线规划器状态，记录起点编码器里程与初始航向 */
 void route_plan_init(RoutePlanState *st, const RouteStep *steps, int count,
                      int start_odo, int start_heading_mdeg);
+
+/* 载入首圈学习或标定先验段距剖面 */
+void route_plan_load_prior(RoutePlanState *st, const RoutePriorProfile *prior);
+
+/* 查询当前步骤有效段距 (mm)：优先先验剖面，否则回退静态步骤配置 */
+int route_plan_effective_dist_mm(const RoutePlanState *st, int step_idx);
+
+/* 沿连续直穿路段向后累积，计算到达下一个需减速节点（转弯或停车）的剩余先验距离 (mm)，不足先验返回 -1 */
+int route_plan_remaining_to_next_brake_mm(const RoutePlanState *st, int odo, int *out_endpoint_is_stop);
 
 /* 判断当前里程是否处于当前步骤允许触发视觉转弯的窗口内 */
 int route_plan_in_window(const RoutePlanState *st, int odo);
@@ -174,7 +205,7 @@ int route_plan_update(RoutePlanState *st, const JunctionView *jv, int odo,
 /* 检查候选距离误差与必要/禁止端口，供视觉侧筛选候选；时序和位姿由控制周期验证。 */
 int route_plan_photo_junction_matches(const RouteStep *step, const RoutePhotoObservation *obs);
 
-/* 候选优先级：0 忽略，1 新匹配，2 同址观测，3 同址明确冲突。
+/* 候选优先级：0 忽略，1 新匹配，2 同址争议，3 同址匹配。
  * 同为 2 时优先选择 route_plan_photo_junction_matches() 返回真者。 */
 int route_plan_photo_candidate_priority(const RoutePlanState *st, const RoutePhotoObservation *obs);
 

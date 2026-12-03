@@ -14,6 +14,7 @@
  * 仅在台架波形验收和跑车构建时显式定义 MYGO_ENABLE_DRIVE=1。
  */
 #include "board.h"
+#include "drive_output.h"
 
 #include "IfxCpu.h"
 #include "IfxCpu_Irq.h"
@@ -68,6 +69,9 @@ enum {
 static uint32_t ticks_per_ms;
 static uint32_t wheel_pwm_period;
 static uint32_t fan_pwm_period;
+#if MYGO_ENABLE_DRIVE
+static WheelDirection wheel_direction[2];
+#endif
 static volatile bool guard_armed;
 static volatile bool expired;
 static volatile uint32_t deadline;
@@ -347,8 +351,8 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
     board_drive_cut();
     return false;
 #else
-    if (!ready || left_permille < 0 || left_permille > 1000
-        || right_permille < 0 || right_permille > 1000
+    if (!ready || left_permille < -MYGO_PWM_LIMIT || left_permille > MYGO_PWM_LIMIT
+        || right_permille < -MYGO_PWM_LIMIT || right_permille > MYGO_PWM_LIMIT
         || fan_permille <= 0 || fan_permille > 1000) {
         board_drive_cut();
         return false;
@@ -381,14 +385,18 @@ bool board_drive_apply(int left_permille, int right_permille, int fan_permille)
     fan_compare = fan;
     FAN_TOM.SR1.U = fan;
     P21_IOCR0.U |= FAN_PWM_ALT;
+    uint32_t now = board_now_ms();
+    left_permille = wheel_commutate(&wheel_direction[0], left_permille, now);
+    right_permille = wheel_commutate(&wheel_direction[1], right_permille, now);
     if (left_permille == 0 && right_permille == 0) {
         wheels_off();
     } else {
-        direction = (left_permille ? LEFT_DIR_PIN : 0u)
-                    | (right_permille ? RIGHT_DIR_PIN : 0u);
+        P11_IOCR8.U &= ~((left_permille ? 0u : LEFT_PWM_ALT) | (right_permille ? 0u : RIGHT_PWM_ALT));
+        direction = (left_permille > 0 ? LEFT_DIR_PIN : 0u)
+                    | (right_permille > 0 ? RIGHT_DIR_PIN : 0u);
         P11_OMR.U = direction | (((LEFT_DIR_PIN | RIGHT_DIR_PIN) & ~direction) << 16);
-        LEFT_TOM.SR1.U = wheel_pwm_period * (uint32_t)left_permille / 1000u;
-        RIGHT_TOM.SR1.U = wheel_pwm_period * (uint32_t)right_permille / 1000u;
+        LEFT_TOM.SR1.U = wheel_pwm_period * (uint32_t)(left_permille >= 0 ? left_permille : -left_permille) / 1000u;
+        RIGHT_TOM.SR1.U = wheel_pwm_period * (uint32_t)(right_permille >= 0 ? right_permille : -right_permille) / 1000u;
         /* 任意单轮目标为 0 时立即将该轮 PWM 脚拉回 GPIO 低电平 */
         P11_IOCR8.U = (P11_IOCR8.U & ~(uint32_t)WHEEL_PWM_ALT)
                         | (left_permille ? LEFT_PWM_ALT : 0u)

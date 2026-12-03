@@ -1,0 +1,37 @@
+{
+  "gates": [
+    {
+      "marker": 1,
+      "t": 17.4407,
+      "lateral_m": -0.0095,
+      "heading": "W"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "direction": "L",
+      "t": 27.02,
+      "yaw_deg": 82.7,
+      "passed": true,
+      "gate_entry_s": 23.12,
+      "gate_duration_s": 3.9,
+      "gate_peak_abs_yaw_dps": 434.188
+    }
+  ],
+  "parked_at_start": false,
+  "straight_p95_error_m": 0.04368900655287631,
+  "straight_max_error_m": 0.04777171514571661,
+  "turn_mean_wheel_rps_median": 0.8592228418177446,
+  "passed": false,
+  "driving_s": 30.272,
+  "phase_s": {
+    "straight": 28.592,
+    "approach": 1.254,
+    "turn": 0.426,
+    "return": 0.0
+  },
+  "peak_lateral_mps2": 3.375,
+  "peak_bend_offset_m": 0.0366,
+  "min_voltage": 8.632407117163714
+}

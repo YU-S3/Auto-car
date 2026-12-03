@@ -1,0 +1,10 @@
+Command: .\TrackLab\.venv\python.exe TrackLab/run.py --firmware mygo --working-tree --seeds 1 2 3 4 5
+seed 1: 16 turns, fault 6, drive 16.134 s
+seed 2: 16 turns, fault 6, drive 15.994 s
+seed 3: 16 turns, fault 6, drive 16.214 s
+seed 4: 16 turns, fault 6, drive 16.054 s
+seed 5: 16 turns, fault 6, drive 16.114 s
+E:\InteligentAutomove\TrackLab\output\mygo-runs\20261203-162148-37ec521-photo-8fa28e\index.html
+
+Exit code: 0
+Elapsed wall seconds: 20.016

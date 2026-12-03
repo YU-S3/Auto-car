@@ -7,8 +7,10 @@
 
 typedef struct {
     float integral;
-    float goal_mps;
-    float error_mps;
+    float trial_integral;
+    float last_rps;
+    float goal_rps;
+    float error_rps;
     float requested_pwm;
     int active;
 } WheelServoChannel;
@@ -34,31 +36,32 @@ static inline float wheel_servo_clip(float value, float lo, float hi)
     return fmaxf(lo, fminf(value, hi));
 }
 
-static inline float wheel_servo_request(WheelServoChannel *wheel, float goal_mps,
-                                        float measured_mps, float metres_per_rev,
-                                        float supply, float breakaway)
+static inline float wheel_servo_request(WheelServoChannel *wheel, int side,
+                                        float goal_mps, float measured_mps,
+                                        float supply, float dt_s)
 {
-    if (!(goal_mps > 0.f) || !isfinite(goal_mps) || !isfinite(measured_mps)) {
+    if (!isfinite(goal_mps) || !isfinite(measured_mps) || (goal_mps == 0.f && measured_mps == 0.f)) {
         *wheel = (WheelServoChannel){0};
         return 0.f;
     }
 
+    const float roll = vm_roll(side);
+    const float target = goal_mps / roll;
+    const float meas = measured_mps / roll;
+    const float accel = dt_s > 0.f ? vm_bound((target - wheel->last_rps) / dt_s, -95.f, 95.f) : 0.f;
+    wheel->last_rps = target;
     wheel->active = 1;
-    wheel->goal_mps = goal_mps;
-    wheel->error_mps = goal_mps - measured_mps;
-    const float ff_gain = supply / (COURSE_MEAN_GAIN_STRAIGHT * metres_per_rev);
-    float requested = ff_gain * (goal_mps + .35f * wheel->error_mps) + wheel->integral;
-    if (goal_mps > .5f * metres_per_rev && wheel->error_mps > 0.f) {
-        const float fade = wheel_servo_clip(1.f - measured_mps / (3.f * metres_per_rev), 0.f, 1.f);
-        requested = fmaxf(requested, breakaway * fade);
-    }
-    wheel->requested_pwm = requested;
-    return fmaxf(requested, 0.f);
+    wheel->goal_rps = target;
+    wheel->error_rps = target - meas;
+
+    const float ff = (target + car_model.motor_tau[side] * accel) / car_model.motor_gain[side] * supply;
+    wheel->trial_integral = vm_bound(wheel->integral + .12f * wheel->error_rps * dt_s, -.25f, .25f);
+    wheel->requested_pwm = ff + .011f * wheel->error_rps + wheel->trial_integral;
+    return wheel->requested_pwm;
 }
 
-/* Speeds are in m/s and battery voltage in cV. Both PWM limits and outputs
- * use normalized duty. pwm_max applies per wheel and pwm_budget is their sum.
- * Call accept once after applying the final (possibly rounded or limited) PWM. */
+/* Speeds are in m/s and battery voltage in cV. Supports signed bidirectional PWM
+ * within [-cap, +cap] and total-absolute budget projection |uL| + |uR| <= budget. */
 static inline WheelServoOutput wheel_servo_update(WheelServoState *state,
                                                   float goal_left_mps, float goal_right_mps,
                                                   float measured_left_mps, float measured_right_mps,
@@ -71,60 +74,33 @@ static inline WheelServoOutput wheel_servo_update(WheelServoState *state,
         return (WheelServoOutput){0};
     }
 
-    const float wheel_cap = fminf(pwm_max, COURSE_MAX_WHEEL_DUTY);
-    const float budget = fminf(pwm_budget, 2.f * wheel_cap);
-    const float supply = COURSE_NOMINAL_VOLTAGE_CV / fmaxf(battery_cv, COURSE_MIN_VOLTAGE_COMP_CV);
-    /* COURSE_MEAN_GAIN_STRAIGHT is the bilateral mean rps/duty; use nominal wheel travel. */
-    const float rev_m = 0.5f * (vehicle_model_metres_per_rev(0) + vehicle_model_metres_per_rev(1));
-    state->pending_dt_s = dt_s > 0.f && dt_s <= .010f ? dt_s : 0.f;
-    const float left = wheel_servo_request(&state->left, goal_left_mps, measured_left_mps,
-                                          rev_m, supply, .001f * LEFT_BREAKAWAY);
-    const float right = wheel_servo_request(&state->right, goal_right_mps, measured_right_mps,
-                                           rev_m, supply, .001f * RIGHT_BREAKAWAY);
+    const float cap = fminf(pwm_max, .001f * MYGO_PWM_LIMIT);
+    const float budget = fminf(pwm_budget, 2.f * cap);
+    const float supply = car_model.nominal_v / fmaxf(7.2f, .01f * battery_cv);
+    const float valid_dt = (dt_s > 0.f && dt_s <= .010f) ? dt_s : 0.f;
+    state->pending_dt_s = valid_dt;
 
-    const float single_cap = fminf(wheel_cap, budget);
-    if (!state->left.active || !state->right.active) {
-        if (!state->left.active && !state->right.active) state->pending_dt_s = 0.f;
-        return (WheelServoOutput){fminf(left, single_cap), fminf(right, single_cap)};
+    const float raw_l = wheel_servo_request(&state->left, 0, goal_left_mps, measured_left_mps, supply, valid_dt);
+    const float raw_r = wheel_servo_request(&state->right, 1, goal_right_mps, measured_right_mps, supply, valid_dt);
+    if (!state->left.active && !state->right.active) {
+        state->pending_dt_s = 0.f;
+        return (WheelServoOutput){0};
     }
 
-    /* Keep the direction of the two PI requests while reducing common duty. */
-    float diff = .5f * (right - left);
-    const float diff_cap = .5f * single_cap;
-    diff = wheel_servo_clip(diff, -diff_cap, diff_cap);
-    const float offset = fabsf(diff);
-    const float mean_cap = fminf(.5f * budget, wheel_cap - offset);
-    const float mean = wheel_servo_clip(.5f * (left + right), offset, mean_cap);
-    return (WheelServoOutput){mean - diff, mean + diff};
+    /* 保留差速力矩请求后投影共模占空比，欠压时总绝对占空比同步收敛在预算内 */
+    const float half_budget = vm_bound(.5f * budget, 0.f, cap);
+    const float diff = vm_bound(.5f * (raw_r - raw_l), -half_budget, half_budget);
+    const float room = fminf(half_budget, cap - fabsf(diff));
+    const float common = vm_bound(.5f * (raw_l + raw_r), -room, room);
+    return (WheelServoOutput){common - diff, common + diff};
 }
 
-static inline void wheel_servo_accept_channel(WheelServoChannel *wheel, float applied, float dt_s)
+static inline void wheel_servo_accept_channel(WheelServoChannel *wheel, float applied)
 {
     if (!wheel->active || !isfinite(applied)) return;
-    const float tracking_error = applied - wheel->requested_pwm;
-    /* Scale integral acquisition by speed-relative error; hold same-sign load
-     * compensation on large errors and bleed opposing integral rapidly. */
-    const float e_full = fmaxf(.15f, .25f * wheel->goal_mps);
-    const float e_off = fmaxf(.45f, .60f * wheel->goal_mps);
-    const float abs_err = fabsf(wheel->error_mps);
-    const float scale = abs_err <= e_full ? 1.f
-        : (abs_err < e_off ? (e_off - abs_err) / (e_off - e_full) : 0.f);
-    float integral_rate;
-    if (!(scale > 0.f)) {
-        integral_rate = wheel->error_mps * wheel->integral > 0.f
-            ? 0.f : -10.f * wheel->integral;
-    } else {
-        integral_rate = .15f * scale * wheel->error_mps;
-        if (wheel->error_mps < 0.f && wheel->integral > 0.f) {
-            integral_rate -= 6.f * wheel->integral;
-        }
+    if ((wheel->requested_pwm - applied) * wheel->error_rps <= .00001f) {
+        wheel->integral = wheel->trial_integral;
     }
-    const float deadband = .001f;
-    if (tracking_error < -deadband || tracking_error > deadband) {
-        if (integral_rate * tracking_error < 0.f) integral_rate = 0.f;
-        integral_rate += 6.f * tracking_error;
-    }
-    wheel->integral = wheel_servo_clip(wheel->integral + dt_s * integral_rate, -.12f, .12f);
 }
 
 static inline void wheel_servo_accept(WheelServoState *state, float applied_left_pwm,
@@ -133,8 +109,8 @@ static inline void wheel_servo_accept(WheelServoState *state, float applied_left
     const float dt_s = state->pending_dt_s;
     state->pending_dt_s = 0.f;
     if (!(dt_s > 0.f)) return;
-    wheel_servo_accept_channel(&state->left, applied_left_pwm, dt_s);
-    wheel_servo_accept_channel(&state->right, applied_right_pwm, dt_s);
+    wheel_servo_accept_channel(&state->left, applied_left_pwm);
+    wheel_servo_accept_channel(&state->right, applied_right_pwm);
 }
 
 #endif

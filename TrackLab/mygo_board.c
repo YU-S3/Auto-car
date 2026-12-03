@@ -121,7 +121,11 @@ static void publish(void)
 #if __has_include("control/vehicle_model.h")
         const int range = photo->corner_frames ? vm_travel_mm(photo->corner_odo,vehicle_odo(&vehicle)) : -1;
 #elif __has_include("control/common/vehicle_model.h")
+#ifdef MYGO_ALLOW_REVERSE_WHEEL
+        const int odo = vehicle_odo(&vehicle);
+#else
         const int odo = vehicle_model_route_odo(vehicle.count[0], vehicle.count[1]);
+#endif
         const int range = photo->corner_frames ? vehicle_model_odo_delta_mm(photo->corner_odo,odo) : -1;
 #else
         const int odo = lap_odo(vehicle.count[0], vehicle.count[1]);

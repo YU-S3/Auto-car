@@ -1,6 +1,6 @@
 # MyGo TC264D 视觉智能车固件
 
-MyGo 当前统一使用**最新照片路线规划器**作为单一比赛路线控制器：`control/planning/route_plan.c` 按照片导出的拓扑序列与路口端口执行“直道 → 逼近 → 枢轴转弯 → 双帧出弯恢复 → 终点投影停车”，搭配 `control/common/vehicle_model.h` 单一米制模型、`control/planning/pose_history.h`（128 槽曝光位姿对齐）、`control/planning/speed_profile.h` 统一制动包络，以及 `control/motion/chassis_tracking.h` + `control/motion/wheel_servo.h` 独立双轮速度闭环；默认保留 376 mm 相机视距物理制动上限。
+MyGo 当前已完成与 `9ad4274` 动力学参考版的统一合并（工作区仅保留 `MyGo/tc264-seekfree/` 单一目录），并统一使用**最新照片路线规划器**作为单一比赛路线控制器：`control/planning/route_plan.c` 按照片导出的拓扑序列与路口端口（含第 9/21 弯 `PORT_UP` 禁用保护与升级版 `repeats_exit()` 防重入）执行“直道 → 逼近 → 枢轴转弯 → 双帧/预读出弯恢复 → 终点投影停车”，搭配 `control/common/vehicle_model.h`（统一米制尺度 + SI `car_model` 摩擦圆/滑移物理模型）、`control/planning/pose_history.h`（128 槽曝光位姿对齐）、`control/planning/speed_profile.h` 统一制动包络，以及 `control/motion/chassis_tracking.h`（无互锁单向动力学 + 18 ms 连续横摆权限调度）+ `control/motion/wheel_servo.h`（单轮前馈 + 双向预算伺服）+ `board/drive_output.h`（2 ms 换向死区）；默认保留 376 mm 相机视距物理制动上限。
 
 > [!IMPORTANT]
 > **当前固件暂不能直接烧录上车。** ADS/TASKING 目标构建尚未验证，当前没有新版 HEX 或链接 `.map`，台架（16 kHz PWM / IMU ±8 g / 风机压降）、外部 Track Lab 闭环复测和实车验收待完成。

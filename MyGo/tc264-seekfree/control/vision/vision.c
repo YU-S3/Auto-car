@@ -536,7 +536,7 @@ static int is_hollow_ring_below(const Pixel *im,int cx,int cy,const int thresh[3
 static int trace_branch_arm(const Pixel *im,int cand_x,int edge_x,int arm_y,int dir,int min_outer_dx,
                             const int thresh[3]){
     int hits=0, misses=0, cur_y=arm_y, slope_y=0;
-    for(int step=1;step<=16;step++){
+    for(int step=1;step<=32;step++){
         int x=bound(edge_x+dir*(step*3),2,WIDTH-3);
         if(dir*(x-edge_x)<=0)return 0;
         int at_edge=x==2 || x==WIDTH-3;
@@ -569,13 +569,270 @@ static int trace_branch_arm(const Pixel *im,int cand_x,int edge_x,int arm_y,int 
             hits++;
             misses=0;
             /* 抵达边缘也必须实测到线，预测点跑出视野不能作为支路证据。 */
-            if(at_edge || (hits>=2 && magnitude_i(x-cand_x)>=min_outer_dx))return 1;
+            if(at_edge && hits>=2 && magnitude_i(x-cand_x)>=min_outer_dx-4)return 1;
+            if(hits>=2 && magnitude_i(x-cand_x)>=min_outer_dx)return 1;
         }else if(++misses>=2){
             break;
         }
         if(at_edge)break;
     }
     return 0;
+}
+
+/* 斜支路窄条追踪：逐列追踪从主干延伸出元件外包的斜向支路 */
+static int diagonal_arm(const Pixel *im, int cx, int y, int dir, const int thresholds[3]){
+    int at = y, slope = 0, hits = 0;
+    int width = vision_expected_width(y);
+    int extent = vision_max_component_span(y)/2 + width + 3;
+    for(int dx = width + 3; dx < WIDTH; dx += 3){
+        int x = cx + dir*dx;
+        if(x < 1 || x >= WIDTH-1) return dx >= extent && hits >= 4;
+        int predicted = at + slope;
+        int nearest = -1;
+        for(int off = 0; off <= 5 && nearest < 0; ++off){
+            for(int sign = -1; sign <= 1; sign += 2){
+                int yy = predicted + sign*off;
+                if(yy < 2 || yy > HEIGHT-3) continue;
+                int t = vision_row_threshold(thresholds,yy);
+                if(im[yy*WIDTH+x] < t) continue;
+                int lo=yy, hi=yy;
+                while(lo>0 && yy-lo<=16 && im[(lo-1)*WIDTH+x]>=t) --lo;
+                while(hi<HEIGHT-1 && hi-yy<=16 && im[(hi+1)*WIDTH+x]>=t) ++hi;
+                int thick=hi-lo+1;
+                if(thick >= 1 && thick <= width+5 && magnitude_i((hi+lo)/2-predicted)<=6){
+                    nearest=(hi+lo)/2;
+                    break;
+                }
+            }
+        }
+        if(nearest < 0) return 0;
+        slope=bound(nearest-at,-4,4);
+        at=nearest;
+        ++hits;
+    }
+    return 0;
+}
+
+static JunctionView diagonal_junction(const Pixel *im,int near_x,int far_x,
+                                      const int thresh[3],int far_row){
+    JunctionView result={.cx=-1,.cy=-1};
+    for(int y=88; y>=far_row; y-=2){
+        int cx=far_x+(near_x-far_x)*(y-58)/40;
+        if(cx<8 || cx>=WIDTH-8) continue;
+        if(!vision_stripe(im+y*WIDTH,cx,vision_row_threshold(thresh,y))) continue;
+        int side=0;
+        if(diagonal_arm(im,cx,y,-1,thresh)) side|=PORT_LEFT;
+        if(diagonal_arm(im,cx,y, 1,thresh)) side|=PORT_RIGHT;
+        if(!side) continue;
+        int rx=vision_box_rx(y), ry=vision_box_ry(y);
+        if(!probe_horiz_arm(im,y+ry,cx-rx,cx+rx,vision_row_threshold(thresh,y+ry))) continue;
+        result.detected=1;
+        result.cx=cx;
+        result.cy=y;
+        result.ports=side|PORT_DOWN;
+        if(probe_horiz_arm(im,y-ry,cx-rx,cx+rx,vision_row_threshold(thresh,y-ry)))
+            result.ports|=PORT_UP;
+        else result.clear_ports=forward_port_clear(im,y-ry,cx-rx,cx+rx,thresh);
+        result.confidence=80;
+        return result;
+    }
+    return result;
+}
+
+/* 断裂 T 形叉口：交叉点正好被元件打断时，对齐两侧外延细线并验证下方来路窄茎 */
+static JunctionView broken_tee(const Pixel *im,int near_x,int far_x,const int th[3],int far_row){
+    JunctionView none={.cx=-1,.cy=-1};
+    for(int y=80; y>=far_row; y-=2){
+        int x=far_x+(near_x-far_x)*(y-58)/40;
+        if(x<19 || x>WIDTH-20) continue;
+        int width=vision_expected_width(y);
+        int stem_y=y+3*vision_box_ry(y);
+        if(stem_y>=HEIGHT-2) continue;
+        int stem_x=far_x+(near_x-far_x)*(stem_y-58)/40;
+        if(!probe_horiz_arm(im,stem_y,stem_x-10,stem_x+10,vision_row_threshold(th,stem_y))) continue;
+        for(int slope=-2;slope<=2;++slope){
+            int valid=1;
+            for(int side=-1;side<=1 && valid;side+=2){
+                int checked=0,hits=0;
+                for(int dx=4*width;dx<=46;dx+=3){
+                    int sx=x+side*dx, sy=y+side*dx*slope/8;
+                    if(sx<1 || sx>=WIDTH-1 || sy<2 || sy>=HEIGHT-2) break;
+                    int threshold=vision_row_threshold(th,sy);
+                    int bright=0;
+                    for(int k=-2;k<=2;++k) bright |= im[(sy+k)*WIDTH+sx]>=threshold;
+                    ++checked; hits+=bright;
+                }
+                valid=checked>=3 && hits+1>=checked;
+            }
+            if(!valid) continue;
+            int rx=vision_box_rx(y), top=y-vision_box_ry(y);
+            int clear=forward_port_clear(im,top,x-rx,x+rx,th);
+            if(!clear) continue;
+            JunctionView j={.detected=1,.cx=x,.cy=y,.ports=PORT_DOWN|PORT_LEFT|PORT_RIGHT,
+                            .clear_ports=clear,.confidence=90};
+            return j;
+        }
+    }
+    return none;
+}
+
+/* 侧支接入元件外端：从图像边距侧沿细线穿过元件外包投影到直道主干 */
+static JunctionView side_terminal(const Pixel *im, int near_x, int far_x,
+                                  const int th[3], int far_row){
+    JunctionView none = {.cx = -1, .cy = -1};
+    for(int y = 88; y >= far_row; y -= 2){
+        int cx = far_x + (near_x-far_x)*(y-58)/40;
+        int dy = 2*vision_box_ry(y);
+        if(cx < 10 || cx >= WIDTH-10 || y-dy < 1 || y+dy >= HEIGHT-1) continue;
+        int ports = PORT_DOWN | PORT_UP;
+        for(int side = -1; side <= 1; side += 2){
+            int start = vision_component_outer_rx(y);
+            int edge = side < 0 ? cx-2 : WIDTH-3-cx;
+            if(edge-start < 10) continue;
+            for(int slope = -4; slope <= 4; ++slope){
+                int hits = 0, samples = 0;
+                for(int d = start; d <= edge; d += 3){
+                    int x = cx+side*d;
+                    int sy = y + slope*side*d/8;
+                    if(sy < 3 || sy >= HEIGHT-3) break;
+                    int t = vision_row_threshold(th,sy);
+                    int lit = 0;
+                    for(int k = -2; k <= 2; ++k) lit |= im[(sy+k)*WIDTH+x] >= t;
+                    if(!lit) break;
+                    ++samples;
+                    hits += im[sy*WIDTH+x] >= t;
+                }
+                if(samples < (edge-start)/3+1 || hits*3 < 2*samples) continue;
+                ports |= side < 0 ? PORT_LEFT : PORT_RIGHT;
+                break;
+            }
+        }
+        if(ports == (PORT_DOWN|PORT_UP)) continue;
+        int supports = 0;
+        for(int side=-1; side<=1; side+=2){
+            int sy = y + side*dy;
+            int x = far_x + (near_x-far_x)*(sy-58)/40;
+            int left = 0, right = 0;
+            int width = vision_width_at(im,sy,x,vision_row_threshold(th,sy),&left,&right);
+            supports += width >= 2 && width <= vision_max_line_width(sy);
+        }
+        if(supports == 2)
+            return (JunctionView){.detected=1,.cx=cx,.cy=y,.ports=ports,.confidence=85};
+        int sy = y + dy, stem_x = far_x + (near_x-far_x)*(sy-58)/40;
+        int left, right;
+        int width = vision_width_at(im,sy,stem_x,vision_row_threshold(th,sy),&left,&right);
+        int rx = vision_box_rx(y);
+        if(width >= 2 && width <= vision_max_line_width(sy) &&
+           forward_port_clear(im,y-vision_box_ry(y),cx-rx,cx+rx,th)){
+            return (JunctionView){.detected=1,.cx=cx,.cy=y,.ports=ports & ~PORT_UP,
+                                  .clear_ports=PORT_UP,.confidence=85};
+        }
+    }
+    return none;
+}
+
+/* 外延射线核验：确保侧臂在元件外包之外仍有连续外延，过滤闭合元件内部折线 */
+static int outer_ray(const Pixel *im,int x,int y,int dir,const int th[3]){
+    int width=vision_expected_width(y);
+    for(int k=-8;k<=8;++k){
+        int hits=0, seen=0;
+        for(int dx=3*width+3;dx<=52;dx+=4){
+            int sx=x+dir*dx, sy=y+k*dx/8;
+            if(sx<1 || sx>=WIDTH-1 || sy<2 || sy>=HEIGHT-2) break;
+            int t=vision_row_threshold(th,sy), bright=0;
+            for(int off=-2;off<=2;++off) bright |= im[(sy+off)*WIDTH+sx]>=t;
+            hits+=bright;
+            ++seen;
+        }
+        if(seen>=4 && hits+1>=seen) return 1;
+    }
+    return 0;
+}
+
+/* Follow a narrow forward stem beyond the box, aligned with the incoming trunk.
+ * An oblique bend edge can cross one box row without being a forward outlet. */
+static int forward_port_present(const Pixel *im,int cx,int cy,const int th[3]){
+    const int top=cy-vision_box_ry(cy);
+    if(top<10)return 0;
+    int prev=cx, first=cx;
+    const int length=top<18?top-1:18;
+    for(int k=0;k<length;k++){
+        const int y=top-k, t=vision_row_threshold(th,y);
+        if(t>=256)return 0;
+        int chosen=-1, distance=WIDTH;
+        for(int x=1;x<WIDTH-1;){
+            if(im[y*WIDTH+x]<t){x++;continue;}
+            int a=x++;
+            while(x<WIDTH-1 && im[y*WIDTH+x]>=t)x++;
+            const int width=x-a, mid=(a+x-1)/2;
+            if(a<=1 || x>=WIDTH-1 || width<2 || width>vision_max_line_width(y)+2)continue;
+            const int d=magnitude_i(mid-prev);
+            if(d<distance){distance=d;chosen=mid;}
+        }
+        if(chosen<0 || distance>(k?3:vision_box_rx(cy)/2))return 0;
+        if(!k)first=chosen;
+        if(magnitude_i(chosen-first)>3+k/2)return 0;
+        prev=chosen;
+    }
+    return 1;
+}
+
+static JunctionView verify_intersection(JunctionView j,const Pixel *im,const int th[3]){
+    if(!j.detected) return j;
+    if((j.ports&PORT_UP) && !forward_port_present(im,j.cx,j.cy,th)){
+        j.ports &= ~PORT_UP;
+        j.clear_ports &= ~PORT_UP; /* failed presence is unknown, never proof of absence */
+    }
+    if((j.ports&PORT_LEFT) && !outer_ray(im,j.cx,j.cy,-1,th)) j.ports &= ~PORT_LEFT;
+    if((j.ports&PORT_RIGHT) && !outer_ray(im,j.cx,j.cy,1,th)) j.ports &= ~PORT_RIGHT;
+    j.detected=(j.ports&(PORT_LEFT|PORT_RIGHT))!=0;
+    return j;
+}
+
+/* 弯后紧接元件断口的尽头拐角恢复 */
+static JunctionView interrupted_elbow(const Pixel *im, int near_x, int far_x,
+                                      const int th[3], int far_row){
+    JunctionView none = {.cx=-1,.cy=-1};
+    for(int y=86; y>=far_row && y>=16; y-=2){
+        int t=vision_row_threshold(th,y), w=vision_expected_width(y);
+        int predicted=far_x+(near_x-far_x)*(y-58)/40;
+        int low=bound(predicted-24,3,WIDTH-4), high=bound(predicted+24,3,WIDTH-4);
+        for(int x=low; x<=high; x+=2){
+            if(im[y*WIDTH+x]<t || im[(y-7)*WIDTH+x]>=vision_row_threshold(th,y-7)) continue;
+            int stem=1;
+            for(int k=6; k<=18 && stem; k+=6){
+                int a,b,sy=y+k;
+                int size=vision_width_at(im,sy,x,vision_row_threshold(th,sy),&a,&b);
+                stem=size>=2 && size<=vision_max_line_width(sy);
+            }
+            if(!stem || !forward_port_clear(im,y-6,x-w-2,x+w+2,th)) continue;
+            for(int side=-1; side<=1; side+=2){
+                int extent=side<0?x-2:WIDTH-3-x;
+                if(extent<7*w) continue;
+                for(int slope=-2; slope<=2; ++slope){
+                    int inner=0,outer=0,miss=0,max_gap=0;
+                    for(int d=w; d<=extent; d+=2){
+                        int sy=y+side*d*slope/16, sx=x+side*d;
+                        int lit=0;
+                        for(int k=-1;k<=1;++k) lit |= im[(sy+k)*WIDTH+sx]>=vision_row_threshold(th,sy);
+                        if(lit){
+                            inner+=d<=4*w;
+                            outer+=d>=6*w;
+                            miss=0;
+                        }else{
+                            miss+=2;
+                            if(miss>max_gap) max_gap=miss;
+                        }
+                    }
+                    if(inner<w || outer<3 || miss>4 || max_gap>4*w) continue;
+                    int port=side<0?PORT_LEFT:PORT_RIGHT;
+                    return (JunctionView){.detected=1,.cx=x,.cy=y,.ports=PORT_DOWN|port,
+                                          .clear_ports=PORT_UP,.confidence=80};
+                }
+            }
+        }
+    }
+    return none;
 }
 
 JunctionView vision_detect_junction(const Pixel *im,const RouteView *v,void (*service)(void)){
@@ -628,6 +885,12 @@ static JunctionView scan_junction_bands(const Pixel *im, const RouteView *v, con
     int near_x=v->near_x, far_x=v->far_x;
     if(!v->valid && !vision_fit_centerline(im,thresh,&near_x,&far_x,0,service))return none;
 
+    JunctionView broken=broken_tee(im,near_x,far_x,thresh,far_row);
+    if(broken.detected){
+        if(out && out->count<JUNCTION_CANDIDATE_MAX)
+            out->candidates[out->count++]=(JunctionCandidate){broken,broken.ports};
+    }
+
     JunctionBand band={0};
     int band_count=0, in_band=0;
     far_row=bound(far_row,0,HEIGHT);
@@ -648,9 +911,9 @@ static JunctionView scan_junction_bands(const Pixel *im, const RouteView *v, con
             }
         }else if(in_band && w<12){
             in_band=0;
-            if(out){
+            if(out && out->count<JUNCTION_CANDIDATE_MAX){
                 /* 标记分类不参与原始臂测量，保留给下游结合路线与里程判定。 */
-                JunctionView raw=probe_junction_band(im,thresh,&band,0);
+                JunctionView raw=verify_intersection(probe_junction_band(im,thresh,&band,0),im,thresh);
                 if(raw.detected){
                     out->candidates[out->count++]=(JunctionCandidate){raw,raw.ports};
                     if(out->count==JUNCTION_CANDIDATE_MAX)break;
@@ -659,7 +922,7 @@ static JunctionView scan_junction_bands(const Pixel *im, const RouteView *v, con
                 /* 单候选调用保留原有的元件筛选及最多四个宽带的查找范围。 */
                 if(!is_hollow_ring_below(im,band.cx,band.y_bot,thresh)){
                     int near_diode=v->diode_y>=0 && magnitude_i(v->diode_y-band.y_bot)<=18;
-                    JunctionView jv=probe_junction_band(im,thresh,&band,near_diode);
+                    JunctionView jv=verify_intersection(probe_junction_band(im,thresh,&band,near_diode),im,thresh);
                     if(jv.detected)return jv;
                 }
                 if(++band_count==JUNCTION_CANDIDATE_MAX)break;
@@ -667,7 +930,17 @@ static JunctionView scan_junction_bands(const Pixel *im, const RouteView *v, con
         }
         if(y<far_row)break;
     }
-    return none;
+    if(!out || out->count<JUNCTION_CANDIDATE_MAX){
+        JunctionView fb=verify_intersection(diagonal_junction(im,near_x,far_x,thresh,far_row),im,thresh);
+        if(!fb.detected)fb=side_terminal(im,near_x,far_x,thresh,far_row);
+        if(!fb.detected)fb=interrupted_elbow(im,near_x,far_x,thresh,far_row);
+        if(fb.detected){
+            if(out && out->count<JUNCTION_CANDIDATE_MAX)
+                out->candidates[out->count++]=(JunctionCandidate){fb,fb.ports};
+            return fb;
+        }
+    }
+    return broken.detected ? broken : none;
 }
 
 JunctionView vision_junction_thresholds(const Pixel *im,const RouteView *v,const int thresh[3],int far_row,

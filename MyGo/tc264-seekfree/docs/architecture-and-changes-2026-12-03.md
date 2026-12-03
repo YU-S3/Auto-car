@@ -53,7 +53,7 @@ flowchart TB
 
     subgraph MOT["运动控制层 control/motion/"]
         M10["10 轮速抗刺滤波\nwheel_speed.c"]
-        M11["11 内轮优先差速分配\nchassis_tracking.h"]
+        M11["11 单向动力学跟踪与差速分配\nchassis_tracking.h (ChassisTracker)"]
         M12["12 双轮独立伺服与预算投影\nwheel_servo.h"]
     end
 
@@ -83,31 +83,33 @@ flowchart TB
 | **[1]** | [cpu0_main.c](../user/cpu0_main.c) · [cpu1_main.c](../user/cpu1_main.c) | CPU0 在 `clock_init()` 与双核同步前首先调用 `board_drive_safe_pins_init()` 拉低 5 根驱动脚。 |
 | **[2]** | [board_camera.c](../board/board_camera.c) | MT9V034 并口 ERU + DMA4/5 连续环形采图（48 KB 缓冲在 CPU1 DSRAM）。 |
 | **[3]** | [board_io.c](../board/board_io.c) | STM0 时钟、GPT120 编码器、VADC 电池电压、S3 按键、IMU660RB（高速档 `±8 g / ±2000 °/s` 及 `board_imu_raw_stats`）。 |
-| **[4]** | [board_drive.c](../board/board_drive.c) | GTM TOM0 轮驱 `16 kHz` (FXCLK0) / 风机 `1 kHz` (FXCLK1)、GPIO 急停及 110 ms `STM0 CMP1` 保护。 |
+| **[4]** | [board_drive.c](../board/board_drive.c) · [drive_output.h](../board/drive_output.h) | GTM TOM0 轮驱 `16 kHz` (FXCLK0) / 风机 `1 kHz` (FXCLK1)、`wheel_commutate()` 2 ms 换向死区双向驱动、GPIO 急停及 110 ms `STM0 CMP1` 保护。 |
 | **[5]** | [ipc_mailbox.h](../app/ipc_mailbox.h) | 双槽无锁邮箱：携带 `reset_gen`、`photo_step`、最多 4 个路口候选与真实 `photo_phase`。 |
-| **[6]** | [vehicle_app.c](../app/vehicle_app.c) | 2/5 ms 调度、35 ms 统一 IMU 时效、跨步/错世代视觉拒收及 128 槽 `control_trace` 黑匣子。 |
-| **[7]** | [vision.c](../control/vision/vision.c) · [vision_features.c](../control/vision/vision_features.c) · [camera_geom.h](../control/vision/camera_geom.h) | 三带分割、先修主轴再扫描最多 4 个原始端口证据候选、双场恢复与地面投影表。 |
-| **[8a]** | [vehicle_model.h](../control/common/vehicle_model.h) · [course_dynamics.h](../control/common/course_dynamics.h) · [outer_lap_params.h](../control/common/outer_lap_params.h) | 唯一实测 `m_per_count`（消除旧 `72 mm/圈` 冲突）、速度档位、动力学标定与 CPR 常量。 |
+| **[6]** | [vehicle_app.c](../app/vehicle_app.c) | 2/5 ms 调度、IMU 航向补偿纯跟踪 `vm_line_yaw()`、负压滑移里程修正、35 ms 统一 IMU 时效、跨步/错世代视觉拒收及 128 槽 `control_trace` 黑匣子。 |
+| **[7]** | [vision.c](../control/vision/vision.c) · [vision_features.c](../control/vision/vision_features.c) · [camera_geom.h](../control/vision/camera_geom.h) | 三带分割、先修主轴再扫描最多 4 个原始端口证据候选、`broken_tee`/`diagonal_junction`/`side_terminal`/`interrupted_elbow` 与 `verify_intersection()` 疯狂电路专用检测器、双场恢复与地面投影表。 |
+| **[8a]** | [vehicle_model.h](../control/common/vehicle_model.h) · [course_dynamics.h](../control/common/course_dynamics.h) · [outer_lap_params.h](../control/common/outer_lap_params.h) | 唯一实测 `m_per_count` 与合并后的 `9ad4274` SI `car_model`（摩擦圆 `vm_longitudinal`、滑移尺度 `vm_ground_scale`、制动包络 `vm_brake_envelope`、纯跟踪 `vm_line_yaw`）、速度档位与 CPR 常量。 |
 | **[8b]** | [pose_history.h](../control/planning/pose_history.h) | 128 槽时间戳位姿环（2 ms 覆盖 254 ms），拒收稀疏间隙插值。 |
-| **[9]** | [route_plan.c](../control/planning/route_plan.c) · [speed_profile.h](../control/planning/speed_profile.h) · [turn_path.h](../control/planning/turn_path.h) | 24 步路线状态机、多候选择优、视距/先验共享制动包络、`±90 mm` 有界重定位、45° 弯尾早增阻尼及 15 cm 锥桶走廊影子几何。 |
+| **[9]** | [route_plan.c](../control/planning/route_plan.c) · [speed_profile.h](../control/planning/speed_profile.h) · [turn_path.h](../control/planning/turn_path.h) | 24 步路线状态机（第 9/21 弯补齐 `PORT_UP` 禁用 + 升级版 `repeats_exit()`）、`vm_turn_speed()` 动态弯速、`preview[2]` 出弯预读、`±90 mm` 有界重定位及 15 cm 锥桶走廊影子几何。 |
 | **[10]** | [wheel_speed.c](../control/motion/wheel_speed.c) | 相邻增量突刺剔除（野点沿用上拍原始值）+ `4 ms` 低通轮速估计。 |
-| **[11]** | [chassis_tracking.h](../control/motion/chassis_tracking.h) | 内轮优先降速不对称分配（`mean_mps - 0.6 * |diff|`），保证全前向轮速可行域。 |
-| **[12]** | [wheel_servo.h](../control/motion/wheel_servo.h) | 双轮独立 PI + 电压前馈 + 共/差模总预算投影 + 目标变速积分与反向误差快泄 + 实际输出抗饱和。 |
+| **[11]** | [chassis_tracking.h](../control/motion/chassis_tracking.h) | 单向无互锁 `ChassisTracker`（摩擦圆纵向斜坡 `shaped_mean_mps` → 18 ms 连续直弯横摆 PI → 滑移补偿 + 直道对称 `0.0`/弯道 `0.6` 差速分配）。 |
+| **[12]** | [wheel_servo.h](../control/motion/wheel_servo.h) | 左右独立辨识前馈 (`car_model.motor_gain/tau` + 加速度前馈) + 双向 PI + `|uL|+|uR|` 共/差模预算投影 + 抗饱和积分。 |
 
 ---
 
 ## 2. 本次主要代码改进汇总
 
-1. **修复控制算法硬伤**：删除 `chassis_allocator.h`（直道 `1.0f` 错增益、偏置反号、`turn_mix` 跳变）与 `StraightTD` / `photo_yaw_slope` 二次求导；接通“内轮优先差速分配 → 左右轮独立闭环伺服”链路，起转补偿并入总预算统一投影，不再单边砍轮反舵。
-2. **补齐时效、跨核隔离与可观测性**：
-   - `IMU_MAX_AGE_MS` 统一收紧为 `35 ms`，杜绝直道使用过期陀螺角速度或跨间隙错误积分。
-   - `consume_vision_mailbox()` 强制校验 `reset_gen`、`photo_step` 与 `photo_step_since_ms`，杜绝旧步视觉污染新步直道循线。
-   - 新增 CPU0 128 槽 `control_trace`（记录 `dt_ms`、`target`、`speed`、`duty`、`raw_gyro_z`、`battery_cv`、`step`、`phase`、`reason`、`fault` 并在停机自动冻结）及 `board_imu_raw_stats`。
-3. **升级视觉候选、先验制动与弯尾控制**：
-   - CPU1 改为先进行主轴修正与双场恢复，再提取最多 4 个带原始端口证据的候选；CPU0 通过 `route_plan_photo_candidate_priority()` 择优并拦截歧义。
-   - 引入共享 [speed_profile.h](../control/planning/speed_profile.h)，对正 `dist_mm` 段补全剩余里程提前制动与 `±90 mm` 有界重定位（`PHOTO_RELOC_MAX_DRIFT_MM`），并保留失锁即退回 377 mm 视距护栏。
-   - 弯尾收角阻尼提前至剩余 `45°`（预测窗 `50 → 95 ms`），新增符合 15 cm 绝缘区锥桶走廊的对称影子几何 [turn_path.h](../control/planning/turn_path.h)。
-4. **底层响应与传感准备**：`board_drive.c` 实现轮驱 `16 kHz`（FXCLK0）/ 风机 `1 kHz`（FXCLK1）载波分离；`board_io.c` 在 416 Hz 高速档升级为 `±8 g / ±2000 °/s`；`wheel_speed.c` 升级为突刺剔除 + `4 ms` 低通。
+1. **修复控制算法硬伤与层间互锁**：
+   - 删除 `chassis_allocator.h` 与 `StraightTD` / `photo_yaw_slope` 二次求导；在 [chassis_tracking.h](../control/motion/chassis_tracking.h) 建立 `ChassisTracker` 显式持有 `shaped_mean_mps`，严格遵守有向无环图（DAG）约束——下游差速降速、`v->target[]` 与伺服限幅绝不回写上游纵向斜坡状态，并在停车、驻车、风机 450 ms 先行及零速指令时统一复位 `chassis_tracking_reset()`。
+2. **修复比赛路线表第 9 / 21 弯误转并合并 `9ad4274` 全部动力学/视觉精华（并清理冗余分支目录）**：
+   - 修复 [route_plan.c](../control/planning/route_plan.c) `MYGO_NUMBERED_PHOTO_PLAN` 第 9、21 步缺失的 `PORT_UP` 禁用掩码（拦截 `ports = 7 / 15` 内支路提前左转，保留第 13 步合法 `ports = 7` 路口），并将 `repeats_exit()` 升级为覆盖已驶直段上一切带多余分支（含 `PORT_UP` 出界截断的 `ports = 11`）的防重入判定。
+   - 将原独立参考目录 `MyGo-reference-9ad4274/` 合并吸收进 `MyGo/tc264-seekfree/` 并删除原参考目录，仅保留单一工作目录：引入 `car_model` SI 物理与地面滑移补偿、`vm_line_yaw()` 曝光时刻 IMU 航向补偿纯跟踪、`18 ms` 连续直/弯横摆 PI、左右独立电机前馈与双向制动、`wheel_commutate()` 2 ms 换向死区、贴近车头防撤销保护与 `preview[2]` 连续弯预读，以及 `broken_tee`/`diagonal_junction`/`side_terminal`/`interrupted_elbow`/`verify_intersection()` 视觉检测器。
+3. **补齐时效、跨核隔离与可观测性**：
+   - `IMU_MAX_AGE_MS` 统一收紧为 `35 ms`，`consume_vision_mailbox()` 强制校验 `reset_gen`、`photo_step` 与 `photo_step_since_ms`，保留 CPU0 128 槽 `control_trace` 及 `board_imu_raw_stats`。
+4. **底层响应与传感准备**：`board_drive.c` 实现轮驱 `16 kHz`（FXCLK0）/ 风机 `1 kHz`（FXCLK1）载波分离及双向死区安全换向；`board_io.c` 在 416 Hz 高速档升级为 `±8 g / ±2000 °/s`；`wheel_speed.c` 升级为突刺剔除 + `4 ms` 低通。
+5. **对照 `soberup` 架构解除粗暴硬限速并升级多层次闭环协同**：
+   - **标定双向主动制动真实动力学与连续误差限速**（[vehicle_model.h](../control/common/vehicle_model.h)、[chassis_tracking.h](../control/motion/chassis_tracking.h)）：将 `car_model` 从保守滑行参数更新为匹配双向 PWM 实测模型的可控上限（`accel=5.2`, `brake=4.6`, `lateral=6.2`, `yaw_max=9.0`, `yaw_decel=52.0`），并激活 `lateral_fan_gain = 4.0f` 与 `brake_fan_gain = 6.0f`；在 `chassis_tracking_step()` 保证横向饱和时减速斜坡至少保留 `0.5 * brake_lim` 不冻结，同时恢复直道 `9x` 横摆权威以压低高速直道 P95 横向误差；新增连续误差限速 `vm_error_speed_cap()` 与动态负压循线 `vm_line_yaw_at()`。
+   - **分离“转向授权”与“制动承诺”并补强多候选筛选**（[route_plan.h](../control/planning/route_plan.h)、[route_plan.c](../control/planning/route_plan.c)、[vision.c](../control/vision/vision.c)）：`photo_corner_observation()` 在进入接近段后不再因单帧 `PORT_UP` 冲突退回直道重新加速，而是冻结转向授权并保留弯心制动包络（且在配对窗内保留同址单帧 `UNCERTAIN` 候选）；`scan_junction_bands()` 中的 `broken_tee()` 命中后继续收集常规宽带候选；新增 `learned.dist_mm[]` 首圈记录与 `route_plan_remaining_to_next_brake_mm()` 跨直穿连续累计减速，直穿进近及锁定期间保留下一弯制动包络。
+   - **直道平滑解锁、断线缓冲、DRS 调度与风机爬坡硬清零**（[vehicle_app.c](../app/vehicle_app.c)）：风机 450 ms 爬坡期间直接下发 `board_drive_apply(0, 0, v->fan_duty)` 并复位伺服，避免手推或残余轮速触发反向 PWM；开启 `MYGO_ENABLE_PRIOR_SPEED=1` 时在 `> 500 mm` 窗外平滑抬升 `observe_limit`；已锁定主线且横向偏距 `<= 35 mm` / 航向误差 `<= 12°` 时对 `< 120 ms` 元器件断口做平滑宽限（`> 440 ms` 仍硬切 `NO_LINE`）；支持 `-DMYGO_ENABLE_DRS=1` 进行长直道降负压/弯前预充调度。
 
 ---
 
@@ -118,19 +120,22 @@ flowchart TB
 | 保留项 | 源码位置与当前值 | 特意保留的原因 | 后续调试与解锁条件 |
 | --- | --- | --- | --- |
 | **出厂默认禁驱** | [board_drive.c](../board/board_drive.c#L25-L27)<br>`MYGO_ENABLE_DRIVE = 0` | 防止首次烧录/上电误转伤人或打齿，默认拒绝所有非零出力。 | 仅在已完成上电拉低检查、并准备接通负载做台架波形/实车调试的构建中，显式添加 `-DMYGO_ENABLE_DRIVE=1`。 |
-| **默认低速档 (5 ms / 8 rps)** | [outer_lap_params.h](../control/common/outer_lap_params.h#L11-L13)<br>`MYGO_HIGH_SPEED_MODE = 0` | 低速 5 ms 周期与 104 Hz / ±2 g IMU 用于首跑核验机械、视觉与路线顺序。 | 跑车阶段显式定义 `-DMYGO_HIGH_SPEED_MODE=1`（切换至 2 ms 周期 + 416 Hz / ±8 g / ±2000 °/s IMU），并配合 `-DMYGO_SPEED_SCALE_PERMILLE=400 -> 600 -> 800 -> 1000` 阶梯提速。 |
-| **单向 PWM 输出（未开负 PWM 反接制动）** | [board_drive.c](../board/board_drive.c#L326-L330)<br>[wheel_servo.h](../control/motion/wheel_servo.h#L40-L55)<br>仅 `0..750‰` | 1. 历史驱动板 DRV8701E 零 PWM 可能是慢衰刹车而非滑行，尚未实测接线与换向死区；<br>2. `WRONG_WAY` 保护与预算仍按单向非负设计；<br>3. `soberup` 活动源码同样仅用单向 17 kHz PWM。 | ① 用限流稳压源架空确认 DRV8701E 真值表、温升与换向过零；<br>② 实测 16 kHz 慢衰减速度是否已够用；<br>③ 若确需反接急刹，须同步把预算改为 `|uL| + |uR|` 并区分主动反刹与 `WRONG_WAY` 反转保护。 |
-| **负压风机 35% 保守占空比** | [vehicle_app.c](../app/vehicle_app.c#L43)<br>`FAN_RUN_PERMILLE = 350` | 11-30 归档显示 75% 风机单弯压降曾低至 `7.25 V`，紧贴 `7.20 V` 欠压停机线。 | ① 按 40%~50% 贴地 vs 悬空功耗法验清裙边气密性；<br>② 装好赛规要求的安全防护罩；<br>③ 读 `control_trace` 确认满载压降 `>= 7.40 V` 后按 `450 -> 550` 阶梯上调。 |
-| **默认保留 377 mm 视距护栏（关闭先验释放）** | [vehicle_app.c](../app/vehicle_app.c#L36-L38)<br>`MYGO_ENABLE_PRIOR_SPEED = 0`<br>[route_plan.c](../control/planning/route_plan.c)<br>前 23 步 `dist_mm = 0` | 在赛规确认与各段物理 `dist_mm` 实测填入之前，禁止绕过视距制动护栏，防止未见弯口即高速冲弯。 | ① 确认参赛届别细则允许段距先验；<br>② 卷尺实测 24 步 `dist_mm` 并设置 `window_before/after`；<br>③ 打开 `-DMYGO_ENABLE_PRIOR_SPEED=1`（一旦失锁或漂移超 `90 mm` 会自动降级回视距护栏）。 |
-| **弯道速度暂维持 `650/450 mm/s` 与双帧近端换步** | [route_plan.c](../control/planning/route_plan.c)<br>`SPEED_PROFILE_TURN_MM_S = 650`<br>`PHOTO_RECOVERY_SPEED_MM_S = 450` | 疯狂电路 15 cm 绝缘区锥桶 + 20 cm 平行支路与密集元件容错要求高，未通过整圈闭环前不放宽近端双帧换步门槛。 | 在 `MYGO_TRACK_LAB` 与实车单弯确认 45° 早增阻尼压住出弯回摆且无错岔后，按 `900 -> 1200 -> 1500 mm/s` 逐档抬升弯速与恢复速。 |
-| **切弯几何保持影子验证态** | [turn_path.h](../control/planning/turn_path.h)<br>默认安全半径 `100~160 mm`、`cutoff <= 50 mm` | 现行枢轴与直道出口投影仍按交点正交几何工作，且 `PHOTO_TURN_LIMIT_MM = 310` 未放大圆弧。 | 按 15 cm 锥桶扣减半车宽选定安全内切半径后，再把 `turn_path` 曲率/切点偏移接入主控并联动更新起转提前量与行程门限。 |
-| **1.70 m 历史手推尺度 & 默认静态 PI 参数** | [course_dynamics.h](../control/common/course_dynamics.h#L45-L46)<br>[wheel_servo.h](../control/motion/wheel_servo.h#L48-L110) | `m_per_count` 沿用 11-30 实测数据；双轮 PI 与反向积分泄放率为保守起调初值。 | 上车前做 2.00 m 多次手推复测更新左右 `m_per_count` 及末段 `2556 mm` 实距；用 `control_trace` 阶跃响应整定双轮 PI 增益。 |
+| **默认低速档 (5 ms / 8 rps)** | [vehicle_model.h](../control/common/vehicle_model.h) · [outer_lap_params.h](../control/common/outer_lap_params.h)<br>`MYGO_HIGH_SPEED_MODE = 0` | 低速 5 ms 周期与 104 Hz / ±2 g IMU 用于首跑核验机械、视觉与路线顺序。 | 跑车阶段显式定义 `-DMYGO_HIGH_SPEED_MODE=1`（切换至 2 ms 周期 + 416 Hz / ±8 g / ±2000 °/s IMU），并配合 `-DMYGO_SPEED_SCALE_PERMILLE=400 -> 600 -> 800 -> 1000` 阶梯提速。 |
+| **双向 PWM 上限 `±750‰`（含 2 ms 换向死区）** | [board_drive.c](../board/board_drive.c#L353-L390)<br>[drive_output.h](../board/drive_output.h)<br>[wheel_servo.h](../control/motion/wheel_servo.h)<br>`MYGO_PWM_LIMIT = 750` | 合并 `9ad4274` 双向制动与 `|uL|+|uR|` 预算，同时通过 `wheel_commutate()` 强制换向先断 PWM 2 ms 再翻转 `DIR`，防止 H 桥直通；限幅保持 `±750‰` 留足压降余量。 | 用限流稳压源架空实测 `MYGO_ENABLE_DRIVE=1` 下正反转切向、`2 ms` 死区示波器波形与驱动芯片温升后再实车跑弯。 |
+| **负压风机 35% 保守占空比与 DRS 调度** | [vehicle_model.h](../control/common/vehicle_model.h) · [vehicle_app.c](../app/vehicle_app.c)<br>`MYGO_FAN_PERMILLE = 350`<br>`MYGO_ENABLE_DRS = 0`<br>`MYGO_FAN_DRS_PERMILLE = 350`<br>`MYGO_FAN_CORNER_PERMILLE = MYGO_FAN_PERMILLE`<br>`lateral_fan_gain = 4.0f` / `brake_fan_gain = 6.0f` | 11-30 归档显示 75% 风机单弯压降曾低至 `7.25 V`，紧贴 `7.20 V` 欠压停机线；默认关闭 DRS 并在 `350‰` 基线保持与原参数一致。 | ① 按 40%~50% 贴地 vs 悬空功耗法验清裙边气密性并装好安全防护罩；<br>② 实测 550~700‰ 下弯速/重刹包络，在 `vehicle_model.h` 标定实测 `lateral_fan_gain` 与 `brake_fan_gain`；<br>③ 读 `control_trace` 确认满载压降 `>= 7.40 V` 后开启 `-DMYGO_ENABLE_DRS=1 -DMYGO_FAN_DRS_PERMILLE=400 -DMYGO_FAN_CORNER_PERMILLE=600`，长直道降负压减阻、入弯前预充增抓地。 |
+| **默认保留 377 mm 视距护栏（先验学习已就绪、默认关闭）** | [vehicle_app.c](../app/vehicle_app.c)<br>`MYGO_ENABLE_PRIOR_SPEED = 0`<br>`MYGO_OBSERVE_WINDOW_MM = 500`<br>`MYGO_LINE_GLITCH_GRACE_MS = 120`<br>[route_plan.c](../control/planning/route_plan.c)<br>前 23 步 `dist_mm = 0` | 在赛规确认与各段物理 `dist_mm` 实测/自学习填入之前，默认禁止绕过视距制动护栏。 | ① 确认参赛届别细则允许段距先验；<br>② 首圈运行后从 `plan.learned` 读取实测 `dist_mm[]` 或卷尺填入（通过 `route_plan_load_prior()` 注入）；<br>③ 开启 `-DMYGO_ENABLE_PRIOR_SPEED=1 -DMYGO_CAMERA_CONTINUOUS=1`，即可在 `> 500 mm` 直道平滑释放速度且不因直穿路口减速（`> 90 mm` 失锚自动退回视距护栏）。 |
+| **切弯几何保持影子验证态** | [turn_path.h](../control/planning/turn_path.h)<br>默认安全半径 `100~160 mm`、`cutoff <= 50 mm` | 现行枢轴几何已合入 `car_model.radius = 115 mm` 与 `vm_turn_speed() ≈ 844 mm/s`（`lateral = 6.2 m/s²`）。 | 按 15 cm 锥桶扣减半车宽选定更激进的内切半径后，再把 `turn_path` 曲率/切点偏移接入主控。 |
+| **1.70 m 历史手推尺度 & 滑移拟合曲线** | [course_dynamics.h](../control/common/course_dynamics.h#L45-L46)<br>[vehicle_model.h](../control/common/vehicle_model.h) | 沿用 11-30 实测 `m_per_count` 与 40 rps 负压地速拟合曲线。 | 上车前做 2.00 m 多次手推复测更新左右 `m_per_count` 及末段 `2556 mm` 实距；用 `control_trace` 阶跃响应复核实际闭环表现。 |
 | **CPU0 软件 ISR 看门狗 & CPU1 2 KB 栈** | [board_drive.c](../board/board_drive.c#L35-L43)<br>[Lcf_Tasking_Tricore_Tc.lsl](../Lcf_Tasking_Tricore_Tc.lsl#L29-L51) | `STM0 CMP1` 切断依赖 CPU0 响应中断（CPU0/Safety WDT 已由库关闭）；当前主机无 TASKING 编译器。 | 上板前用 ADS 构建并核验 `.map` 中 CPU1 2 KB 栈与 DSPR1 余量，示波器实测急停切断与 `vision_timing` / `camera_stats`。 |
 | **外部 Track Lab 目录路径耦合** | [numbered_replay.py](../host/numbered_replay.py#L366-L369) | `numbered_replay.py` 已更新为 `control/planning/route_plan.c`，但外部 `MYGO_TRACK_LAB` 中的 `mygo.py` 可能仍按旧平铺路径收集 `control/*.c`。 | 接入外部 Track Lab 跑整圈闭环前，同步检查外部 `mygo.py` 的源文件列表使其递归收集 `control/{common,vision,planning,motion}`。 |
 
 ---
 
-## 4. 宿主机验证与环境边界
+## 4. 宿主机验证、TrackLab 闭环实测与环境边界
 
-- **宿主机已完成通过**：GCC C11 `-O2 -Wall -Wextra -Werror` 下 `test_vehicle_app.c` 4 种组合（2/5 ms × 批采/连续采）、`test_photo_route.c`（含先验制动与 `±90 mm` 重定位）、`test_vision_opt.c`、`test_numbered_replay.py`、`tests/test_layers.py` 及 `git diff --check`。
-- **当前环境未执行（需外部环境补齐）**：ADS/TASKING 编译与 `.map` 内存检查、示波器/台架实测、实车场测及外部 Track Lab 24 步 5 种子闭环回放。
+- **宿主机已完成通过**：GCC C11 `-O2 -Wall -Wextra -Werror` 下 `test_vehicle_app.c` 5 种配置（4 组基础节拍/采集组合 + 解锁 `PRIOR+DRS` 配置）、`test_photo_route.c`、`test_vision_opt.c`、`test_numbered_replay.py`（4/4 OK）、`tests/test_layers.py`（4/4 OK）及 `git diff --check -- MyGo/tc264-seekfree/`。
+- **TrackLab 5 种子闭环仿真通过（5/5 全程 22 弯完赛，全部 < 20.0 s）**：
+  - 批次目录：`TrackLab/output/mygo-runs/20261203-191220-2e855b7-photo-5d5bc0/`（`--firmware mygo --working-tree --seeds 1 2 3 4 5 --continuous 20 15`）
+  - Seed 1–5 均通过全部 24 个路标门、22 个弯、`fault = 0`、`passed = true`；
+  - 完赛用时 `19.452 s / 19.448 s / 19.510 s / 19.438 s / 19.574 s`，直道 P95 误差 `0.0335~0.0422 m`，最低电池电压 `7.463~8.228 V`。
+- **当前环境未执行（需外部环境补齐）**：ADS/TASKING 编译与 `.map` 内存检查、示波器/台架实测及实车场测。
