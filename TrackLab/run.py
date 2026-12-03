@@ -26,9 +26,8 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
-def load_scorer(project):
-    path = project / "host/numbered_replay.py"
-    spec = importlib.util.spec_from_file_location("route_score", path)
+def load_module(path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -54,7 +53,7 @@ def working_id(project):
     return checksum.hexdigest()
 
 
-def check_results(baseline, results, entries):
+def check_results(baseline, results, entries, exact):
     expected = {r["seed"]: r for r in baseline["results"]}
     differences = []
     frame_matches = 0
@@ -65,6 +64,8 @@ def check_results(baseline, results, entries):
                 differences.append(f"seed {result['seed']}: {key} {result[key]} (archive {old[key]})")
         if entry["frames_sha256"] == old["frames_sha256"]:
             frame_matches += 1
+        elif exact:
+            differences.append(f"seed {result['seed']}: frame hash differs from archive")
     print(f"Exact frame hashes matching archive: {frame_matches}/{len(entries)}")
     if differences:
         raise SystemExit("\n".join(differences))
@@ -77,19 +78,30 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--revision", help="repository commit containing the selected directory (default HEAD)")
     source.add_argument("--working-tree", action="store_true", help="include uncommitted firmware edits")
-    parser.add_argument("--seeds", nargs="+", type=int, default=[1, 2, 3, 4, 5])
+    scenarios = parser.add_mutually_exclusive_group()
+    scenarios.add_argument("--seeds", nargs="+", type=int, default=[1, 2, 3, 4, 5])
+    scenarios.add_argument("--fixed", action="store_true", help="one run without seeded field disturbances")
+    camera = parser.add_mutually_exclusive_group()
+    camera.add_argument("--continuous", nargs=2, type=int, metavar=("PERIOD_MS", "AGE_MS"), default=[20, 15])
+    camera.add_argument("--batch-camera", action="store_true", help="use historical paired capture timing")
+    parser.add_argument("--mode", choices=["photo", "numbered"], default="photo")
+    parser.add_argument("--route", type=Path, help="independent scoring route for a compatible numbered firmware")
     parser.add_argument("--model", type=Path, default=MODEL)
     parser.add_argument("--check", action="store_true", help="compare to this firmware's archived 40 rps runs")
+    parser.add_argument("--exact", action="store_true", help="also require identical frame hashes")
     args = parser.parse_args()
     if not shutil.which("gcc"):
         parser.error("GCC is missing from PATH. See TrackLab/README.md.")
     if any(seed < 0 for seed in args.seeds):
         parser.error("seeds must be nonnegative integers")
+    if args.route and args.mode != "numbered":
+        parser.error("--route needs --mode numbered")
     project = PROJECTS[args.firmware]
     commit = git("rev-parse", "--verify", "--end-of-options", (args.revision or "HEAD") + "^{commit}").decode().strip()
     tree_id = git("rev-parse", commit + ":" + project).decode().strip()
     baseline = json.loads((HERE / "baselines.json").read_bytes()).get(tree_id)
-    if args.check and (args.working_tree or not baseline or args.model.resolve() != MODEL or
+    if (args.check or args.exact) and (args.working_tree or not baseline or args.model.resolve() != MODEL or
+                       args.fixed or args.batch_camera or args.continuous != [20, 15] or args.mode != "photo" or
                        any(seed not in {r["seed"] for r in baseline["results"]} for seed in args.seeds)):
         parser.error("--check needs a known committed project, the supplied model and seeds 1 through 5")
     commit_time = int(git("show", "-s", "--format=%ct", commit))
@@ -103,13 +115,20 @@ def main():
                     source_mode="working-tree" if args.working_tree else "git-tree",
                     python=platform.python_version(), system=platform.platform(), numpy=numpy.__version__,
                     pillow=pillow_version, gcc=subprocess.check_output(["gcc", "-dumpfullversion"], text=True).strip())
-        batch, results, entries = run(label, args.model, "photo", args.seeds, tmp, load_scorer(source_dir),
-                                      tree, guard, 20, 15, commit_time=commit_time, source_meta=meta)
+        course = None
+        if args.route:
+            from course_map import load_course
+            route_tools = load_module(source_dir / "host/course_route.py")
+            course = route_tools.resolve_route(load_course(json.loads(args.model.read_bytes())["map_id"]), args.route)
+        timing = (None, None) if args.batch_camera else args.continuous
+        batch, results, entries = run(label, args.model, args.mode, [None] if args.fixed else args.seeds,
+                                      tmp, load_module(source_dir / "host/numbered_replay.py"), tree, guard,
+                                      *timing, course_override=course, commit_time=commit_time, source_meta=meta)
     for result in results:
         print(f"seed {result['seed']}: {result['turns']} turns, fault {result['fault']}, drive {result['drive_s']} s")
     print(batch / "index.html", flush=True)
-    if args.check:
-        check_results(baseline, results, entries)
+    if args.check or args.exact:
+        check_results(baseline, results, entries, args.exact)
 
 
 if __name__ == "__main__":
