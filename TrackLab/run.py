@@ -6,6 +6,7 @@ import io
 import json
 import platform
 import shutil
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -53,7 +54,16 @@ def working_id(project):
     return checksum.hexdigest()
 
 
-def check_results(baseline, results, entries, exact):
+def trajectory_hash(frames):
+    """Independent of sub-micrometre differences between system math libraries."""
+    checksum = hashlib.sha256()
+    for frame in frames:
+        checksum.update(struct.pack("<4q", round(frame["t"] * 1000), round(frame["x"] * 1e6),
+                                    round(frame["y"] * 1e6), round(frame["h"] * 1e6)))
+    return checksum.hexdigest()
+
+
+def check_results(baseline, results, entries, batch, exact):
     expected = {r["seed"]: r for r in baseline["results"]}
     differences = []
     frame_matches = 0
@@ -62,6 +72,9 @@ def check_results(baseline, results, entries, exact):
         for key in result:
             if old[key] != result[key]:
                 differences.append(f"seed {result['seed']}: {key} {result[key]} (archive {old[key]})")
+        telemetry = batch / Path(entry["id"]).name / "telemetry.json"
+        if trajectory_hash(json.loads(telemetry.read_bytes())["frames"]) != old["trajectory_sha256"]:
+            differences.append(f"seed {result['seed']}: time-aligned trajectory differs from archive")
         if entry["frames_sha256"] == old["frames_sha256"]:
             frame_matches += 1
         elif exact:
@@ -69,7 +82,7 @@ def check_results(baseline, results, entries, exact):
     print(f"Exact frame hashes matching archive: {frame_matches}/{len(entries)}")
     if differences:
         raise SystemExit("\n".join(differences))
-    print(f"Route, fault and drive duration match the archive for {len(results)} run(s).")
+    print(f"Route, fault, drive duration and per-frame trajectory match for {len(results)} run(s).")
 
 
 def main():
@@ -128,7 +141,7 @@ def main():
         print(f"seed {result['seed']}: {result['turns']} turns, fault {result['fault']}, drive {result['drive_s']} s")
     print(batch / "index.html", flush=True)
     if args.check or args.exact:
-        check_results(baseline, results, entries, args.exact)
+        check_results(baseline, results, entries, batch, args.exact)
 
 
 if __name__ == "__main__":

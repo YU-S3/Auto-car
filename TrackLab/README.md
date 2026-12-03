@@ -33,8 +33,8 @@ TrackLab/.venv/bin/python TrackLab/run.py --firmware mygo --seeds 1
 激活上面创建的虚拟环境，或把下列 `python` 替换为前述解释器路径。
 
 ```bash
-python TrackLab/run.py --firmware mygo --exact
-python TrackLab/run.py --firmware reference --exact
+python TrackLab/run.py --firmware mygo --check
+python TrackLab/run.py --firmware reference --check
 ```
 
 默认使用地面实测尺寸图 `dimensions-v2`、带负压的 40 圈/秒动力模型、红线 1–24 照片路线、35% 风扇的这两版固件、20 ms 相机周期和 15 ms 图龄。五个实车扰动种子依次为 1–5。固件的路线表决定走法，相机识别路口，地图坐标只用于生成画面与赛后评分。
@@ -44,7 +44,9 @@ python TrackLab/run.py --firmware reference --exact
 | `MyGo/tc264-seekfree` | `7859e7c` | 1、0、0、1、0 |
 | `MyGo-reference-9ad4274/tc264-seekfree` | `9ad4274` | 8、20、20、20、20 |
 
-`--check` 核对路标、正确弯数、车内计数、停车原因、完赛结果及行驶时长，并打印逐帧哈希匹配数。`--exact` 还要求逐帧遥测哈希相同。表中十趟均为中途停车，复现这里的故障也算通过对照。各平台的编译器、数值库和数学函数可能产生细微浮点差异。宿主机视觉耗时单独记录，未纳入轨迹哈希。[历史日志与回放](../MyGo/simulate/runs/archive-20261203/README.md) · [逐趟核对值](baselines.json)
+`--check` 核对路标、正确弯数、车内计数、停车原因、完赛结果及行驶时长，还逐帧核对时间与地面轨迹（时间取毫秒，坐标取微米，航向取微弧度），并打印完整遥测哈希匹配数。`--exact` 还要求逐帧遥测哈希相同。表中十趟均为中途停车，复现这里的故障也算通过对照。
+
+本次从干净检出复跑了两套环境。Windows x64（GCC 16.1）十趟完整逐帧哈希与归档相同；Ubuntu x86-64（WSL，GCC 13.3）十趟通过的弯、停车原因、行驶时长及逐帧轨迹都一致。Linux 数学库的浮点末位差异使完整哈希不同，配对时间点的最大车位差小于 10⁻¹⁴ m。宿主机视觉耗时单独记录，未纳入轨迹哈希。[历史日志与回放](../MyGo/simulate/runs/archive-20261203/README.md) · [逐趟核对值](baselines.json)
 
 ## 测自己改的固件
 
