@@ -1,0 +1,19 @@
+{
+  "gates": [],
+  "turns": [],
+  "parked_at_start": false,
+  "straight_p95_error_m": 0.009846790409637336,
+  "straight_max_error_m": 0.009854339772366466,
+  "turn_mean_wheel_rps_median": null,
+  "passed": false,
+  "driving_s": 14.592,
+  "phase_s": {
+    "straight": 14.592,
+    "approach": 0.0,
+    "turn": 0.0,
+    "return": 0.0
+  },
+  "peak_lateral_mps2": 0.119,
+  "peak_bend_offset_m": 0.0,
+  "min_voltage": 8.484521556914983
+}
