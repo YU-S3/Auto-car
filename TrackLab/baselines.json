@@ -1,0 +1,114 @@
+{
+  "2cf80e7d2b0a3f7dadf4c39bbc8708df84a82fc0": {
+    "firmware": "9ad4274cbbf33968317ec0b05b7b1a5f42ba1991",
+    "archive": "20261203-023020-9ad4274-photo-bc3f61",
+    "results": [
+      {
+        "seed": 1,
+        "gates": 8,
+        "turns": 8,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 10,
+        "drive_s": 10.492,
+        "frames_sha256": "289145aa3530d57fb18b3b7cba25806c12a17a05e3a1c792e06a05f16349614f"
+      },
+      {
+        "seed": 2,
+        "gates": 20,
+        "turns": 20,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 22,
+        "drive_s": 19.914,
+        "frames_sha256": "c2ed45ecb0a12fc4e0bfe4988adf75246dfc15b59317c9ea6e1286892dbb746d"
+      },
+      {
+        "seed": 3,
+        "gates": 20,
+        "turns": 20,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 20,
+        "drive_s": 17.694,
+        "frames_sha256": "9ded8dac60554292b476247037674aa52f6286fac965e35cab08dea00e00911d"
+      },
+      {
+        "seed": 4,
+        "gates": 20,
+        "turns": 20,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 22,
+        "drive_s": 19.874,
+        "frames_sha256": "38cc7d0f91952aaccf1c4295c6d0cb905ca2ae3ac6e120c94d8b06d0fd1ff753"
+      },
+      {
+        "seed": 5,
+        "gates": 20,
+        "turns": 20,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 22,
+        "drive_s": 19.854,
+        "frames_sha256": "1fe89431c20ec0aaa217ed516e48d13d5c0b8e0b0ee015b50eeb36b24fd487b7"
+      }
+    ]
+  },
+  "fb5ac68195e6091149057239ed3ea490177732b7": {
+    "firmware": "7859e7cb61daa7d49e0c09bf56ee8d9b0aed5cb0",
+    "archive": "20261203-121518-7859e7c-photo-2de209",
+    "results": [
+      {
+        "seed": 1,
+        "gates": 1,
+        "turns": 1,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 1,
+        "drive_s": 44.858,
+        "frames_sha256": "1a2e50ddac3721ef8c1cb9c0e45fb1f7c4febcabb068f292bf61d76ae214159d"
+      },
+      {
+        "seed": 2,
+        "gates": 0,
+        "turns": 0,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 0,
+        "drive_s": 14.592,
+        "frames_sha256": "c6848923aedfe7d4766de4e47be6f572393147d649e9d2ddfca825ea1f0ad2cd"
+      },
+      {
+        "seed": 3,
+        "gates": 0,
+        "turns": 0,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 0,
+        "drive_s": 10.152,
+        "frames_sha256": "129cb8bf2f4486416ae1d3b807d7c2507498d5f1a3db290cf9b27eaca304bf22"
+      },
+      {
+        "seed": 4,
+        "gates": 1,
+        "turns": 1,
+        "fault": 6,
+        "passed": false,
+        "controller_corners": 1,
+        "drive_s": 30.272,
+        "frames_sha256": "c6482d271999852d6b42b1f28ed66d22f5794e4a57cc396c618110e73966f54f"
+      },
+      {
+        "seed": 5,
+        "gates": 0,
+        "turns": 0,
+        "fault": 4,
+        "passed": false,
+        "controller_corners": 0,
+        "drive_s": 15.032,
+        "frames_sha256": "1576a5cf30bcda8629a78e2e90c13ab0c7a8c40df17e6eb270d42778522864f8"
+      }
+    ]
+  }
+}

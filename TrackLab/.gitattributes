@@ -1,0 +1,10 @@
+*.py text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.h text eol=lf
+*.md text eol=lf
+*.css text eol=lf
+*.txt text eol=lf
+field-data/** -text
+models/*.json -text
+mygo_board.c -text

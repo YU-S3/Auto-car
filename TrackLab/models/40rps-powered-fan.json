@@ -1,0 +1,73 @@
+{
+  "diameter_m": 0.023,
+  "left_counts_per_rev": 4002,
+  "right_counts_per_rev": 4209,
+  "effective_track_m": 0.142,
+  "motor_tau_s": [
+    0.1040530045970861,
+    0.0961555141418371
+  ],
+  "motor_rps_per_duty": [
+    127.91294637846116,
+    119.66291356455181
+  ],
+  "rolling_dead_duty": [
+    1.3969364151904145e-17,
+    2.572910646362727e-23
+  ],
+  "camera_period_ms": 85,
+  "capture_age_ms": 60,
+  "field_gap_ms": 10,
+  "camera_near_m": 0.044,
+  "camera_far_m": 0.55,
+  "camera_half_fov_tan": 0.86,
+  "camera_centre": 45,
+  "camera_height_m": 0.16,
+  "open_voltage": 8.55,
+  "sag_v_per_duty": 0.44000446704685126,
+  "grip": 1.0,
+  "corner_motor": {
+    "motor_rps_per_duty": [
+      135.29261611987758,
+      133.10900042226092
+    ],
+    "rolling_dead_duty": [
+      0.015022119294142867,
+      0.030627097390447326
+    ],
+    "motor_tau_s": [
+      0.05620074571797382,
+      0.0447550690062494
+    ]
+  },
+  "fan_sag_v_per_duty": 0.7989226074479029,
+  "map_id": "dimensions-v2",
+  "physics_id": "field-40rps-powered-fan-20261201",
+  "m_per_count": [
+    1.863830720315755e-05,
+    1.8604040359824027e-05
+  ],
+  "wheel_coast_tau_s": [
+    0.03872706034495515,
+    0.0387448673708642
+  ],
+  "body_yaw": {
+    "drive_gain_low": 79.44583025798909,
+    "drive_gain_high": 77.72712446658669,
+    "drive_asymmetry": 0.16752643350300053,
+    "drive_tau_low_s": 0.06249780938045008,
+    "drive_tau_high_s": 0.2315701088828973,
+    "coast_tau_s": 0.11075030051482058,
+    "straight_gain": 1.0000000000000002,
+    "straight_tau_s": 0.012000000000000002,
+    "straight_asymmetry": -0.193898554400796
+  },
+  "body_travel": {
+    "rolling_scale": 1.0540771309760069,
+    "travel_tau_low_s": 0.005000000000000001,
+    "travel_tau_high_s": 0.0694270315691163,
+    "coast_travel_tau_s": 0.015000000000000005,
+    "powered_scale_at_half_fan": 0.9106477213888541,
+    "powered_scale_fan_slope": -0.40838449147170935
+  }
+}

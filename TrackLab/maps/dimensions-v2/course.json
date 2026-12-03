@@ -1,0 +1,1531 @@
+{
+  "id": "dimensions-v2",
+  "texture": "maps/dimensions-v2/floor.png",
+  "origin_px": [
+    70,
+    56
+  ],
+  "span_px": [
+    1300,
+    470
+  ],
+  "route_reference_sha256": "f7f6ed1e772e5aa0b19d768ceaa913fbdf8cf4f9f32db529d53999838b0c7f3a",
+  "diagram_sha256": "f4fb5270eff7cbbf049fe71a1e820d912548ac8fffe53413247353a634e2bc0a",
+  "artwork_sha256": "40dc8ef0c3cad0ec1416cebe8c4ee07153701fb81d24f896b3df6c5c2f8360dc",
+  "span_x_m": 4.189,
+  "span_y_m": 1.865,
+  "start_x_m": 1.633382,
+  "extent_chains_cm": {
+    "top": {
+      "survey_cm": 409.5,
+      "model_cm": 418.9
+    },
+    "bottom": {
+      "survey_cm": 418.9,
+      "model_cm": 418.9
+    },
+    "left": {
+      "survey_cm": 186.5,
+      "model_cm": 186.5
+    },
+    "right": {
+      "survey_cm": 181.2,
+      "model_cm": 186.5
+    },
+    "box_top": {
+      "survey_cm": 88.0,
+      "model_cm": 88.0
+    },
+    "box_bottom": {
+      "survey_cm": 77.0,
+      "model_cm": 88.0
+    },
+    "box_left": {
+      "survey_cm": 54.0,
+      "model_cm": 54.0
+    },
+    "box_right": {
+      "survey_cm": 46.0,
+      "model_cm": 54.0
+    }
+  },
+  "x_cm": {
+    "L": 0.0,
+    "B": 44.7763,
+    "C": 83.0,
+    "D": 135.1357,
+    "E": 204.0,
+    "F": 250.0811,
+    "G": 292.6801,
+    "H": 301.1801,
+    "I": 354.25,
+    "J": 380.6801,
+    "R": 418.9,
+    "shoulder": 8.7763,
+    "lc0": 71.5268,
+    "lc1": 86.5268,
+    "wave0": 147.1338,
+    "wave1": 161.1338,
+    "source0": 171.4271,
+    "source1": 186.4271,
+    "transistor": 215.0,
+    "led0": 284.0,
+    "led1": 297.5,
+    "fork0": 347.5,
+    "fork1": 361.0,
+    "coil0": 383.2,
+    "coil1": 398.2,
+    "res0": 336.6801,
+    "res1": 351.6801,
+    "p10": 200.5,
+    "p11": 207.5,
+    "p20": 246.5811,
+    "p21": 253.5811,
+    "circ0": 329.8074,
+    "circ1": 344.8074,
+    "bd0": 387.3993,
+    "bd1": 396.3993,
+    "itop0": 350.75,
+    "itop1": 357.75
+  },
+  "y_cm": {
+    "T": 0.0,
+    "Z": 186.5,
+    "arm": 58.867,
+    "lbar": 64.0,
+    "ltri1": 72.5,
+    "llamp0": 154.5,
+    "llamp1": 169.5,
+    "btri0": 116.4765,
+    "btri1": 129.9765,
+    "low": 165.4075,
+    "inner": 106.4763,
+    "ctri0": 128.6746,
+    "ctri1": 143.6746,
+    "dtri0": 129.0348,
+    "dtri1": 141.5348,
+    "midtri0": 45.0,
+    "midtri1": 55.0,
+    "trans0": 125.25,
+    "trans1": 138.75,
+    "rail": 132.0,
+    "cap0": 172.0,
+    "cap20": 172.0,
+    "box": 78.0,
+    "gcap0": 95.5,
+    "gcap1": 104.0,
+    "htri0": 150.5,
+    "htri1": 164.0,
+    "forkbase": 11.0,
+    "icap0": 63.5,
+    "jcap0": 86.5,
+    "jcap1": 94.5,
+    "bat0": 28.0,
+    "bat1": 43.0,
+    "sw0": 100.0,
+    "sw1": 115.0,
+    "rlamp0": 148.0,
+    "rlamp1": 163.0
+  },
+  "vertices_m": [
+    [
+      1.633382,
+      0.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.865
+    ],
+    [
+      0.83,
+      1.865
+    ],
+    [
+      0.83,
+      1.064763
+    ],
+    [
+      2.04,
+      1.064763
+    ],
+    [
+      2.04,
+      0.58867
+    ],
+    [
+      0.447763,
+      0.58867
+    ],
+    [
+      0.447763,
+      1.654075
+    ],
+    [
+      1.351357,
+      1.654075
+    ],
+    [
+      1.351357,
+      1.064763
+    ],
+    [
+      2.04,
+      1.064763
+    ],
+    [
+      2.04,
+      1.865
+    ],
+    [
+      2.500811,
+      1.865
+    ],
+    [
+      2.500811,
+      1.32
+    ],
+    [
+      2.926801,
+      1.32
+    ],
+    [
+      2.926801,
+      0.78
+    ],
+    [
+      3.806801,
+      0.78
+    ],
+    [
+      3.806801,
+      1.32
+    ],
+    [
+      3.011801,
+      1.32
+    ],
+    [
+      3.011801,
+      1.865
+    ],
+    [
+      4.189,
+      1.865
+    ],
+    [
+      4.189,
+      0.0
+    ],
+    [
+      1.633382,
+      0.0
+    ]
+  ],
+  "markers": [
+    {
+      "x": 0.808888,
+      "y": 0.0,
+      "segment": 0,
+      "fraction": 0.504777,
+      "heading": "W"
+    },
+    {
+      "x": 0.0,
+      "y": 1.324231,
+      "segment": 1,
+      "fraction": 0.710043,
+      "heading": "S"
+    },
+    {
+      "x": 0.83,
+      "y": 1.763304,
+      "segment": 3,
+      "fraction": 0.127083,
+      "heading": "N"
+    },
+    {
+      "x": 0.83,
+      "y": 1.365007,
+      "segment": 3,
+      "fraction": 0.624806,
+      "heading": "N"
+    },
+    {
+      "x": 1.59762,
+      "y": 1.064763,
+      "segment": 4,
+      "fraction": 0.634397,
+      "heading": "E"
+    },
+    {
+      "x": 2.04,
+      "y": 0.803903,
+      "segment": 5,
+      "fraction": 0.547917,
+      "heading": "N"
+    },
+    {
+      "x": 1.287922,
+      "y": 0.58867,
+      "segment": 6,
+      "fraction": 0.472341,
+      "heading": "W"
+    },
+    {
+      "x": 0.447763,
+      "y": 1.206662,
+      "segment": 7,
+      "fraction": 0.580054,
+      "heading": "S"
+    },
+    {
+      "x": 1.351357,
+      "y": 1.349439,
+      "segment": 9,
+      "fraction": 0.516935,
+      "heading": "N"
+    },
+    {
+      "x": 1.893559,
+      "y": 1.064763,
+      "segment": 10,
+      "fraction": 0.787349,
+      "heading": "E"
+    },
+    {
+      "x": 2.04,
+      "y": 1.203909,
+      "segment": 11,
+      "fraction": 0.173881,
+      "heading": "S"
+    },
+    {
+      "x": 2.04,
+      "y": 1.633038,
+      "segment": 11,
+      "fraction": 0.710134,
+      "heading": "S"
+    },
+    {
+      "x": 2.272576,
+      "y": 1.865,
+      "segment": 12,
+      "fraction": 0.504712,
+      "heading": "E"
+    },
+    {
+      "x": 2.500811,
+      "y": 1.62184,
+      "segment": 13,
+      "fraction": 0.446164,
+      "heading": "N"
+    },
+    {
+      "x": 2.715023,
+      "y": 1.32,
+      "segment": 14,
+      "fraction": 0.502857,
+      "heading": "E"
+    },
+    {
+      "x": 2.926801,
+      "y": 0.994787,
+      "segment": 15,
+      "fraction": 0.602246,
+      "heading": "N"
+    },
+    {
+      "x": 3.806801,
+      "y": 0.919468,
+      "segment": 17,
+      "fraction": 0.258274,
+      "heading": "S"
+    },
+    {
+      "x": 3.433693,
+      "y": 1.32,
+      "segment": 18,
+      "fraction": 0.469318,
+      "heading": "W"
+    },
+    {
+      "x": 3.011801,
+      "y": 1.592231,
+      "segment": 19,
+      "fraction": 0.499506,
+      "heading": "S"
+    },
+    {
+      "x": 3.406408,
+      "y": 1.865,
+      "segment": 20,
+      "fraction": 0.335208,
+      "heading": "E"
+    },
+    {
+      "x": 4.189,
+      "y": 1.559054,
+      "segment": 21,
+      "fraction": 0.164046,
+      "heading": "N"
+    },
+    {
+      "x": 4.189,
+      "y": 0.670667,
+      "segment": 21,
+      "fraction": 0.640393,
+      "heading": "N"
+    },
+    {
+      "x": 2.824416,
+      "y": 0.0,
+      "segment": 22,
+      "fraction": 0.533955,
+      "heading": "W"
+    },
+    {
+      "x": 1.829582,
+      "y": 0.0,
+      "segment": 22,
+      "fraction": 0.923228,
+      "heading": "W"
+    }
+  ],
+  "dimensions": [
+    {
+      "text_id": 109,
+      "axis": "x",
+      "ends": [
+        "L",
+        "E"
+      ],
+      "label_cm": 204.0,
+      "allocated_cm": 0,
+      "model_cm": 204.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 111,
+      "axis": "y",
+      "ends": [
+        "T",
+        "midtri0"
+      ],
+      "label_cm": 45.0,
+      "allocated_cm": 0,
+      "model_cm": 45.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 113,
+      "axis": "x",
+      "ends": [
+        "E",
+        "led0"
+      ],
+      "label_cm": 80.0,
+      "allocated_cm": 0,
+      "model_cm": 80.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 115,
+      "axis": "x",
+      "ends": [
+        "led0",
+        "led1"
+      ],
+      "label_cm": 13.5,
+      "allocated_cm": 0,
+      "model_cm": 13.5,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 117,
+      "axis": "x",
+      "ends": [
+        "led1",
+        "fork0"
+      ],
+      "label_cm": 50.0,
+      "allocated_cm": 0,
+      "model_cm": 50.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 119,
+      "axis": "y",
+      "ends": [
+        "T",
+        "forkbase"
+      ],
+      "label_cm": 11.0,
+      "allocated_cm": 0,
+      "model_cm": 11.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 121,
+      "axis": "x",
+      "ends": [
+        "fork1",
+        "coil0"
+      ],
+      "label_cm": 17.5,
+      "allocated_cm": 4.7,
+      "model_cm": 22.2,
+      "residual_cm": 4.7,
+      "fixed": true
+    },
+    {
+      "text_id": 123,
+      "axis": "x",
+      "ends": [
+        "coil0",
+        "coil1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 125,
+      "axis": "x",
+      "ends": [
+        "coil1",
+        "R"
+      ],
+      "label_cm": 16.0,
+      "allocated_cm": 4.7,
+      "model_cm": 20.7,
+      "residual_cm": 4.7,
+      "fixed": true
+    },
+    {
+      "text_id": 127,
+      "axis": "x",
+      "ends": [
+        "shoulder",
+        "B"
+      ],
+      "label_cm": 36.0,
+      "allocated_cm": 0,
+      "model_cm": 36.0,
+      "residual_cm": 0.0,
+      "fixed": false
+    },
+    {
+      "text_id": 129,
+      "axis": "x",
+      "ends": [
+        "B",
+        "lc0"
+      ],
+      "label_cm": 26.0,
+      "allocated_cm": 0,
+      "model_cm": 26.75,
+      "residual_cm": 0.75,
+      "fixed": false
+    },
+    {
+      "text_id": 131,
+      "axis": "x",
+      "ends": [
+        "lc0",
+        "lc1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 133,
+      "axis": "x",
+      "ends": [
+        "lc1",
+        "wave0"
+      ],
+      "label_cm": 57.0,
+      "allocated_cm": 0,
+      "model_cm": 60.607,
+      "residual_cm": 3.607,
+      "fixed": false
+    },
+    {
+      "text_id": 135,
+      "axis": "x",
+      "ends": [
+        "wave0",
+        "wave1"
+      ],
+      "label_cm": 14.0,
+      "allocated_cm": 0,
+      "model_cm": 14.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 137,
+      "axis": "x",
+      "ends": [
+        "C",
+        "D"
+      ],
+      "label_cm": 48.5,
+      "allocated_cm": 0,
+      "model_cm": 52.136,
+      "residual_cm": 3.636,
+      "fixed": false
+    },
+    {
+      "text_id": 139,
+      "axis": "x",
+      "ends": [
+        "D",
+        "source0"
+      ],
+      "label_cm": 34.0,
+      "allocated_cm": 0,
+      "model_cm": 36.291,
+      "residual_cm": 2.291,
+      "fixed": false
+    },
+    {
+      "text_id": 141,
+      "axis": "x",
+      "ends": [
+        "source1",
+        "E"
+      ],
+      "label_cm": 17.0,
+      "allocated_cm": 0,
+      "model_cm": 17.573,
+      "residual_cm": 0.573,
+      "fixed": false
+    },
+    {
+      "text_id": 143,
+      "axis": "x",
+      "ends": [
+        "source0",
+        "source1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 145,
+      "axis": "x",
+      "ends": [
+        "C",
+        "D"
+      ],
+      "label_cm": 51.0,
+      "allocated_cm": 0,
+      "model_cm": 52.136,
+      "residual_cm": 1.136,
+      "fixed": false
+    },
+    {
+      "text_id": 147,
+      "axis": "x",
+      "ends": [
+        "B",
+        "C"
+      ],
+      "label_cm": 40.0,
+      "allocated_cm": 0,
+      "model_cm": 38.224,
+      "residual_cm": -1.776,
+      "fixed": false
+    },
+    {
+      "text_id": 149,
+      "axis": "x",
+      "ends": [
+        "transistor",
+        "F"
+      ],
+      "label_cm": 42.0,
+      "allocated_cm": 0,
+      "model_cm": 35.081,
+      "residual_cm": -6.919,
+      "fixed": false
+    },
+    {
+      "text_id": 151,
+      "axis": "y",
+      "ends": [
+        "icap0",
+        "box"
+      ],
+      "label_cm": 14.5,
+      "allocated_cm": 0,
+      "model_cm": 14.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 153,
+      "axis": "x",
+      "ends": [
+        "G",
+        "itop0"
+      ],
+      "label_cm": 50.0,
+      "allocated_cm": 0,
+      "model_cm": 58.07,
+      "residual_cm": 8.07,
+      "fixed": false
+    },
+    {
+      "text_id": 155,
+      "axis": "x",
+      "ends": [
+        "itop1",
+        "J"
+      ],
+      "label_cm": 31.0,
+      "allocated_cm": 0,
+      "model_cm": 22.93,
+      "residual_cm": -8.07,
+      "fixed": false
+    },
+    {
+      "text_id": 157,
+      "axis": "y",
+      "ends": [
+        "gcap1",
+        "rail"
+      ],
+      "label_cm": 28.0,
+      "allocated_cm": 0,
+      "model_cm": 28.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 159,
+      "axis": "x",
+      "ends": [
+        "H",
+        "res0"
+      ],
+      "label_cm": 30.0,
+      "allocated_cm": 5.5,
+      "model_cm": 35.5,
+      "residual_cm": 5.5,
+      "fixed": false
+    },
+    {
+      "text_id": 161,
+      "axis": "x",
+      "ends": [
+        "res0",
+        "res1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 163,
+      "axis": "x",
+      "ends": [
+        "res1",
+        "J"
+      ],
+      "label_cm": 23.5,
+      "allocated_cm": 5.5,
+      "model_cm": 29.0,
+      "residual_cm": 5.5,
+      "fixed": false
+    },
+    {
+      "text_id": 165,
+      "axis": "x",
+      "ends": [
+        "G",
+        "H"
+      ],
+      "label_cm": 8.5,
+      "allocated_cm": 0,
+      "model_cm": 8.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 167,
+      "axis": "x",
+      "ends": [
+        "J",
+        "R"
+      ],
+      "label_cm": 49.0,
+      "allocated_cm": 0,
+      "model_cm": 38.22,
+      "residual_cm": -10.78,
+      "fixed": false
+    },
+    {
+      "text_id": 169,
+      "axis": "y",
+      "ends": [
+        "rail",
+        "rlamp0"
+      ],
+      "label_cm": 16.0,
+      "allocated_cm": 0,
+      "model_cm": 16.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 171,
+      "axis": "x",
+      "ends": [
+        "bd0",
+        "bd1"
+      ],
+      "label_cm": 9.0,
+      "allocated_cm": 0,
+      "model_cm": 9.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 173,
+      "axis": "x",
+      "ends": [
+        "circ0",
+        "circ1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 175,
+      "axis": "x",
+      "ends": [
+        "circ1",
+        "bd0"
+      ],
+      "label_cm": 30.5,
+      "allocated_cm": 0,
+      "model_cm": 42.592,
+      "residual_cm": 12.092,
+      "fixed": false
+    },
+    {
+      "text_id": 177,
+      "axis": "x",
+      "ends": [
+        "L",
+        "C"
+      ],
+      "label_cm": 83.0,
+      "allocated_cm": 0,
+      "model_cm": 83.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 179,
+      "axis": "x",
+      "ends": [
+        "C",
+        "p10"
+      ],
+      "label_cm": 112.0,
+      "allocated_cm": 0,
+      "model_cm": 117.5,
+      "residual_cm": 5.5,
+      "fixed": false
+    },
+    {
+      "text_id": 181,
+      "axis": "x",
+      "ends": [
+        "p10",
+        "p11"
+      ],
+      "label_cm": 7.0,
+      "allocated_cm": 0,
+      "model_cm": 7.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 183,
+      "axis": "x",
+      "ends": [
+        "p11",
+        "p20"
+      ],
+      "label_cm": 38.3,
+      "allocated_cm": 0,
+      "model_cm": 39.081,
+      "residual_cm": 0.781,
+      "fixed": false
+    },
+    {
+      "text_id": 185,
+      "axis": "x",
+      "ends": [
+        "p20",
+        "p21"
+      ],
+      "label_cm": 7.0,
+      "allocated_cm": 0,
+      "model_cm": 7.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 187,
+      "axis": "x",
+      "ends": [
+        "p21",
+        "H"
+      ],
+      "label_cm": 60.0,
+      "allocated_cm": 0,
+      "model_cm": 47.599,
+      "residual_cm": -12.401,
+      "fixed": false
+    },
+    {
+      "text_id": 189,
+      "axis": "x",
+      "ends": [
+        "H",
+        "circ0"
+      ],
+      "label_cm": 20.5,
+      "allocated_cm": 0,
+      "model_cm": 28.627,
+      "residual_cm": 8.127,
+      "fixed": false
+    },
+    {
+      "text_id": 191,
+      "axis": "x",
+      "ends": [
+        "bd1",
+        "R"
+      ],
+      "label_cm": 36.6,
+      "allocated_cm": 0,
+      "model_cm": 22.501,
+      "residual_cm": -14.099,
+      "fixed": false
+    },
+    {
+      "text_id": 193,
+      "axis": "y",
+      "ends": [
+        "T",
+        "lbar"
+      ],
+      "label_cm": 64.0,
+      "allocated_cm": 0,
+      "model_cm": 64.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 195,
+      "axis": "y",
+      "ends": [
+        "lbar",
+        "ltri1"
+      ],
+      "label_cm": 8.5,
+      "allocated_cm": 0,
+      "model_cm": 8.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 197,
+      "axis": "y",
+      "ends": [
+        "arm",
+        "btri0"
+      ],
+      "label_cm": 54.0,
+      "allocated_cm": 0,
+      "model_cm": 57.61,
+      "residual_cm": 3.61,
+      "fixed": false
+    },
+    {
+      "text_id": 199,
+      "axis": "y",
+      "ends": [
+        "ltri1",
+        "llamp0"
+      ],
+      "label_cm": 82.0,
+      "allocated_cm": 0,
+      "model_cm": 82.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 201,
+      "axis": "y",
+      "ends": [
+        "btri0",
+        "btri1"
+      ],
+      "label_cm": 13.5,
+      "allocated_cm": 0,
+      "model_cm": 13.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 203,
+      "axis": "y",
+      "ends": [
+        "btri1",
+        "low"
+      ],
+      "label_cm": 34.0,
+      "allocated_cm": 0,
+      "model_cm": 35.431,
+      "residual_cm": 1.431,
+      "fixed": false
+    },
+    {
+      "text_id": 205,
+      "axis": "y",
+      "ends": [
+        "llamp0",
+        "llamp1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 207,
+      "axis": "y",
+      "ends": [
+        "llamp1",
+        "Z"
+      ],
+      "label_cm": 17.0,
+      "allocated_cm": 0,
+      "model_cm": 17.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 209,
+      "axis": "y",
+      "ends": [
+        "inner",
+        "ctri0"
+      ],
+      "label_cm": 23.0,
+      "allocated_cm": 0,
+      "model_cm": 22.198,
+      "residual_cm": -0.802,
+      "fixed": false
+    },
+    {
+      "text_id": 211,
+      "axis": "y",
+      "ends": [
+        "ctri0",
+        "ctri1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 213,
+      "axis": "y",
+      "ends": [
+        "ctri1",
+        "low"
+      ],
+      "label_cm": 22.5,
+      "allocated_cm": 0,
+      "model_cm": 21.733,
+      "residual_cm": -0.767,
+      "fixed": false
+    },
+    {
+      "text_id": 215,
+      "axis": "y",
+      "ends": [
+        "low",
+        "Z"
+      ],
+      "label_cm": 22.5,
+      "allocated_cm": 0,
+      "model_cm": 21.093,
+      "residual_cm": -1.407,
+      "fixed": false
+    },
+    {
+      "text_id": 217,
+      "axis": "y",
+      "ends": [
+        "inner",
+        "dtri0"
+      ],
+      "label_cm": 24.0,
+      "allocated_cm": 0,
+      "model_cm": 22.558,
+      "residual_cm": -1.442,
+      "fixed": false
+    },
+    {
+      "text_id": 219,
+      "axis": "y",
+      "ends": [
+        "dtri0",
+        "dtri1"
+      ],
+      "label_cm": 12.5,
+      "allocated_cm": 0,
+      "model_cm": 12.5,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 221,
+      "axis": "y",
+      "ends": [
+        "dtri1",
+        "low"
+      ],
+      "label_cm": 25.5,
+      "allocated_cm": 0,
+      "model_cm": 23.873,
+      "residual_cm": -1.627,
+      "fixed": false
+    },
+    {
+      "text_id": 223,
+      "axis": "y",
+      "ends": [
+        "midtri0",
+        "midtri1"
+      ],
+      "label_cm": 10.0,
+      "allocated_cm": 0,
+      "model_cm": 10.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 225,
+      "axis": "y",
+      "ends": [
+        "midtri1",
+        "inner"
+      ],
+      "label_cm": 42.5,
+      "allocated_cm": 0,
+      "model_cm": 51.476,
+      "residual_cm": 8.976,
+      "fixed": false
+    },
+    {
+      "text_id": 227,
+      "axis": "y",
+      "ends": [
+        "inner",
+        "trans0"
+      ],
+      "label_cm": 15.5,
+      "allocated_cm": 0,
+      "model_cm": 18.774,
+      "residual_cm": 3.274,
+      "fixed": false
+    },
+    {
+      "text_id": 229,
+      "axis": "y",
+      "ends": [
+        "trans0",
+        "trans1"
+      ],
+      "label_cm": 13.5,
+      "allocated_cm": 0,
+      "model_cm": 13.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 231,
+      "axis": "y",
+      "ends": [
+        "trans1",
+        "cap0"
+      ],
+      "label_cm": 39.0,
+      "allocated_cm": 0,
+      "model_cm": 33.25,
+      "residual_cm": -5.75,
+      "fixed": false
+    },
+    {
+      "text_id": 233,
+      "axis": "y",
+      "ends": [
+        "cap0",
+        "Z"
+      ],
+      "label_cm": 14.5,
+      "allocated_cm": 0,
+      "model_cm": 14.5,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 235,
+      "axis": "y",
+      "ends": [
+        "rail",
+        "cap20"
+      ],
+      "label_cm": 43.5,
+      "allocated_cm": 0,
+      "model_cm": 40.0,
+      "residual_cm": -3.5,
+      "fixed": false
+    },
+    {
+      "text_id": 237,
+      "axis": "y",
+      "ends": [
+        "cap20",
+        "Z"
+      ],
+      "label_cm": 14.5,
+      "allocated_cm": 0,
+      "model_cm": 14.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 239,
+      "axis": "y",
+      "ends": [
+        "box",
+        "gcap0"
+      ],
+      "label_cm": 17.5,
+      "allocated_cm": 0,
+      "model_cm": 17.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 241,
+      "axis": "y",
+      "ends": [
+        "gcap0",
+        "gcap1"
+      ],
+      "label_cm": 8.5,
+      "allocated_cm": 0,
+      "model_cm": 8.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 243,
+      "axis": "x",
+      "ends": [
+        "F",
+        "G"
+      ],
+      "label_cm": 42.5,
+      "allocated_cm": 0,
+      "model_cm": 42.599,
+      "residual_cm": 0.099,
+      "fixed": false
+    },
+    {
+      "text_id": 245,
+      "axis": "y",
+      "ends": [
+        "rail",
+        "htri0"
+      ],
+      "label_cm": 18.5,
+      "allocated_cm": 0,
+      "model_cm": 18.5,
+      "residual_cm": 0.0,
+      "fixed": false
+    },
+    {
+      "text_id": 247,
+      "axis": "y",
+      "ends": [
+        "htri0",
+        "htri1"
+      ],
+      "label_cm": 13.5,
+      "allocated_cm": 0,
+      "model_cm": 13.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 249,
+      "axis": "y",
+      "ends": [
+        "htri1",
+        "Z"
+      ],
+      "label_cm": 22.5,
+      "allocated_cm": 0,
+      "model_cm": 22.5,
+      "residual_cm": -0.0,
+      "fixed": false
+    },
+    {
+      "text_id": 251,
+      "axis": "y",
+      "ends": [
+        "forkbase",
+        "icap0"
+      ],
+      "label_cm": 51.5,
+      "allocated_cm": 0,
+      "model_cm": 52.5,
+      "residual_cm": 1.0,
+      "fixed": false
+    },
+    {
+      "text_id": 253,
+      "axis": "y",
+      "ends": [
+        "box",
+        "jcap0"
+      ],
+      "label_cm": 8.5,
+      "allocated_cm": 0,
+      "model_cm": 8.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 255,
+      "axis": "y",
+      "ends": [
+        "jcap0",
+        "jcap1"
+      ],
+      "label_cm": 8.0,
+      "allocated_cm": 0,
+      "model_cm": 8.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 257,
+      "axis": "y",
+      "ends": [
+        "jcap1",
+        "rail"
+      ],
+      "label_cm": 29.5,
+      "allocated_cm": 8.0,
+      "model_cm": 37.5,
+      "residual_cm": 8.0,
+      "fixed": false
+    },
+    {
+      "text_id": 259,
+      "axis": "y",
+      "ends": [
+        "rail",
+        "Z"
+      ],
+      "label_cm": 53.5,
+      "allocated_cm": 0,
+      "model_cm": 54.5,
+      "residual_cm": 1.0,
+      "fixed": false
+    },
+    {
+      "text_id": 261,
+      "axis": "y",
+      "ends": [
+        "T",
+        "bat0"
+      ],
+      "label_cm": 28.0,
+      "allocated_cm": 0,
+      "model_cm": 28.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 263,
+      "axis": "y",
+      "ends": [
+        "bat0",
+        "bat1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 265,
+      "axis": "y",
+      "ends": [
+        "bat1",
+        "sw0"
+      ],
+      "label_cm": 51.7,
+      "allocated_cm": 5.3,
+      "model_cm": 57.0,
+      "residual_cm": 5.3,
+      "fixed": true
+    },
+    {
+      "text_id": 267,
+      "axis": "y",
+      "ends": [
+        "sw0",
+        "sw1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 269,
+      "axis": "y",
+      "ends": [
+        "sw1",
+        "rail"
+      ],
+      "label_cm": 17.0,
+      "allocated_cm": 0,
+      "model_cm": 17.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 271,
+      "axis": "y",
+      "ends": [
+        "rlamp0",
+        "rlamp1"
+      ],
+      "label_cm": 15.0,
+      "allocated_cm": 0,
+      "model_cm": 15.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 273,
+      "axis": "y",
+      "ends": [
+        "rlamp1",
+        "Z"
+      ],
+      "label_cm": 23.5,
+      "allocated_cm": 0,
+      "model_cm": 23.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 274,
+      "axis": "x",
+      "ends": [
+        "E",
+        "transistor"
+      ],
+      "label_cm": 11.0,
+      "allocated_cm": 0,
+      "model_cm": 11.0,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 279,
+      "axis": "x",
+      "ends": [
+        "wave1",
+        "E"
+      ],
+      "label_cm": 41.0,
+      "allocated_cm": 0,
+      "model_cm": 42.866,
+      "residual_cm": 1.866,
+      "fixed": false
+    },
+    {
+      "text_id": 303,
+      "axis": "x",
+      "ends": [
+        "fork0",
+        "fork1"
+      ],
+      "label_cm": 13.5,
+      "allocated_cm": 0,
+      "model_cm": 13.5,
+      "residual_cm": 0.0,
+      "fixed": true
+    },
+    {
+      "text_id": 305,
+      "axis": "x",
+      "ends": [
+        "itop0",
+        "itop1"
+      ],
+      "label_cm": 7.0,
+      "allocated_cm": 0,
+      "model_cm": 7.0,
+      "residual_cm": -0.0,
+      "fixed": true
+    }
+  ]
+}
