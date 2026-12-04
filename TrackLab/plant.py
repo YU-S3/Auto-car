@@ -1,4 +1,5 @@
 """Differential-drive plant, ground-plane camera and synthetic timestamped sensor input."""
+from collections import deque
 import ctypes
 import math
 import numpy as np
@@ -6,7 +7,7 @@ from PIL import Image
 from lab_paths import HERE
 from course_map import with_course
 from body_dynamics import ground_step, yaw_response
-from field_variation import FieldVariation, MatchedFieldVariation
+from field_variation import CameraMount, FieldVariation, MatchedFieldVariation
 
 
 def wheel_step(rates, duty, volts, gain, dead, decay):
@@ -35,8 +36,14 @@ class FloorCamera:
         # Pinhole rays intersect a plane; near/far limits are editable estimates.
         a,b,h=cfg["camera_near_m"],cfg["camera_far_m"],cfg["camera_height_m"]
         tilt=(math.atan2(h,a)+math.atan2(h,b))/2
-        v=np.tan(math.atan2(h,a)-tilt)*(2*row/119-1)
-        self.fwd=h*(math.cos(tilt)-v*math.sin(tilt))/(math.sin(tilt)+v*math.cos(tilt))
+        ray_row = row
+        if "camera_row_calibration" in cfg:
+            measured, offsets = np.asarray(cfg["camera_row_calibration"]).T
+            ray_row = row + np.interp(row, measured, offsets)
+        v=np.tan(math.atan2(h,a)-tilt)*(2*ray_row/119-1)
+        self.offset = cfg.get("camera_forward_offset_m", 0.0)
+        self.fwd_lens=h*(math.cos(tilt)-v*math.sin(tilt))/(math.sin(tilt)+v*math.cos(tilt))
+        self.fwd = self.fwd_lens + self.offset
         self.side=(col-cfg["camera_centre"])/48*cfg["camera_half_fov_tan"]*h/(math.sin(tilt)+v*math.cos(tilt))
         self.light = None
         if "field_sensors" in cfg:
@@ -51,10 +58,12 @@ class FloorCamera:
             pitch,roll=pose[3:]
             height=self.c["camera_height_m"]
             # Rotate the original rays about the mount, then intersect the floor.
+            forward = self.fwd_lens
             down=side*math.sin(roll)+height*math.cos(roll)
             side=side*math.cos(roll)-height*math.sin(roll)
             scale=height/(forward*math.sin(pitch)+down*math.cos(pitch))
             forward=(forward*math.cos(pitch)-down*math.sin(pitch))*scale
+            forward = forward + self.offset
             side=side*scale
         world_x=x+co*forward-si*side
         world_y=y+si*forward+co*side
@@ -81,12 +90,17 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
         cfg=with_course(cfg)
     camera=FloorCamera(cfg)
     variation = None
+    mount = None
     if scenario and "field_seed" in scenario:
-        if cfg.get("physics_id") not in ("field-20261130-v1","field-40rps-powered-fan-20261201") or not scenario.get("high_speed"):
+        if cfg.get("physics_id") not in ("field-20261130-v1","field-40rps-powered-fan-20261201", "blue-track-20261204-v1") or not scenario.get("high_speed"):
             raise ValueError("Field variation requires the 40 rps field physics model")
         profile = scenario.get("straight_disturbance", "matched")
         profiles = {"matched": MatchedFieldVariation, "legacy": FieldVariation}
-        variation = profiles[profile](scenario["field_seed"],cfg)
+        if profile == "none":
+            mount = CameraMount(scenario["field_seed"])
+        else:
+            variation = profiles[profile](scenario["field_seed"],cfg)
+            mount = variation
     lib.bench_reset()
     x=cfg["span_x_m"]*cfg["start_fraction"]
     y=scenario.get("start_across_mm",0)*.001 if scenario else 0.0
@@ -106,6 +120,10 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
     if field:
         roll=np.asarray(cfg["m_per_count"])*cpr
         coast_decay=-np.expm1(-dt/np.asarray(cfg["wheel_coast_tau_s"]))
+    delay_steps = round(cfg.get("gyro_delay_ms", 0) / step_ms)
+    if delay_steps < 0:
+        raise ValueError("Negative gyro delay")
+    gyro_history = deque([0.] * delay_steps)
     raw_yaw=yaw=distance=0.
     velocity=(0.,0.)
     def advance():
@@ -126,7 +144,7 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
         turns+=rates*dt
         if field:
             previous=yaw
-            raw_yaw=yaw_response(cfg["body_yaw"],raw_yaw,duty,rates,volts,dt,phase==3,fan)
+            raw_yaw=yaw_response(cfg["body_yaw"],raw_yaw,duty,rates,volts,dt,phase==3,fan,roll=roll,track_m=cfg["effective_track_m"])
             if variation and powered_straight:
                 raw_yaw+=yaw_load*(-math.expm1(-dt/cfg["body_yaw"]["straight_tau_s"]))
             yaw=raw_yaw*cfg["grip"]
@@ -141,8 +159,8 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
             omega=.5*(previous+yaw)
             velocity,(dx,dy)=ground_step(cfg["body_travel"],velocity,theta,omega,speed,bool(duty.any()),dt,fan)
             distance+=math.hypot(dx,dy)
-            if variation:
-                variation.mount(math.hypot(*velocity),yaw,dt)
+            if mount:
+                mount.mount(math.hypot(*velocity),yaw,dt)
         else:
             omega=yaw
             dx=speed*dt*math.cos(theta-.5*omega*dt)
@@ -170,7 +188,7 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
             volts=supply_voltage(cfg,duty,fan)
             if name=="voltage" and ms>=3000:volts=7.10
         counts=advance()
-        poses.append((x,y,theta,variation.pitch,variation.roll) if variation else (x,y,theta))
+        poses.append((x,y,theta,mount.pitch,mount.roll) if mount else (x,y,theta))
         shoot=ms>=next_image
         if duty.any():
             moving_timing=True
@@ -192,6 +210,9 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
         if name=="voltage" and ms>=3000:volts=7.10
         imu=int(name!="imu" or ms<3000)
         sensed_yaw=math.degrees(yaw)
+        if delay_steps:
+            gyro_history.append(sensed_yaw)
+            sensed_yaw = gyro_history.popleft()
         if sensor_profile and fan>0 and not moving_timing:
             if ramp_start_ms is None:
                 ramp_start_ms=ms
@@ -224,7 +245,7 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
                 if last_tile is not None: item["tile"] = last_tile
             elif shoot and ms and nframes: # last camera buffer fed to the control pipeline
                 images.append(Image.fromarray(a));item["tile"]=len(images)-1
-            if variation and shoot:
+            if mount and shoot:
                 item["capture_pose"]=poses[idx]
             if sensor_profile:
                 item["gyro_input_dps"]=round(sensed_yaw,2)
@@ -266,6 +287,8 @@ def run_model(lib,cfg,name,output,periods=None,scenario=None):
                  version=scenario["version"],firmware="MyGo",case=name)
         if variation:
             run["field_variation"]=variation.metadata
+        elif mount:
+            run["field_variation"] = dict(mount.metadata, straight_disturbance="none")
         return run
     return dict(name=labels[name],kind="model",frames=frames,gaps=[],atlas=prefix,
                 version="当前工作区 C 源码",outcome="故障 "+str(fault) if fault else

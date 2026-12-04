@@ -6,10 +6,32 @@ from pathlib import Path
 
 import numpy as np
 
+from body_dynamics import straight_wheel_yaw
 from lab_paths import FIELD_DATA
 
 
-class FieldVariation:
+class CameraMount:
+    def __init__(self, seed):
+        self.rng = np.random.default_rng(seed)
+        self.pitch = self.roll = self.speed = 0.
+        # Elastic camera mount response is a sensitivity setting. There is no
+        # onboard pitch/roll recording synchronized to these camera-free runs.
+        self.pitch_gain, self.roll_gain = self.rng.uniform(.07, .15, 2)  # deg / (m/s²)
+        self.metadata = dict(seed=int(seed), pitch_deg_per_mps2=self.pitch_gain,
+                             roll_deg_per_mps2=self.roll_gain, angle_limit_deg=2., mount_tau_s=.045)
+
+    def mount(self, speed, yaw, dt):
+        accel = (speed-self.speed)/dt
+        self.speed = speed
+        gain = -math.expm1(-dt/.045)
+        def bounded(value):
+            return math.radians(max(-2., min(2., value)))
+        self.pitch += gain*(bounded(-self.pitch_gain*accel)-self.pitch)
+        self.roll += gain*(bounded(self.roll_gain*speed*yaw)-self.roll)
+        return self.pitch, self.roll
+
+
+class FieldVariation(CameraMount):
     """Resample paired, time-correlated residuals; the controller still decides both PWMs."""
 
     donors = ("35-40-run1", "35-40-run2")
@@ -17,7 +39,6 @@ class FieldVariation:
     include_conditions = False
 
     def __init__(self, seed, cfg, donors=None):
-        self.rng = np.random.default_rng(seed)
         self.samples = []
         sources = {}
         self.step = .021  # resample both STM clocks to one time base
@@ -33,13 +54,8 @@ class FieldVariation:
         self.index = self.left = 0
         self.elapsed = self.step
         self.filtered = np.zeros(2)
-        self.pitch = self.roll = self.speed = 0.
-        # Elastic camera mount response is a sensitivity setting. There is no
-        # onboard pitch/roll recording synchronized to these camera-free runs.
-        self.pitch_gain, self.roll_gain = self.rng.uniform(.07, .15, 2)  # deg / (m/s²)
-        self.metadata = dict(seed=int(seed), source_motion_sha256=sources,
-                             pitch_deg_per_mps2=self.pitch_gain, roll_deg_per_mps2=self.roll_gain,
-                             angle_limit_deg=2., mount_tau_s=.045, residual_period_s=self.step,
+        super().__init__(seed)
+        self.metadata.update(source_motion_sha256=sources, residual_period_s=self.step,
                              model="35pct-40rps-straight-residual-v1",
                              source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
 
@@ -63,7 +79,14 @@ class FieldVariation:
         observed = np.diff(col("heading_mdeg", math.pi/180000)) / dt
         yaw = col("yaw_cdps", math.pi/18000)[:-1]
         retain = p["straight_tau_s"]/dt * (-np.expm1(-dt/p["straight_tau_s"]))
-        predicted = retain*yaw + (1-retain)*p["straight_gain"]*torque*v
+        if "straight_kinematic_efficiency" in p:
+            cpr = np.array([cfg["left_counts_per_rev"], cfg["right_counts_per_rev"]])
+            roll = np.asarray(cfg["m_per_count"]) * cpr
+            mid_rates = .5 * (rates[1:] + rates[:-1])
+            target = straight_wheel_yaw(p, mid_rates.T, roll, cfg["effective_track_m"])
+            predicted = retain*yaw + (1-retain)*target
+        else:
+            predicted = retain*yaw + (1-retain)*p["straight_gain"]*torque*v
         yaw_target_error = (observed-predicted)/(1-retain)
         middle = (t[1:]+t[:-1])*.5
         grid = np.arange(middle[0], middle[-1], self.step)
@@ -96,17 +119,6 @@ class FieldVariation:
             target = 0.
         self.filtered += -math.expm1(-dt/.020)*(target-self.filtered)
         return self.filtered
-
-    def mount(self, speed, yaw, dt):
-        accel = (speed-self.speed)/dt
-        self.speed = speed
-        gain = -math.expm1(-dt/.045)
-        def bounded(value):
-            return math.radians(max(-2., min(2., value)))
-        self.pitch += gain*(bounded(-self.pitch_gain*accel)-self.pitch)
-        self.roll += gain*(bounded(self.roll_gain*speed*yaw)-self.roll)
-        return self.pitch, self.roll
-
 
 class MatchedFieldVariation(FieldVariation):
     """Draw connected straight-line samples at comparable speed, load and launch age."""

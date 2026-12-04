@@ -1,0 +1,33 @@
+[
+  {
+    "revision": "220b178",
+    "model": "blue",
+    "disturbance": "fixed",
+    "seed": null,
+    "gates": 2,
+    "turns": 0,
+    "fault": 4,
+    "passed": false,
+    "controller_corners": 10,
+    "drive_s": 8.686,
+    "terminal_step": 11,
+    "reason": "EXIT_LIMIT",
+    "last_ms": 10698,
+    "last_ports": 0,
+    "last_range_mm": -615,
+    "range_error_mm": 25,
+    "seen_turn5": true,
+    "fifth_braking_events": 0,
+    "first_missed_map_turn": 1,
+    "source_tree": "2135804a0302c08a03d32b9983b563a67145d02f",
+    "model_sha256": "c5982fa15be2cc6a96f83c59a8cdff705efacbf176d8773e019ad399945991e7",
+    "plant_sha256": "1b837968eee4b61102ee9e7c440e3f9c56e06a750c4a658b98107f55a83e9d83",
+    "dynamics_sha256": "11357ba701297dbccd8ee36867b5104b1b791d5d8c846e06287af976b3f354d5",
+    "third_row": 30.0,
+    "third_lock_error_mm": -59.22005000000013,
+    "third_frame_range_error_mm": -77.74717224231796,
+    "third_exit_offset_mm": -97.67302926083102,
+    "frame_sha256": "399303640793a318a4c12204a1ff39730c92a19907fb26b831fbb1302ed394b2",
+    "batch": "20261204-163512-220b178-photo-6dc709"
+  }
+]

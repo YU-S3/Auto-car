@@ -1,0 +1,321 @@
+{
+  "optics": {
+    "check_ids": [
+      382,
+      384,
+      386,
+      388,
+      390,
+      392,
+      394,
+      396
+    ],
+    "check_rows": [
+      55.5,
+      59.0,
+      65.0,
+      71.0,
+      78.0,
+      85.5,
+      95.5,
+      105.5
+    ],
+    "errors_mm": [
+      0.9439519221491537,
+      0.07085978601412535,
+      -2.0823670685959996,
+      -0.017100886732890785,
+      -1.0493016853764061,
+      3.4040325117687473,
+      0.9450020930828771,
+      1.6434467355456093
+    ],
+    "mae_mm": 1.2695078361582262,
+    "max_mm": 3.4040325117687473,
+    "pinhole_only_error_mm": [
+      -4.0483646798303425,
+      -0.6798114945605107,
+      0.5478664936591713,
+      3.8341996000609413,
+      2.4550102422321913,
+      6.7952237437322935,
+      2.0520644498168963,
+      -1.08058446219772
+    ],
+    "far_mm": 665.5605667841512,
+    "widths": [
+      {
+        "row": 60,
+        "render_px": 5,
+        "firmware_px": 6,
+        "map_texture_px": 7,
+        "training_widths": [
+          5
+        ],
+        "heldout_widths": [
+          4
+        ],
+        "observed_px": 4.0
+      },
+      {
+        "row": 90,
+        "render_px": 7,
+        "firmware_px": 8,
+        "map_texture_px": 9,
+        "training_widths": [
+          6,
+          6,
+          6,
+          6,
+          7,
+          6
+        ],
+        "heldout_widths": [
+          6,
+          6,
+          6,
+          6,
+          6,
+          6
+        ],
+        "observed_px": 6.0
+      },
+      {
+        "row": 112,
+        "render_px": 9,
+        "firmware_px": 10,
+        "map_texture_px": 9,
+        "training_widths": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          8,
+          8
+        ],
+        "heldout_widths": [
+          8,
+          8,
+          7,
+          7,
+          8,
+          7,
+          8,
+          8
+        ],
+        "observed_px": 8.0
+      }
+    ],
+    "pass_distance": true,
+    "pass_width": true
+  },
+  "old_battery": {
+    "open_voltage": 8.56,
+    "fan_sag_v_per_duty": 0.7547539768629966,
+    "sag_v_per_duty": 0.49818077451802495
+  },
+  "open_loop": {
+    "old50": {
+      "legacy": {
+        "wheel_mae_rps": [
+          6.9361739592805405,
+          6.051903633457802
+        ],
+        "voltage_mae_v": 0.10508380869724741,
+        "voltage_mae_start_conditioned_v": 0.10520505040230924,
+        "yaw_corr": 0.6751850790761259
+      },
+      "held_out": {
+        "wheel_mae_rps": [
+          10.11822813817882,
+          7.830544053652437
+        ],
+        "voltage_mae_v": 0.7136499318862364,
+        "voltage_mae_start_conditioned_v": 0.20158370148763735,
+        "yaw_corr": 0.17449291509913073
+      },
+      "fit": {
+        "open_voltage": 9.13,
+        "fan_sag_v_per_duty": 0.9521308074036129,
+        "sag_v_per_duty": 0.05368914540089988,
+        "motor_rps_per_duty": [
+          167.01094356075708,
+          153.75613755308981
+        ],
+        "rolling_dead_duty": [
+          0.05524042354423443,
+          0.05945340936606416
+        ],
+        "motor_tau_s": [
+          0.1357367425504027,
+          0.15338402617261762
+        ],
+        "body_yaw": {
+          "drive_gain_low": 79.44583025798909,
+          "drive_gain_high": 77.72712446658669,
+          "drive_asymmetry": 0.16752643350300053,
+          "drive_tau_low_s": 0.06249780938045008,
+          "drive_tau_high_s": 0.2315701088828973,
+          "coast_tau_s": 0.11075030051482058,
+          "straight_gain": 1.0000000000000002,
+          "straight_tau_s": 0.010000000000000002,
+          "straight_asymmetry": -0.193898554400796,
+          "straight_kinematic_efficiency": 1.7887802351128272
+        },
+        "gyro_delay_ms": 2.0000000000000004
+      }
+    },
+    "new50": {
+      "legacy": {
+        "wheel_mae_rps": [
+          3.271968945020805,
+          3.7575988751771234
+        ],
+        "voltage_mae_v": 0.6157358729999063,
+        "voltage_mae_start_conditioned_v": 0.08802502874349441,
+        "yaw_corr": 0.6274127088308236
+      },
+      "held_out": {
+        "wheel_mae_rps": [
+          2.3230874398876113,
+          2.359240625733625
+        ],
+        "voltage_mae_v": 0.08172146310446599,
+        "voltage_mae_start_conditioned_v": 0.10715683981477334,
+        "yaw_corr": 0.1630846161866563
+      },
+      "fit": {
+        "open_voltage": 9.09,
+        "fan_sag_v_per_duty": 0.9173410638051752,
+        "sag_v_per_duty": 0.01821648632777505,
+        "motor_rps_per_duty": [
+          120.47201325965155,
+          115.64848512220276
+        ],
+        "rolling_dead_duty": [
+          0.021893006042472546,
+          0.029570270233590025
+        ],
+        "motor_tau_s": [
+          0.07173880526307398,
+          0.0700176183227069
+        ],
+        "body_yaw": {
+          "drive_gain_low": 79.44583025798909,
+          "drive_gain_high": 77.72712446658669,
+          "drive_asymmetry": 0.16752643350300053,
+          "drive_tau_low_s": 0.06249780938045008,
+          "drive_tau_high_s": 0.2315701088828973,
+          "coast_tau_s": 0.11075030051482058,
+          "straight_gain": 1.0000000000000002,
+          "straight_tau_s": 0.010000000000000266,
+          "straight_asymmetry": -0.193898554400796,
+          "straight_kinematic_efficiency": 2.045068457545736
+        },
+        "gyro_delay_ms": 2.0000000000000004
+      }
+    },
+    "new55": {
+      "legacy": {
+        "wheel_mae_rps": [
+          3.243724855546135,
+          3.7990854528254987
+        ],
+        "voltage_mae_v": 0.5921191214866297,
+        "voltage_mae_start_conditioned_v": 0.08470247725621834,
+        "yaw_corr": 0.42593030770581164
+      },
+      "held_out": {
+        "wheel_mae_rps": [
+          2.455851061216519,
+          2.399007414889914
+        ],
+        "voltage_mae_v": 0.06353384154606323,
+        "voltage_mae_start_conditioned_v": 0.07200960044813,
+        "yaw_corr": 0.253708279855519
+      },
+      "fit": {
+        "open_voltage": 9.115,
+        "fan_sag_v_per_duty": 0.907411778654106,
+        "sag_v_per_duty": 0.07883180528340007,
+        "motor_rps_per_duty": [
+          119.4570439769709,
+          114.50717166968283
+        ],
+        "rolling_dead_duty": [
+          0.02105076832921656,
+          0.028172135136624105
+        ],
+        "motor_tau_s": [
+          0.06988900336770282,
+          0.06753576019671083
+        ],
+        "body_yaw": {
+          "drive_gain_low": 79.44583025798909,
+          "drive_gain_high": 77.72712446658669,
+          "drive_asymmetry": 0.16752643350300053,
+          "drive_tau_low_s": 0.06249780938045008,
+          "drive_tau_high_s": 0.2315701088828973,
+          "coast_tau_s": 0.11075030051482058,
+          "straight_gain": 1.0000000000000002,
+          "straight_tau_s": 0.010000000000000002,
+          "straight_asymmetry": -0.193898554400796,
+          "straight_kinematic_efficiency": 1.6301534490856893
+        },
+        "gyro_delay_ms": 2.0000000000000004
+      }
+    },
+    "new60": {
+      "legacy": {
+        "wheel_mae_rps": [
+          3.5465910892021073,
+          3.7872842755410625
+        ],
+        "voltage_mae_v": 0.5633298131089505,
+        "voltage_mae_start_conditioned_v": 0.11276418718272474,
+        "yaw_corr": 0.5520894231372013
+      },
+      "held_out": {
+        "wheel_mae_rps": [
+          2.579520786324032,
+          2.434685833468252
+        ],
+        "voltage_mae_v": 0.06750426778155302,
+        "voltage_mae_start_conditioned_v": 0.14284861129952672,
+        "yaw_corr": 0.03642979766369384
+      },
+      "fit": {
+        "open_voltage": 9.185,
+        "fan_sag_v_per_duty": 1.0542377551293327,
+        "sag_v_per_duty": 0.045163191193299305,
+        "motor_rps_per_duty": [
+          118.74404596385811,
+          114.40679288867715
+        ],
+        "rolling_dead_duty": [
+          0.018826434099515593,
+          0.028045615927321566
+        ],
+        "motor_tau_s": [
+          0.06985121421491804,
+          0.06731674405829062
+        ],
+        "body_yaw": {
+          "drive_gain_low": 79.44583025798909,
+          "drive_gain_high": 77.72712446658669,
+          "drive_asymmetry": 0.16752643350300053,
+          "drive_tau_low_s": 0.06249780938045008,
+          "drive_tau_high_s": 0.2315701088828973,
+          "coast_tau_s": 0.11075030051482058,
+          "straight_gain": 1.0000000000000002,
+          "straight_tau_s": 0.010000000000000156,
+          "straight_asymmetry": -0.193898554400796,
+          "straight_kinematic_efficiency": 1.761565304114055
+        },
+        "gyro_delay_ms": 2.000000000000025
+      }
+    }
+  }
+}

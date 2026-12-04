@@ -1,0 +1,34 @@
+{
+  "archive": "20261203-023020-9ad4274-photo-bc3f61",
+  "project": "reference",
+  "pillow": "13.0.0",
+  "model_sha256": "07a72cb0b6bc02bae10a572361a4cc0315eef1fc0557641dbd44bb4b5acabf80",
+  "exact_match": true,
+  "seeds": [
+    {
+      "seed": 1,
+      "trajectory_sha256": "796e4591e7e3d17390722b670404567411cae0cf7767589a3f50fad282071e78",
+      "frames_sha256": "289145aa3530d57fb18b3b7cba25806c12a17a05e3a1c792e06a05f16349614f"
+    },
+    {
+      "seed": 2,
+      "trajectory_sha256": "bbf34994929dd85b43043c2d6642d02c446e148008b7c6d7dba9ad497f9787f3",
+      "frames_sha256": "c2ed45ecb0a12fc4e0bfe4988adf75246dfc15b59317c9ea6e1286892dbb746d"
+    },
+    {
+      "seed": 3,
+      "trajectory_sha256": "edea400ea4ac8e1b5337db6927973349a8582e9390614abdaf5d53a94f56c961",
+      "frames_sha256": "9ded8dac60554292b476247037674aa52f6286fac965e35cab08dea00e00911d"
+    },
+    {
+      "seed": 4,
+      "trajectory_sha256": "6bc4011e7b3b8e1d345dbcd7401ace2b9261e809d8a9e9bbcc889d44205cad06",
+      "frames_sha256": "38cc7d0f91952aaccf1c4295c6d0cb905ca2ae3ac6e120c94d8b06d0fd1ff753"
+    },
+    {
+      "seed": 5,
+      "trajectory_sha256": "b2d6e319ecc41d5ec8051538a6f6d7071d66ecd21fa756c506a17aabd33a8f6c",
+      "frames_sha256": "1fe89431c20ec0aaa217ed516e48d13d5c0b8e0b0ee015b50eeb36b24fd487b7"
+    }
+  ]
+}

@@ -2,8 +2,16 @@
 import math
 
 
-def yaw_response(p, previous, duty, rates, volts, dt, corner, fan):
+def straight_wheel_yaw(p, rates, roll, track_m):
+    rigid = (rates[1] * roll[1] - rates[0] * roll[0]) / track_m
+    return p["straight_kinematic_efficiency"] * rigid + p.get("straight_yaw_bias_rps", 0.0)
+
+
+def yaw_response(p, previous, duty, rates, volts, dt, corner, fan, roll=None, track_m=None):
     left,right=duty
+    if not corner and "straight_kinematic_efficiency" in p and roll is not None and track_m is not None:
+        target = straight_wheel_yaw(p, rates, roll, track_m)
+        return previous + (-math.expm1(-dt / p["straight_tau_s"])) * (target - previous)
     if not (left or right):
         return previous*math.exp(-dt/p["coast_tau_s"])
     speed=min(1.,max(0.,(abs(rates[0]+rates[1])*.5-8)/32))

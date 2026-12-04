@@ -1,0 +1,122 @@
+{
+  "diameter_m": 0.023,
+  "left_counts_per_rev": 4002,
+  "right_counts_per_rev": 4209,
+  "effective_track_m": 0.142,
+  "motor_tau_s": [
+    0.07582917521251743,
+    0.07688868810769996
+  ],
+  "motor_rps_per_duty": [
+    122.40501143404263,
+    117.52495590446058
+  ],
+  "rolling_dead_duty": [
+    0.02310478664126905,
+    0.03080356906976282
+  ],
+  "camera_period_ms": 85,
+  "capture_age_ms": 60,
+  "field_gap_ms": 10,
+  "camera_near_m": 0.030335477400843705,
+  "camera_far_m": 0.5853228734697532,
+  "camera_half_fov_tan": 0.5587248337582224,
+  "camera_centre": 45,
+  "camera_height_m": 0.2340302849191852,
+  "open_voltage": 9.13,
+  "sag_v_per_duty": 0.05368914540089988,
+  "grip": 1.0,
+  "corner_motor": {
+    "motor_rps_per_duty": [
+      135.29261611987758,
+      133.10900042226092
+    ],
+    "rolling_dead_duty": [
+      0.015022119294142867,
+      0.030627097390447326
+    ],
+    "motor_tau_s": [
+      0.05620074571797382,
+      0.0447550690062494
+    ]
+  },
+  "fan_sag_v_per_duty": 0.9521308074036129,
+  "map_id": "dimensions-v2",
+  "physics_id": "blue-track-20261204-v1",
+  "m_per_count": [
+    1.863830720315755e-05,
+    1.8604040359824027e-05
+  ],
+  "wheel_coast_tau_s": [
+    0.03872706034495515,
+    0.0387448673708642
+  ],
+  "body_yaw": {
+    "drive_gain_low": 79.44583025798909,
+    "drive_gain_high": 77.72712446658669,
+    "drive_asymmetry": 0.16752643350300053,
+    "drive_tau_low_s": 0.06249780938045008,
+    "drive_tau_high_s": 0.2315701088828973,
+    "coast_tau_s": 0.11075030051482058,
+    "straight_gain": 1.0000000000000002,
+    "straight_tau_s": 0.010000000000000002,
+    "straight_asymmetry": -0.193898554400796,
+    "straight_kinematic_efficiency": 1.7887802351128272
+  },
+  "body_travel": {
+    "rolling_scale": 1.0540771309760069,
+    "travel_tau_low_s": 0.005000000000000001,
+    "travel_tau_high_s": 0.0694270315691163,
+    "coast_travel_tau_s": 0.015000000000000005,
+    "powered_scale_at_half_fan": 0.976,
+    "powered_scale_fan_slope": 0.0
+  },
+  "gyro_delay_ms": 2.0000000000000004,
+  "camera_forward_offset_m": 0.08023769331439809,
+  "camera_row_calibration": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      54.5,
+      -1.8277631337569602
+    ],
+    [
+      57.0,
+      -0.39909909753220774
+    ],
+    [
+      62.0,
+      0.09572282364581497
+    ],
+    [
+      67.5,
+      1.344598912178398
+    ],
+    [
+      74.5,
+      1.142992833526634
+    ],
+    [
+      82.5,
+      1.3770687927642342
+    ],
+    [
+      91.0,
+      1.2425378318922355
+    ],
+    [
+      101.0,
+      -0.4330895213589656
+    ],
+    [
+      112.5,
+      -2.741592360262672
+    ],
+    [
+      119.0,
+      0.0
+    ]
+  ]
+}

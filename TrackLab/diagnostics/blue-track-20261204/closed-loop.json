@@ -1,0 +1,254 @@
+{
+  "old50": {
+    "legacy": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 23.400000000000002,
+      "peak_board_mps": 1.516925527402892,
+      "freq_hz": 1.6666666666666667,
+      "band_fraction": 0.1086066538287741,
+      "heading_deg": [
+        -1.415,
+        0.0
+      ],
+      "min_v": 7.96,
+      "fault": 0,
+      "samples": 117,
+      "true_ground_peak_mps": 1.5001819059149415,
+      "every_tick_applied_peak_pct": 23.5,
+      "aligned_wheel_mae_rps": [
+        11.82066551724138,
+        10.601634482758621
+      ]
+    },
+    "blue": {
+      "cap_560_1140": 18,
+      "window_points": 30,
+      "cap_all": 30,
+      "peak_pwm": 85.0,
+      "peak_board_mps": 2.824307596816368,
+      "freq_hz": 16.666666666666668,
+      "band_fraction": 0.9397518755816933,
+      "heading_deg": [
+        -5.33,
+        15.197000000000001
+      ],
+      "min_v": 7.34,
+      "fault": 0,
+      "samples": 81,
+      "true_ground_peak_mps": 2.963777570094073,
+      "every_tick_applied_peak_pct": 85.0,
+      "aligned_wheel_mae_rps": [
+        9.54555344827586,
+        9.163841379310346
+      ]
+    },
+    "real": {
+      "cap_560_1140": 15,
+      "window_points": 30,
+      "cap_all": 23,
+      "peak_pwm": 85.0,
+      "peak_board_mps": 2.8616428569561645,
+      "freq_hz": 20.0,
+      "band_fraction": 0.8854510370898543,
+      "heading_deg": [
+        -4.229,
+        15.981
+      ],
+      "min_v": 7.2700000000000005,
+      "fault": 0,
+      "samples": 81,
+      "true_ground_peak_mps": null
+    }
+  },
+  "new50": {
+    "legacy": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 21.400000000000002,
+      "peak_board_mps": 1.5169827541810885,
+      "freq_hz": 1.6666666666666667,
+      "band_fraction": 0.018880385960459826,
+      "heading_deg": [
+        -1.675,
+        0.0
+      ],
+      "min_v": 8.620000000000001,
+      "fault": 0,
+      "samples": 117,
+      "true_ground_peak_mps": 1.5001654142275047,
+      "every_tick_applied_peak_pct": 21.6,
+      "aligned_wheel_mae_rps": [
+        0.5198924731182796,
+        0.4874731182795699
+      ]
+    },
+    "blue": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 23.8,
+      "peak_board_mps": 1.5062982897687671,
+      "freq_hz": 1.6666666666666667,
+      "band_fraction": 0.2947152696221315,
+      "heading_deg": [
+        -0.297,
+        0.035
+      ],
+      "min_v": 8.63,
+      "fault": 0,
+      "samples": 117,
+      "true_ground_peak_mps": 1.6077064934279295,
+      "every_tick_applied_peak_pct": 24.0,
+      "aligned_wheel_mae_rps": [
+        0.3896021505376344,
+        0.40605376344086025
+      ]
+    },
+    "real": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 26.0,
+      "peak_board_mps": 1.5446167920963987,
+      "freq_hz": 18.333333333333336,
+      "band_fraction": 0.896750765150708,
+      "heading_deg": [
+        -0.999,
+        0.377
+      ],
+      "min_v": 8.33,
+      "fault": 0,
+      "samples": 118,
+      "true_ground_peak_mps": null
+    }
+  },
+  "new55": {
+    "legacy": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 31.0,
+      "peak_board_mps": 2.277235349627661,
+      "freq_hz": 1.6666666666666667,
+      "band_fraction": 0.02400640564498915,
+      "heading_deg": [
+        -1.71,
+        0.0
+      ],
+      "min_v": 8.45,
+      "fault": 0,
+      "samples": 109,
+      "true_ground_peak_mps": 2.1486650415475563,
+      "every_tick_applied_peak_pct": 31.7,
+      "aligned_wheel_mae_rps": [
+        0.547564705882353,
+        0.4498235294117647
+      ]
+    },
+    "blue": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 32.9,
+      "peak_board_mps": 2.2761581852874833,
+      "freq_hz": 16.666666666666668,
+      "band_fraction": 0.5083236971367009,
+      "heading_deg": [
+        -0.301,
+        0.125
+      ],
+      "min_v": 8.57,
+      "fault": 0,
+      "samples": 109,
+      "true_ground_peak_mps": 2.34161103041705,
+      "every_tick_applied_peak_pct": 33.6,
+      "aligned_wheel_mae_rps": [
+        0.4092705882352941,
+        0.36391764705882357
+      ]
+    },
+    "real": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 32.4,
+      "peak_board_mps": 2.2684975076721474,
+      "freq_hz": 20.0,
+      "band_fraction": 0.9843527445560746,
+      "heading_deg": [
+        -1.083,
+        0.491
+      ],
+      "min_v": 8.33,
+      "fault": 0,
+      "samples": 110,
+      "true_ground_peak_mps": null
+    }
+  },
+  "new60": {
+    "legacy": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 32.4,
+      "peak_board_mps": 2.245897890892009,
+      "freq_hz": 1.6666666666666667,
+      "band_fraction": 0.04368573173589125,
+      "heading_deg": [
+        -1.712,
+        0.0
+      ],
+      "min_v": 8.25,
+      "fault": 0,
+      "samples": 108,
+      "true_ground_peak_mps": 2.120380582789623,
+      "every_tick_applied_peak_pct": 32.9,
+      "aligned_wheel_mae_rps": [
+        0.5127261904761905,
+        0.4729761904761905
+      ]
+    },
+    "blue": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 33.7,
+      "peak_board_mps": 2.2416098056479528,
+      "freq_hz": 21.666666666666668,
+      "band_fraction": 0.5601726279723318,
+      "heading_deg": [
+        -0.304,
+        0.13
+      ],
+      "min_v": 8.52,
+      "fault": 0,
+      "samples": 108,
+      "true_ground_peak_mps": 2.3646198670060574,
+      "every_tick_applied_peak_pct": 34.3,
+      "aligned_wheel_mae_rps": [
+        0.38908333333333334,
+        0.4028333333333333
+      ]
+    },
+    "real": {
+      "cap_560_1140": 0,
+      "window_points": 30,
+      "cap_all": 0,
+      "peak_pwm": 34.0,
+      "peak_board_mps": 2.2987004841896184,
+      "freq_hz": 18.333333333333336,
+      "band_fraction": 0.9564628327951319,
+      "heading_deg": [
+        -0.847,
+        0.5740000000000001
+      ],
+      "min_v": 8.21,
+      "fault": 0,
+      "samples": 109,
+      "true_ground_peak_mps": null
+    }
+  }
+}

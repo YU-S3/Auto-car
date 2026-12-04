@@ -99,6 +99,7 @@ def main():
     camera.add_argument("--batch-camera", action="store_true", help="use historical paired capture timing")
     parser.add_argument("--mode", choices=["photo", "numbered"], default="photo")
     parser.add_argument("--route", type=Path, help="independent scoring route for a compatible numbered firmware")
+    parser.add_argument("--straight-disturbance", choices=["none", "matched", "legacy"], default="matched")
     parser.add_argument("--model", type=Path, default=MODEL)
     parser.add_argument("--check", action="store_true", help="compare to this firmware's archived 40 rps runs")
     parser.add_argument("--exact", action="store_true", help="also require identical frame hashes")
@@ -114,7 +115,7 @@ def main():
     tree_id = git("rev-parse", commit + ":" + project).decode().strip()
     baseline = json.loads((HERE / "baselines.json").read_bytes()).get(tree_id)
     if (args.check or args.exact) and (args.working_tree or not baseline or args.model.resolve() != MODEL or
-                       args.fixed or args.batch_camera or args.continuous != [20, 15] or args.mode != "photo" or
+                       args.straight_disturbance != "matched" or args.fixed or args.batch_camera or args.continuous != [20, 15] or args.mode != "photo" or
                        any(seed not in {r["seed"] for r in baseline["results"]} for seed in args.seeds)):
         parser.error("--check needs a known committed project, the supplied model and seeds 1 through 5")
     commit_time = int(git("show", "-s", "--format=%ct", commit))
@@ -136,7 +137,7 @@ def main():
         timing = (None, None) if args.batch_camera else args.continuous
         batch, results, entries = run(label, args.model, args.mode, [None] if args.fixed else args.seeds,
                                       tmp, load_module(source_dir / "host/numbered_replay.py"), tree, guard,
-                                      *timing, course_override=course, commit_time=commit_time, source_meta=meta)
+                                      *timing, course_override=course, straight_disturbance=args.straight_disturbance, commit_time=commit_time, source_meta=meta)
     for result in results:
         print(f"seed {result['seed']}: {result['turns']} turns, fault {result['fault']}, drive {result['drive_s']} s")
     print(batch / "index.html", flush=True)

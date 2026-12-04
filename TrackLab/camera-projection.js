@@ -12,10 +12,20 @@ function replayCamera(cfg, floorURI, onReady) {
   const cameraHeight=cfg.camera_height_m;
   const nearAngle=Math.atan2(cameraHeight,cfg.camera_near_m);
   const tilt=(nearAngle+Math.atan2(cameraHeight,cfg.camera_far_m))/2;
+  const offset=cfg.camera_forward_offset_m || 0;
+  const knots=cfg.camera_row_calibration;
+  let interval=0;
   for(let row=0;row<height;row++){
-    const v=Math.tan(nearAngle-tilt)*(2*row/(height-1)-1);
+    let rayRow=row;
+    if(knots) {
+      while(interval<knots.length-2 && row>knots[interval+1][0]) interval++;
+      const [a,da]=knots[interval], [b,db]=knots[interval+1];
+      const t=Math.max(0,Math.min(1,(row-a)/(b-a)));
+      rayRow+=da+(db-da)*t;
+    }
+    const v=Math.tan(nearAngle-tilt)*(2*rayRow/(height-1)-1);
     const z=cameraHeight/(Math.sin(tilt)+v*Math.cos(tilt));
-    forward[row]=z*(Math.cos(tilt)-v*Math.sin(tilt));
+    forward[row]=offset+z*(Math.cos(tilt)-v*Math.sin(tilt));
     scale[row]=z*cfg.camera_half_fov_tan/48;
   }
   let terrain=null,previousX,previousY,previousHeading;

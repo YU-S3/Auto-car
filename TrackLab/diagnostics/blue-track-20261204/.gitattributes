@@ -1,0 +1,6 @@
+.gitattributes text eol=lf
+SHA256SUMS text eol=lf
+*.json text eol=lf
+*.csv -text whitespace=cr-at-eol
+*.patch -text whitespace=-blank-at-eol
+inputs/* -text whitespace=cr-at-eol

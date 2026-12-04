@@ -1,0 +1,34 @@
+{
+  "archive": "20261203-181551-a16489d-photo-843785",
+  "project": "reference",
+  "pillow": "12.0.0",
+  "model_sha256": "07a72cb0b6bc02bae10a572361a4cc0315eef1fc0557641dbd44bb4b5acabf80",
+  "exact_match": true,
+  "seeds": [
+    {
+      "seed": 1,
+      "trajectory_sha256": "8f0db3f582ad806c268906c1bb1df08850447af903768cafc631e968bfdd42d5",
+      "frames_sha256": "f56217c265c97c63ad26a16e18f7836ed3361849569f442c57a92485606fc2a5"
+    },
+    {
+      "seed": 2,
+      "trajectory_sha256": "23e1882b9fd1da22e2b02236f077151ceacb982bec1e1db7dd8893c0df3035f3",
+      "frames_sha256": "cd743d047545fe8f82507f2f2acd718a7d5e50fe8d45600f0f35be16df8717bd"
+    },
+    {
+      "seed": 3,
+      "trajectory_sha256": "27de78b7bf880756233b69d0690b93626417c47940a6171814c76a686e7557ee",
+      "frames_sha256": "e7ec9c8efb1c23f47cbca23c35ec746346f24fcb4eeb3ef424eddcdcfcd3792f"
+    },
+    {
+      "seed": 4,
+      "trajectory_sha256": "2ba8afd75b11bc299592c121fd5de7f69edcc4e1bf23934f4c1a230399a71375",
+      "frames_sha256": "ada69a0e1c8cb3212a5287c3449766b91d24610111835f0cb7640bb64debb175"
+    },
+    {
+      "seed": 5,
+      "trajectory_sha256": "c513b893d2fb7411c36bc800373d558d828368432c6757c9ccfd4f7bfd220183",
+      "frames_sha256": "89398fc56dd3ef00d268b066a295dea4dcaf0cb220a8969c7feb553fb4631462"
+    }
+  ]
+}

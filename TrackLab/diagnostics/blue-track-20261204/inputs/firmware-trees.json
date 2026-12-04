@@ -1,0 +1,31 @@
+{
+  "539e776": {
+    "original_commit": "539e7762f90df13a52bc481bafff743d1d62f0c5",
+    "fixture_commit": "f22072a0184ad2ea5ff653a29a03474e80a18b20",
+    "projects": {
+      "MyGo/tc264-seekfree": "fb5ac68195e6091149057239ed3ea490177732b7",
+      "MyGo-reference-9ad4274/tc264-seekfree": "2cf80e7d2b0a3f7dadf4c39bbc8708df84a82fc0"
+    }
+  },
+  "b6bf4bd": {
+    "original_commit": "b6bf4bd5f841d9acb9002d1e5f281feac105d0b3",
+    "fixture_commit": "07b211f996defb39e160dd81a7b93377902ba0de",
+    "projects": {
+      "MyGo-reference-9ad4274/tc264-seekfree": "d8347a61cc505215c5757bdaa1b827ad366e19b7"
+    }
+  },
+  "220b178": {
+    "original_commit": "220b1786690eb897aeb6ff1f97f825ec2d62873d",
+    "fixture_commit": "17bb6780e2ffd4f274b45e66323b0f9578e45738",
+    "projects": {
+      "MyGo/tc264-seekfree": "2135804a0302c08a03d32b9983b563a67145d02f"
+    }
+  },
+  "ee428b2": {
+    "original_commit": "ee428b25c5dfe7ca6dcdc9c81746917fc4bd977e",
+    "fixture_commit": "b0c12909303334db7acd2a3b5ec5a4a434d44fb4",
+    "projects": {
+      "MyGo/tc264-seekfree": "8faf5362554060dae8950f14b70e28cac8afc4d2"
+    }
+  }
+}

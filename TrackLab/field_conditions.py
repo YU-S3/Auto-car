@@ -55,7 +55,10 @@ def field_conditions(cfg, scenario):
         cfg["field_sensors"] = field_sensor_profile(seed,sensor_mode)
         metadata["sensors"] = sensor_mode
         cfg["exposure_test_ms"] = scenario.get("exposure_test_ms",0)
-    if mode in ("battery", "both"):
+    if cfg.get("physics_id") == "blue-track-20261204-v1":
+        metadata["battery"] = dict(source="blue-track measured battery", **{
+            key: cfg[key] for key in ("open_voltage", "fan_sag_v_per_duty", "sag_v_per_duty")})
+    elif mode in ("battery", "both"):
         with (DIAG/"single-corner-model-20261130/runs.csv").open(encoding="utf-8-sig") as stream:
             names = sorted(r["run"] for r in csv.DictReader(stream) if r["role"] == "fit")
         donor = str(power_rng.choice(names))

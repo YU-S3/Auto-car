@@ -1,0 +1,79 @@
+{
+  "wheel_counts": [
+    110304,
+    104696
+  ],
+  "wheel_revs": [
+    27.56221889055472,
+    24.87431693989071
+  ],
+  "wheel_distance_m": [
+    2.0558798373888,
+    1.94776860953056
+  ],
+  "odo_mean_m": 2.00182422345968,
+  "s3_v": 8.56,
+  "range_v": [
+    7.27,
+    8.65
+  ],
+  "v20_min_v": 7.35,
+  "min_v_first_interval_s": [
+    1.34,
+    1.36
+  ],
+  "first_below_7p50_interval_s": [
+    1.14,
+    1.16
+  ],
+  "wheel_rps_peaks": [
+    53.573,
+    49.996
+  ],
+  "peak_wheel_equiv_mps": 3.1424257586179674,
+  "peak_board_estimate_mps": 2.8616428523547226,
+  "peak_estimate_s": 1.04,
+  "peak_target_mps": 1.5,
+  "wheel_rps_at_cut": [
+    7.204,
+    19.47
+  ],
+  "speed_at_cut_estimate_mps": 0.9388490152919693,
+  "brake_distance_m": 1.385,
+  "brake_start_interval_s": [
+    1.12,
+    1.14
+  ],
+  "brake_start_interp_s": 1.1357142857142857,
+  "brake_entry_board_estimate_mps": 2.537,
+  "brake_first100_end_estimate_mps": 1.517441922015567,
+  "brake_first100_mean_est_decel_mps2": 10.195580779844327,
+  "brake_sample_est_decel_fit_mps2": 15.306811962844113,
+  "accel_0p48_0p68_est_fit_mps2": 10.543012647302792,
+  "left_pwm_pct": [
+    -56.1,
+    85.0
+  ],
+  "right_pwm_pct": [
+    -72.10000000000001,
+    85.0
+  ],
+  "powered_trace_samples": 57,
+  "either_wheel_at_cap_samples": 23,
+  "negative_pwm_samples": 18,
+  "either_wheel_negative_feedback_samples": 4,
+  "first_negative_pwm_s": 1.18,
+  "first_wheel_pwm_sample_s": 0.46,
+  "spinup_s3_to_cut_s": 1.582,
+  "heading_range_deg": [
+    -4.229,
+    15.981
+  ],
+  "heading_at_cut_deg": 15.981,
+  "gyro_at_cut_dps": 239.78,
+  "filtered_gyro_at_cut_dps": 272.51,
+  "miss_at_s3": 169,
+  "miss_at_cut": 169,
+  "max_tick_gap_at_s3_ms": 25,
+  "max_tick_gap_at_cut_ms": 25
+}

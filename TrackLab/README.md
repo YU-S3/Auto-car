@@ -2,6 +2,17 @@
 
 在电脑上编译所选 MyGo 版本的 C 代码，从虚拟上电、S3 起步一直跑到停车。固件读取模拟相机、编码器、陀螺仪和电压，输出左右轮和风扇 PWM。动力模型据此推进下一毫秒的车身位置。地图单独评判车辆实际走过哪些路标、转对几个弯、是否回到起点。
 
+## 蓝底实车校准模型（2026-12-04）
+
+在仓库根目录运行以下命令，可用当前 MyGo 的照片路线比较同五种子的结果。第一条使用蓝底模型、实拍光照和支架扰动，第二条再加入按新模型重算的 35% 风机直道残差。50% 及以上负压使用第一条的残差设置。原模型仍是默认值，历史校验继续用原来的 `--check`。
+
+```sh
+python TrackLab/run.py --model TrackLab/models/blue-track-20261204.json --straight-disturbance none
+python TrackLab/run.py --model TrackLab/models/blue-track-20261204.json --straight-disturbance matched
+```
+
+[四项验收、原始输入和复现步骤](diagnostics/blue-track-20261204/result.md)
+
 ## 换一台电脑运行
 
 需要 Git、Python 3.12 和能在终端执行 `gcc --version` 的 GCC。Windows 使用 64 位 MinGW-w64 GCC，Ubuntu 使用系统 GCC。Python 依赖已固定版本。下面的命令在仓库根目录执行。

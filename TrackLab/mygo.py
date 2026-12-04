@@ -71,7 +71,7 @@ def sources(tmp, project):
 
 
 def build(tmp, tree, enabled, guard, high_speed=False, numbered_course=False, photo_route=False,
-          match_legacy_imu=False, continuous=False):
+          match_legacy_imu=False, continuous=False, extra_defines=()):
     exe = tmp / f"mygo-{enabled}-{int(high_speed)}.exe"
     header = (tree/"board/board.h").read_text(encoding="utf-8")
     paired = bool(re.search(r"board_camera_take\([^;]*\bhas_next\b", header))
@@ -88,7 +88,11 @@ def build(tmp, tree, enabled, guard, high_speed=False, numbered_course=False, ph
     photo_only = staged and not control_file(tree,"numbered_course.c").exists()
     # Match the SDK's standard NULL definition and expose the POSIX host clock.
     host_headers = [] if os.name == "nt" else ["-D_POSIX_C_SOURCE=200809L", "-include", "stddef.h"]
-    subprocess.run(["gcc","-std=c11",*host_headers,"-O2","-Wall","-Wextra","-Werror",f"-DMYGO_ENABLE_DRIVE={enabled}",
+    # Some firmware revisions pass integer IMU samples to fabsf. Keep the
+    # host warning visible without modifying the actual control expression.
+    subprocess.run(["gcc","-std=c11",*host_headers,"-O2","-Wall","-Wextra","-Werror",
+                    "-Wno-error=absolute-value",f"-DMYGO_ENABLE_DRIVE={enabled}",
+                    *("-D"+flag for flag in extra_defines),
                     *(["-DMYGO_HIGH_SPEED_MODE=1"] if high_speed else []),
                     *(["-DMYGO_NUMBERED_COURSE=1"] if numbered_course and not photo_only else []),
                     *(["-DMYGO_ROUTE_PLAN_MODE=1"] if photo_route and not photo_only else []),

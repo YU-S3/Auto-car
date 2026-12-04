@@ -1,0 +1,677 @@
+[
+  {
+    "tau": 0.01,
+    "delay": 2.0,
+    "eta": 1.788780235112827,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 18,
+    "window_points": 30,
+    "cap_all": 30,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.824307596816368,
+    "freq_hz": 16.666666666666668,
+    "band_fraction": 0.9397518755816933,
+    "heading_deg": [
+      -5.33,
+      15.197000000000001
+    ],
+    "min_v": 7.34,
+    "fault": 0,
+    "samples": 81,
+    "true_ground_peak_mps": 2.9635440867143106
+  },
+  {
+    "tau": 0.01,
+    "delay": 6.0,
+    "eta": 1.788780235112827,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 26,
+    "window_points": 30,
+    "cap_all": 27,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.0607332312525997,
+    "freq_hz": 13.333333333333334,
+    "band_fraction": 0.3644194058118404,
+    "heading_deg": [
+      -17.222,
+      21.019000000000002
+    ],
+    "min_v": 7.34,
+    "fault": 8,
+    "samples": 61,
+    "true_ground_peak_mps": 3.1823101464881978
+  },
+  {
+    "tau": 0.01,
+    "delay": 10.0,
+    "eta": 1.788780235112827,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 2,
+    "window_points": 4,
+    "cap_all": 2,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.4700562399612505,
+    "freq_hz": 12.5,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -20.387,
+      6.16
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 32,
+    "true_ground_peak_mps": 1.9927791417689176
+  },
+  {
+    "tau": 0.025,
+    "delay": 6.0,
+    "eta": 3.586317989939887,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 5,
+    "window_points": 7,
+    "cap_all": 5,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.3812211754207797,
+    "freq_hz": 14.285714285714285,
+    "band_fraction": 0.5999540346367346,
+    "heading_deg": [
+      -17.731,
+      20.741
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 35,
+    "true_ground_peak_mps": 1.9791057656614959
+  },
+  {
+    "tau": 0.025,
+    "delay": 10.0,
+    "eta": 3.586317989939887,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 1,
+    "window_points": 3,
+    "cap_all": 1,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 1.8476775234798828,
+    "freq_hz": 16.666666666666668,
+    "band_fraction": 1.0,
+    "heading_deg": [
+      -4.815,
+      20.409
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 31,
+    "true_ground_peak_mps": 1.5285564883245375
+  },
+  {
+    "tau": 0.04,
+    "delay": 2.0,
+    "eta": 5.547977656645009,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 4,
+    "window_points": 6,
+    "cap_all": 4,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.8119145598197925,
+    "freq_hz": 16.666666666666668,
+    "band_fraction": 0.523374307780793,
+    "heading_deg": [
+      -15.782,
+      20.607
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 34,
+    "true_ground_peak_mps": 2.2809121899062936
+  },
+  {
+    "tau": 0.04,
+    "delay": 10.0,
+    "eta": 5.547977656645009,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 2,
+    "window_points": 4,
+    "cap_all": 2,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 1.7029010477032533,
+    "freq_hz": 12.5,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -5.553,
+      25.112000000000002
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 32,
+    "true_ground_peak_mps": 1.4100083744986305
+  },
+  {
+    "tau": 0.01,
+    "delay": 2.0,
+    "eta": 1.788780235112827,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 21,
+    "window_points": 30,
+    "cap_all": 36,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.9484512660942577,
+    "freq_hz": 18.333333333333336,
+    "band_fraction": 0.8937979725449152,
+    "heading_deg": [
+      -8.708,
+      13.316
+    ],
+    "min_v": 7.34,
+    "fault": 0,
+    "samples": 80,
+    "true_ground_peak_mps": 3.1019965708048898
+  },
+  {
+    "tau": 0.01,
+    "delay": 6.0,
+    "eta": 1.788780235112827,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 24,
+    "window_points": 30,
+    "cap_all": 24,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.1405772284982403,
+    "freq_hz": 15.0,
+    "band_fraction": 0.5960766910704373,
+    "heading_deg": [
+      -13.935,
+      21.149
+    ],
+    "min_v": 7.34,
+    "fault": 8,
+    "samples": 58,
+    "true_ground_peak_mps": 3.229534693242139
+  },
+  {
+    "tau": 0.025,
+    "delay": 2.0,
+    "eta": 3.586317989939887,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 25,
+    "window_points": 30,
+    "cap_all": 28,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.056531695594882,
+    "freq_hz": 11.666666666666668,
+    "band_fraction": 0.05431749383172405,
+    "heading_deg": [
+      -20.622,
+      16.818
+    ],
+    "min_v": 7.34,
+    "fault": 8,
+    "samples": 62,
+    "true_ground_peak_mps": 3.1848279658003467
+  },
+  {
+    "tau": 0.025,
+    "delay": 6.0,
+    "eta": 3.586317989939887,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 3,
+    "window_points": 4,
+    "cap_all": 3,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.084103524579033,
+    "freq_hz": 12.5,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -20.03,
+      5.402
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 32,
+    "true_ground_peak_mps": 1.7177344424814767
+  },
+  {
+    "tau": 0.025,
+    "delay": 10.0,
+    "eta": 3.586317989939887,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 1,
+    "window_points": 2,
+    "cap_all": 1,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 1.8872761445625859,
+    "freq_hz": 25.0,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -2.297,
+      20.073
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 30,
+    "true_ground_peak_mps": 1.563109118124711
+  },
+  {
+    "tau": 0.04,
+    "delay": 6.0,
+    "eta": 5.547977656645009,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 3,
+    "window_points": 5,
+    "cap_all": 3,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 1.9183411568582733,
+    "freq_hz": 10.0,
+    "band_fraction": 0.45574979057139264,
+    "heading_deg": [
+      -20.878,
+      7.67
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 33,
+    "true_ground_peak_mps": 1.583885076560518
+  },
+  {
+    "tau": 0.04,
+    "delay": 10.0,
+    "eta": 5.547977656645009,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 2,
+    "window_points": 3,
+    "cap_all": 2,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 1.9312850419552723,
+    "freq_hz": 16.666666666666668,
+    "band_fraction": 1.0,
+    "heading_deg": [
+      -6.821,
+      22.490000000000002
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 31,
+    "true_ground_peak_mps": 1.5422321692508003
+  },
+  {
+    "tau": 0.01,
+    "delay": 2.0,
+    "eta": 1.788780235112827,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 24,
+    "window_points": 30,
+    "cap_all": 30,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.04888323298354,
+    "freq_hz": 18.333333333333336,
+    "band_fraction": 0.8601840203151541,
+    "heading_deg": [
+      -16.948,
+      15.219000000000001
+    ],
+    "min_v": 7.34,
+    "fault": 0,
+    "samples": 78,
+    "true_ground_peak_mps": 3.1820574843094085
+  },
+  {
+    "tau": 0.01,
+    "delay": 10.0,
+    "eta": 1.788780235112827,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 24,
+    "window_points": 30,
+    "cap_all": 26,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.0270828513553965,
+    "freq_hz": 11.666666666666668,
+    "band_fraction": 0.09947947829021259,
+    "heading_deg": [
+      -15.754,
+      22.178
+    ],
+    "min_v": 7.34,
+    "fault": 8,
+    "samples": 62,
+    "true_ground_peak_mps": 3.1523026934085925
+  },
+  {
+    "tau": 0.025,
+    "delay": 2.0,
+    "eta": 3.586317989939887,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 19,
+    "window_points": 22,
+    "cap_all": 19,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.102061778930126,
+    "freq_hz": 13.636363636363637,
+    "band_fraction": 0.028895750984899937,
+    "heading_deg": [
+      -14.992,
+      20.080000000000002
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 50,
+    "true_ground_peak_mps": 3.185315055758369
+  },
+  {
+    "tau": 0.025,
+    "delay": 6.0,
+    "eta": 3.586317989939887,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 2,
+    "window_points": 3,
+    "cap_all": 2,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.315625699189524,
+    "freq_hz": 16.666666666666668,
+    "band_fraction": 1.0,
+    "heading_deg": [
+      -21.037,
+      5.873
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 31,
+    "true_ground_peak_mps": 1.875004865772604
+  },
+  {
+    "tau": 0.04,
+    "delay": 2.0,
+    "eta": 5.547977656645009,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 6,
+    "window_points": 8,
+    "cap_all": 6,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.528024886693359,
+    "freq_hz": 12.5,
+    "band_fraction": 0.19438791035097303,
+    "heading_deg": [
+      -15.136000000000001,
+      20.039
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 36,
+    "true_ground_peak_mps": 2.1084589199266968
+  },
+  {
+    "tau": 0.04,
+    "delay": 6.0,
+    "eta": 5.547977656645009,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 3,
+    "window_points": 4,
+    "cap_all": 3,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.2229403347043912,
+    "freq_hz": 25.0,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -21.837,
+      13.631
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 32,
+    "true_ground_peak_mps": 1.7684620375133882
+  },
+  {
+    "tau": 0.04,
+    "delay": 10.0,
+    "eta": 5.547977656645009,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 0,
+    "window_points": 2,
+    "cap_all": 0,
+    "peak_pwm": 77.80000000000001,
+    "peak_board_mps": 1.95587328762242,
+    "freq_hz": 25.0,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -4.372,
+      23.135
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 30,
+    "true_ground_peak_mps": 1.5674770981562771
+  },
+  {
+    "tau": 0.01,
+    "delay": 6.0,
+    "eta": 1.788780235112827,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 23,
+    "window_points": 30,
+    "cap_all": 31,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.949479782943661,
+    "freq_hz": 13.333333333333334,
+    "band_fraction": 0.14967142224924335,
+    "heading_deg": [
+      -16.608,
+      14.338000000000001
+    ],
+    "min_v": 7.34,
+    "fault": 0,
+    "samples": 76,
+    "true_ground_peak_mps": 3.108305190048874
+  },
+  {
+    "tau": 0.01,
+    "delay": 10.0,
+    "eta": 1.788780235112827,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 26,
+    "window_points": 30,
+    "cap_all": 26,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.101753076115622,
+    "freq_hz": 11.666666666666668,
+    "band_fraction": 0.08900610568960468,
+    "heading_deg": [
+      -17.244,
+      20.776
+    ],
+    "min_v": 7.34,
+    "fault": 8,
+    "samples": 59,
+    "true_ground_peak_mps": 3.2257456332300407
+  },
+  {
+    "tau": 0.025,
+    "delay": 2.0,
+    "eta": 3.586317989939887,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 5,
+    "window_points": 9,
+    "cap_all": 5,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 3.027407555996376,
+    "freq_hz": 16.666666666666664,
+    "band_fraction": 0.5729344858315664,
+    "heading_deg": [
+      -12.888,
+      20.343
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 37,
+    "true_ground_peak_mps": 2.665728917162882
+  },
+  {
+    "tau": 0.025,
+    "delay": 10.0,
+    "eta": 3.586317989939887,
+    "motor_method": "trace_fit",
+    "motor_tau": [
+      0.07582917521251743,
+      0.07688868810769996
+    ],
+    "cap_560_1140": 3,
+    "window_points": 4,
+    "cap_all": 3,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 1.6389712554399443,
+    "freq_hz": 12.5,
+    "band_fraction": 0.0,
+    "heading_deg": [
+      -2.622,
+      21.484
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 32,
+    "true_ground_peak_mps": 1.3896201432426643
+  },
+  {
+    "tau": 0.04,
+    "delay": 2.0,
+    "eta": 5.547977656645009,
+    "motor_method": "spectral_median",
+    "motor_tau": [
+      0.052166114172397526,
+      0.05351605658577424
+    ],
+    "cap_560_1140": 5,
+    "window_points": 6,
+    "cap_all": 5,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.5259646351169986,
+    "freq_hz": 8.333333333333334,
+    "band_fraction": 0.3885900670587073,
+    "heading_deg": [
+      -20.549,
+      11.620000000000001
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 34,
+    "true_ground_peak_mps": 2.0823125552942354
+  },
+  {
+    "tau": 0.04,
+    "delay": 6.0,
+    "eta": 5.547977656645009,
+    "motor_method": "spectral_old",
+    "motor_tau": [
+      0.03951240678447302,
+      0.035548807312354734
+    ],
+    "cap_560_1140": 2,
+    "window_points": 3,
+    "cap_all": 2,
+    "peak_pwm": 85.0,
+    "peak_board_mps": 2.3669195648993395,
+    "freq_hz": 16.666666666666668,
+    "band_fraction": 1.0,
+    "heading_deg": [
+      -22.713,
+      8.734
+    ],
+    "min_v": 7.76,
+    "fault": 8,
+    "samples": 31,
+    "true_ground_peak_mps": 1.8875399717552177
+  }
+]
