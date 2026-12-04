@@ -1,5 +1,0 @@
-Traceback (most recent call last):
-  File "C:\Users\LOCAL_USER\AppData\Local\Temp\wenjie-tas-host-build\fan-input-state.py", line 6, in <module>
-    opened=bool(m.start()); assert opened
-                                   ^^^^^^
-AssertionError

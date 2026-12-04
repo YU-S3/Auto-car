@@ -1,3 +1,0 @@
-field=1 valid=0 near=48 far=48 support=18 threshold=160 icon=0 component=0 history_recover=0 upper=0  row12= row16= row20=51, row24=52, row28=52, row32=53, row36=53, row40=54, row44=55, row48=56, row52=56, row56=57, row60=57,
-pair=0 valid=0
-field=2 valid=0 near=48 far=48 support=18 threshold=160 icon=0 component=0 history_recover=0 upper=0  row12= row16= row20=51, row24=52, row28=52, row32=53, row36=53, row40=54, row44=55, row48=56, row52=56, row56=56, row60=57,

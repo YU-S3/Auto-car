@@ -1,5 +1,0 @@
-first relief 560 ms, heading -2.10 deg
-690 ms commands L/R 10.20/29.80 rps, mean 20.00
-lowest commanded mean 20.00 rps; original heading trace still trips protection
-weak left: peak straight yaw 15.60 deg, relief 125 ms, restored 1, entry heading -4.17, phase 5 fault 0
-weak right: peak straight yaw 13.86 deg, relief 130 ms, restored 1, entry heading 3.77, phase 5 fault 0

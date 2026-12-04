@@ -7,15 +7,25 @@
 #ifndef MYGO_OUTER_LAP_PARAMS_H
 #define MYGO_OUTER_LAP_PARAMS_H
 
+#include "course_dynamics.h"
+
 /* ==================== 高低速模式编译开关 ==================== */
 #ifndef MYGO_HIGH_SPEED_MODE
-#define MYGO_HIGH_SPEED_MODE 0
+#define MYGO_HIGH_SPEED_MODE MYGO_ENABLE_SURVEY_SPRINT
 #endif
+
+_Static_assert(!MYGO_ENABLE_SURVEY_SPRINT || MYGO_HIGH_SPEED_MODE,
+               "The surveyed sprint requires MYGO_HIGH_SPEED_MODE=1");
 
 #if MYGO_HIGH_SPEED_MODE
 enum {
+#if MYGO_ENABLE_SURVEY_SPRINT
+    MYGO_DEFAULT_STRAIGHT_MRPS = 72000,
+    MYGO_DEFAULT_MAX_WHEEL_MRPS = 80000,
+#else
     MYGO_DEFAULT_STRAIGHT_MRPS = 40000,   /* 高速档默认巡航轮速 (40.0 圈/秒，实际受视距与倍率约束) */
     MYGO_DEFAULT_MAX_WHEEL_MRPS = 48000,  /* 高速档单轮目标轮速上限 (48.0 圈/秒) */
+#endif
     MYGO_DEFAULT_APPROACH_MRPS = 14000,   /* 高速档入弯逼近参考轮速 (14.0 圈/秒) */
     MYGO_DEFAULT_GAP_MRPS = 10000,        /* 高速档缺线降速参考 (10.0 圈/秒) */
     MYGO_DEFAULT_TURN_BASE_MRPS = 12000,  /* 高速档弯道基准轮速 (12.0 圈/秒) */

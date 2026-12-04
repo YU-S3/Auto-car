@@ -1,4 +1,0 @@
-real calls 41-72; 2 rev/s odometry input: first approach call 69, zero faults
-real calls 41-72; 5 rev/s odometry input: first approach call 69, zero faults
-real calls 41-72; 8 rev/s odometry input: first approach call 69, zero faults
-PASS: original stop image confirms only with a recent strong first elbow; eight negative cases, four-field stop and cruise recovery

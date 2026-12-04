@@ -1,6 +1,0 @@
-stm,speed_l_mrps,speed_r_mrps,duty_l_permille,duty_r_permille,goal_l_mrps,goal_r_mrps,battery_cv,fan_permille,phase,fault,misses,support,near_x,far_x,balance_l_permille,assist_mask,yaw_cdps,yaw_goal_cdps
-302458072,0,-2,0,0,0,0,805,97,1,0,0,61,41,42,0,0,4,1213
-309132416,-2,2,0,0,0,0,772,202,1,0,0,61,41,41,0,0,-14,1939
-316215893,-2,3,0,0,0,0,740,314,1,0,0,61,41,41,0,0,23,1999
-322961861,6814,7554,141,150,7121,7871,723,350,1,0,0,61,41,41,0,0,-458,2019
-328963039,9843,10175,102,116,7050,7748,728,350,1,0,0,61,39,40,0,0,3148,2405

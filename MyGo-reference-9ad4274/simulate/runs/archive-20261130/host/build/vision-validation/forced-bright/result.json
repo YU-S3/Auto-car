@@ -1,3 +1,0 @@
-{"frame_id":88,"timestamp_ms":1795500985199,"timestamp_source":"pc_replay_utc","requested_polarity":"bright","width":188,"height":120,"methods":[
-{"method":"otsu","polarity":"bright","image_valid":true,"path_valid":false,"status":"no_near_anchor","confidence":0.00000,"elapsed_ms":0.067900,"threshold":12,"local_radius":14,"local_offset":2,"gray_min":7,"gray_max":27,"p01":9,"p99":26,"foreground_fraction":0.96086,"measured_scans":0,"missing_scans":0,"near":null,"mid":null,"far":null,"lateral_px":null,"lookahead_px":null,"heading_deg":null,"curvature_per_px":null,"spans_y_left_right":[],"side_exit":null}
-]}

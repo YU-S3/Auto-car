@@ -1,2 +1,0 @@
-exit 2000 ms, heading 89.95 deg, records 277
-PASS: camera absent, held-on-boot ignored, deliberate S3, fan lead, odometry, yaw, 2s exit, coast, voltage/IMU/key/deadline/fan faults

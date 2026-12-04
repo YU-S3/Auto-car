@@ -1,2 +1,0 @@
-PASS four left corners, nonterminal diodes, far-edge width, rolling exit and finish: first=39899 return=90665 stop=407360 counts
-PASS: boot key, straight-through branch, steering sign, camera loss, voltage, wrong turn distance and load limits

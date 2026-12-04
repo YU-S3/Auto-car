@@ -1,7 +1,0 @@
-PASS: rolling compensation on both corner wheels; missed field and blocked wheels
-PASS: pre-turn rolling history retains chronological samples after wrap and freezes at pivot
-PASS: stationary-only gyro bias calibration, clock wrap, missed slots do not cause duplicate wheel samples
-PASS: no fixed-duty pulse with simulated wheels tracking the requested speed
-PASS: fan ramp alone for 450 ms, full command 35%, active compare 1093/3125
-PASS: moving under target after launch reaches 750/1000, both TOM compares 2343/3125; load release reduces torque and stop cuts all outputs
-PASS: forward-only rolling corner, camera expiry, key stop, voltage and fan signal faults

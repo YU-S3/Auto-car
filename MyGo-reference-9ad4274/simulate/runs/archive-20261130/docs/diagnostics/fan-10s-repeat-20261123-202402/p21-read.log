@@ -1,5 +1,0 @@
-space 0 Code and Data
-CHIPID 0x5476852 CPU states [1, 1]
-samples 160 duration_s 4.0099
-mode {16} fan latch/pad {(0, 0)} P4 latch/pad {(0, 0)}
-AN11 count/min/median/max 160 8.244 8.4567 8.5808 below 7.2 0

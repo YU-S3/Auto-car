@@ -1,5 +1,0 @@
-PASS: electrically verified fan admits full reference immediately; straight test mean 48% for 353 ms in host timing
-PASS: moving under target after launch reaches 750/1000, both TOM compares 2343/3125; load release reduces torque and stop cuts all outputs
-PASS: reversal has one zero update followed by the full turn target; encoder distance and elbow recognition end 48% test
-PASS: rollover, fan-only lead, stuck fan signal blocks wheels, camera loss, expiry/key/low voltage/parking
-PASS: boot key, first branch, steering sign, calibrated approach, gyro and line reacquisition, diode stop, stop key, camera loss, voltage, unequal loaded wheel speeds

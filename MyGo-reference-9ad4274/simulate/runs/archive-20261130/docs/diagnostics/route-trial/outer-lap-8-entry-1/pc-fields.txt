@@ -1,3 +1,0 @@
-branch: 7 original DMA fields passed
-turn: 5 original DMA fields passed
-diode: 6 original DMA fields passed
