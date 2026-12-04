@@ -1,0 +1,62 @@
+[
+  {
+    "weak": 0,
+    "cross": 0,
+    "pulses": 500,
+    "max_high_ticks": 8045,
+    "high_ok": 500,
+    "left_edges": 0,
+    "right_edges": 0,
+    "min_adc": 843,
+    "reason": 0,
+    "final_input": 0,
+    "pin": "P11.10",
+    "supply_lower_V": 7.473,
+    "gpt_before": [
+      32768,
+      32768
+    ],
+    "gpt_after": [
+      32768,
+      32768
+    ],
+    "gpt_settled": [
+      32768,
+      32768
+    ],
+    "signed_counts": [
+      0,
+      0
+    ]
+  },
+  {
+    "weak": 0,
+    "cross": 0,
+    "pulses": 500,
+    "max_high_ticks": 8044,
+    "high_ok": 500,
+    "left_edges": 139,
+    "right_edges": 0,
+    "min_adc": 838,
+    "reason": 0,
+    "final_input": 0,
+    "pin": "P11.11",
+    "supply_lower_V": 7.428,
+    "gpt_before": [
+      32768,
+      32768
+    ],
+    "gpt_after": [
+      32757,
+      32768
+    ],
+    "gpt_settled": [
+      32758,
+      32768
+    ],
+    "signed_counts": [
+      -10,
+      0
+    ]
+  }
+]

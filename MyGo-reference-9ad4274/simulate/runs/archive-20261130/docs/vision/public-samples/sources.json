@@ -1,0 +1,68 @@
+{
+  "campus": {
+    "file": "campus.png", "kind": "competition_photo", "credit": "卓晴，校赛电路复杂成这样了！",
+    "page": "https://www.eet-china.com/mp/a494534.html",
+    "asset": "https://static.mianbaoban-assets.eet-china.com/xinyu-images/MBXY-CR-96be73ecbbff1cb1e3687b74c21f0ad4.png",
+    "sha256": "8af818ebafd3e2bed585daa639f3ab6831cef176ff155ddeff46f3699a0b051c"
+  },
+  "series": {
+    "file": "series.png", "kind": "circuit_drawing", "credit": "卓晴，第21届智能车竞赛疯狂电路组比赛赛道制作说明与计分标准",
+    "page": "https://www.eepw.com.cn/article/202608/482736.htm",
+    "asset": "https://editerupload.eepw.com.cn/202608/1785824130249277.png",
+    "sha256": "6f13ba651df52ddc610423d1eda11b152434e96e46fc72e715c4519d1fd9748a"
+  },
+  "parallel": {
+    "file": "parallel.png", "kind": "circuit_drawing", "credit": "卓晴，同篇赛道制作说明，科目二",
+    "page": "https://www.eepw.com.cn/article/202608/482736.htm",
+    "asset": "https://editerupload.eepw.com.cn/202608/1785824142375596.png",
+    "sha256": "c649c40aa59c04486ec022ce0f78cf602406abbd8da1e0b192271d1c3bd9c249"
+  },
+  "qualifier": {
+    "file": "qualifier.png", "kind": "dimensioned_drawing", "credit": "第二十一届全国大学生智能车竞赛分赛区比赛赛道设计以及说明，预赛图",
+    "page": "https://www.eet-china.com/mp/a514389.html",
+    "asset": "https://static.mianbaoban-assets.eet-china.com/xinyu-images/MBXY-CR-aaa7ba58a0a88aa68be13cec6ed3cee6.png",
+    "sha256": "8585d7201399ed928d33666b383abe7e4244c135a876351ff2ae28d7dd9adcf0"
+  },
+  "final": {
+    "file": "final.png", "kind": "dimensioned_drawing", "credit": "第二十一届全国大学生智能车竞赛分赛区比赛赛道设计以及说明，决赛图",
+    "page": "https://www.eet-china.com/mp/a514389.html",
+    "asset": "https://static.mianbaoban-assets.eet-china.com/xinyu-images/MBXY-CR-47fce7e5b0180f34a2c31ab97410eb74.png",
+    "sha256": "e9420d48aa3d0941be3584db83b7716bd2d07848e13c0c357fd779da40f654e0"
+  },
+  "esp-left": {
+    "file":"session_127_frame_00231.jpg","kind":"external_vehicle","credit":"pdDuduzin, ESP32-CAM Autonomous Line-Following Car Dataset","license":"CC BY 4.0","license_url":"https://creativecommons.org/licenses/by/4.0/",
+    "page":"https://huggingface.co/datasets/pdDuduzin/ESP32-CAM_Autonomous_Line-Following_Car_Dataset",
+    "asset":"https://huggingface.co/datasets/pdDuduzin/ESP32-CAM_Autonomous_Line-Following_Car_Dataset/resolve/8935be52fc076114f6a1e215b2535e4a2e24710a/session_127/frame_00231.jpg",
+    "sha256":"336d427d91ee03ae689be07b90ad2e212b16f3c7ecd351897bf78bf7392a605d"
+  },
+  "esp-right": {
+    "file":"session_154_frame_00940.jpg","kind":"external_vehicle","credit":"pdDuduzin, ESP32-CAM Autonomous Line-Following Car Dataset","license":"CC BY 4.0","license_url":"https://creativecommons.org/licenses/by/4.0/",
+    "page":"https://huggingface.co/datasets/pdDuduzin/ESP32-CAM_Autonomous_Line-Following_Car_Dataset",
+    "asset":"https://huggingface.co/datasets/pdDuduzin/ESP32-CAM_Autonomous_Line-Following_Car_Dataset/resolve/8935be52fc076114f6a1e215b2535e4a2e24710a/session_154/frame_00940.jpg",
+    "sha256":"5d6e0e962086803392ce2fbe0def4c39ef2c3851f0b5415a9a78f80d3ec75147"
+  },
+  "esp-cross": {
+    "file":"session_154_frame_00255.jpg","kind":"external_vehicle","credit":"pdDuduzin, ESP32-CAM Autonomous Line-Following Car Dataset","license":"CC BY 4.0","license_url":"https://creativecommons.org/licenses/by/4.0/",
+    "page":"https://huggingface.co/datasets/pdDuduzin/ESP32-CAM_Autonomous_Line-Following_Car_Dataset",
+    "asset":"https://huggingface.co/datasets/pdDuduzin/ESP32-CAM_Autonomous_Line-Following_Car_Dataset/resolve/8935be52fc076114f6a1e215b2535e4a2e24710a/session_154/frame_00255.jpg",
+    "sha256":"50d003078027380d28f95ff5978f39826d1a325e6cd48973184b4bb2a9ba6721"
+  },
+  "cross": {
+    "file": "cross_1634_gray.bin", "kind": "external_vehicle", "credit": "Start66613/tc264-smartcar-2026",
+    "page": "https://github.com/Start66613/tc264-smartcar-2026/tree/385ee662ce5a99549a3ab3faf323c11f4e521eed/data",
+    "asset": "https://api.github.com/repos/Start66613/tc264-smartcar-2026/contents/data/cross_1634_gray.bin?ref=385ee662ce5a99549a3ab3faf323c11f4e521eed",
+    "sha256": "54ba0e844963165cebdaacc3cc2d9ce93658192684b30bcc99ae306e0fea1253"
+  },
+  "junction": {
+    "file": "junction_1824_gray.bin", "kind": "external_vehicle", "credit": "Start66613/tc264-smartcar-2026",
+    "page": "https://github.com/Start66613/tc264-smartcar-2026/tree/385ee662ce5a99549a3ab3faf323c11f4e521eed/data",
+    "asset": "https://api.github.com/repos/Start66613/tc264-smartcar-2026/contents/data/junction_1824_gray.bin?ref=385ee662ce5a99549a3ab3faf323c11f4e521eed",
+    "sha256": "93f5053285d30afd5da075f1ac6c01ef1ea15a5191d7a20a6b2ac9678c96273b"
+  },
+  "blind": {
+    "file": "run5_blind_frame_auto.bin", "kind": "external_vehicle", "credit": "Start66613/tc264-smartcar-2026",
+    "page": "https://github.com/Start66613/tc264-smartcar-2026/tree/385ee662ce5a99549a3ab3faf323c11f4e521eed/data",
+    "asset": "https://api.github.com/repos/Start66613/tc264-smartcar-2026/contents/data/run5_blind_frame_auto.bin?ref=385ee662ce5a99549a3ab3faf323c11f4e521eed",
+    "sha256": "0cef4e30189dfddb88ac92d3e0ccec7a0201f1ab028655095b84da300f7b0b88"
+  }
+}

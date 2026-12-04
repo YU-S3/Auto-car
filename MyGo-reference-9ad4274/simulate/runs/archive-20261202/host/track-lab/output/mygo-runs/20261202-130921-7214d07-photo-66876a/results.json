@@ -1,0 +1,47 @@
+[
+  {
+    "seed": 1,
+    "gates": 0,
+    "turns": 0,
+    "fault": 4,
+    "passed": false,
+    "controller_corners": 0,
+    "drive_s": 1.054
+  },
+  {
+    "seed": 2,
+    "gates": 0,
+    "turns": 0,
+    "fault": 4,
+    "passed": false,
+    "controller_corners": 0,
+    "drive_s": 1.494
+  },
+  {
+    "seed": 3,
+    "gates": 1,
+    "turns": 1,
+    "fault": 13,
+    "passed": false,
+    "controller_corners": 0,
+    "drive_s": 2.04
+  },
+  {
+    "seed": 4,
+    "gates": 0,
+    "turns": 0,
+    "fault": 4,
+    "passed": false,
+    "controller_corners": 0,
+    "drive_s": 1.774
+  },
+  {
+    "seed": 5,
+    "gates": 2,
+    "turns": 0,
+    "fault": 4,
+    "passed": false,
+    "controller_corners": 1,
+    "drive_s": 3.434
+  }
+]

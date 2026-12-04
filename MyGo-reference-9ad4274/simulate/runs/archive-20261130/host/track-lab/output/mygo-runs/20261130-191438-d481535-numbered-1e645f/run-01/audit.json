@@ -1,0 +1,320 @@
+{
+  "gates": [
+    {
+      "marker": 1,
+      "t": 2.4066,
+      "lateral_m": 0.0267,
+      "heading": "W"
+    },
+    {
+      "marker": 2,
+      "t": 3.353,
+      "lateral_m": 0.0008,
+      "heading": "S"
+    },
+    {
+      "marker": 3,
+      "t": 4.4453,
+      "lateral_m": -0.0036,
+      "heading": "N"
+    },
+    {
+      "marker": 4,
+      "t": 4.6769,
+      "lateral_m": -0.0074,
+      "heading": "N"
+    },
+    {
+      "marker": 5,
+      "t": 5.2797,
+      "lateral_m": -0.02,
+      "heading": "E"
+    },
+    {
+      "marker": 6,
+      "t": 5.7126,
+      "lateral_m": -0.0092,
+      "heading": "N"
+    },
+    {
+      "marker": 7,
+      "t": 6.2723,
+      "lateral_m": 0.043,
+      "heading": "W"
+    },
+    {
+      "marker": 8,
+      "t": 6.978,
+      "lateral_m": -0.0079,
+      "heading": "S"
+    },
+    {
+      "marker": 9,
+      "t": 8.1283,
+      "lateral_m": -0.0081,
+      "heading": "N"
+    },
+    {
+      "marker": 10,
+      "t": 8.7296,
+      "lateral_m": -0.0166,
+      "heading": "E"
+    },
+    {
+      "marker": 11,
+      "t": 8.9574,
+      "lateral_m": 0.0054,
+      "heading": "S"
+    },
+    {
+      "marker": 12,
+      "t": 9.1946,
+      "lateral_m": 0.0029,
+      "heading": "S"
+    },
+    {
+      "marker": 13,
+      "t": 9.5915,
+      "lateral_m": -0.0306,
+      "heading": "E"
+    },
+    {
+      "marker": 14,
+      "t": 10.0143,
+      "lateral_m": -0.0117,
+      "heading": "N"
+    },
+    {
+      "marker": 15,
+      "t": 10.4276,
+      "lateral_m": -0.0131,
+      "heading": "E"
+    },
+    {
+      "marker": 16,
+      "t": 10.7947,
+      "lateral_m": -0.0074,
+      "heading": "N"
+    },
+    {
+      "marker": 17,
+      "t": 11.7859,
+      "lateral_m": 0.0152,
+      "heading": "S"
+    },
+    {
+      "marker": 18,
+      "t": 12.205,
+      "lateral_m": 0.0229,
+      "heading": "W"
+    },
+    {
+      "marker": 19,
+      "t": 12.6734,
+      "lateral_m": -0.0118,
+      "heading": "S"
+    },
+    {
+      "marker": 20,
+      "t": 13.1159,
+      "lateral_m": -0.0167,
+      "heading": "E"
+    },
+    {
+      "marker": 21,
+      "t": 13.7584,
+      "lateral_m": -0.0213,
+      "heading": "N"
+    },
+    {
+      "marker": 22,
+      "t": 14.0726,
+      "lateral_m": -0.0076,
+      "heading": "N"
+    },
+    {
+      "marker": 23,
+      "t": 15.1996,
+      "lateral_m": 0.0178,
+      "heading": "W"
+    },
+    {
+      "marker": 24,
+      "t": 15.6917,
+      "lateral_m": 0.03,
+      "heading": "W"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "direction": "L",
+      "t": 2.984,
+      "yaw_deg": 85.5,
+      "passed": true
+    },
+    {
+      "turn": 2,
+      "direction": "L",
+      "t": 3.84,
+      "yaw_deg": 77.1,
+      "passed": true
+    },
+    {
+      "turn": 3,
+      "direction": "L",
+      "t": 4.455,
+      "yaw_deg": 84.9,
+      "passed": true
+    },
+    {
+      "turn": 4,
+      "direction": "R",
+      "t": 5.04,
+      "yaw_deg": -94.2,
+      "passed": true
+    },
+    {
+      "turn": 5,
+      "direction": "L",
+      "t": 5.7,
+      "yaw_deg": 83.9,
+      "passed": true
+    },
+    {
+      "turn": 6,
+      "direction": "L",
+      "t": 5.985,
+      "yaw_deg": 93.1,
+      "passed": true
+    },
+    {
+      "turn": 7,
+      "direction": "L",
+      "t": 6.84,
+      "yaw_deg": 84.6,
+      "passed": true
+    },
+    {
+      "turn": 8,
+      "direction": "L",
+      "t": 7.41,
+      "yaw_deg": 78.2,
+      "passed": true
+    },
+    {
+      "turn": 9,
+      "direction": "L",
+      "t": 8.025,
+      "yaw_deg": 85.7,
+      "passed": true
+    },
+    {
+      "turn": 10,
+      "direction": "R",
+      "t": 8.505,
+      "yaw_deg": -94.7,
+      "passed": true
+    },
+    {
+      "turn": 11,
+      "direction": "R",
+      "t": 8.964,
+      "yaw_deg": -86.0,
+      "passed": true
+    },
+    {
+      "turn": 12,
+      "direction": "L",
+      "t": 9.51,
+      "yaw_deg": 74.0,
+      "passed": true
+    },
+    {
+      "turn": 13,
+      "direction": "L",
+      "t": 9.915,
+      "yaw_deg": 79.0,
+      "passed": true
+    },
+    {
+      "turn": 14,
+      "direction": "R",
+      "t": 10.365,
+      "yaw_deg": -84.7,
+      "passed": true
+    },
+    {
+      "turn": 15,
+      "direction": "L",
+      "t": 10.725,
+      "yaw_deg": 82.2,
+      "passed": true
+    },
+    {
+      "turn": 16,
+      "direction": "R",
+      "t": 11.115,
+      "yaw_deg": -89.0,
+      "passed": true
+    },
+    {
+      "turn": 17,
+      "direction": "R",
+      "t": 11.722,
+      "yaw_deg": -86.9,
+      "passed": true
+    },
+    {
+      "turn": 18,
+      "direction": "R",
+      "t": 12.09,
+      "yaw_deg": -76.5,
+      "passed": true
+    },
+    {
+      "turn": 19,
+      "direction": "L",
+      "t": 12.585,
+      "yaw_deg": 87.5,
+      "passed": true
+    },
+    {
+      "turn": 20,
+      "direction": "L",
+      "t": 13.005,
+      "yaw_deg": 76.5,
+      "passed": true
+    },
+    {
+      "turn": 21,
+      "direction": "L",
+      "t": 13.68,
+      "yaw_deg": 85.8,
+      "passed": true
+    },
+    {
+      "turn": 22,
+      "direction": "L",
+      "t": 14.55,
+      "yaw_deg": 88.4,
+      "passed": true
+    }
+  ],
+  "parked_at_start": true,
+  "straight_p95_error_m": 0.02773897587661045,
+  "straight_max_error_m": 0.033015873712884725,
+  "turn_mean_wheel_rps_median": 17.026753719295648,
+  "passed": true,
+  "driving_s": 14.648,
+  "phase_s": {
+    "straight": 3.266,
+    "approach": 4.21,
+    "turn": 5.068,
+    "return": 2.104
+  },
+  "peak_lateral_mps2": 12.878,
+  "peak_bend_offset_m": 0.0619,
+  "min_voltage": 7.379600000000001,
+  "ideal_fixed_path_floor_at_1g_s": 11.011
+}

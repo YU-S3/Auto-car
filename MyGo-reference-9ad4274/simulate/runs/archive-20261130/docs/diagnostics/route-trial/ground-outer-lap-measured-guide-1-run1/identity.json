@@ -1,0 +1,56 @@
+{
+  "time": "2026-11-27T15:44:42.777152+08:00",
+  "latched": [
+    1381254463,
+    680,
+    680,
+    3753117720,
+    6,
+    4
+  ],
+  "chip": "0x5476852",
+  "raw": {
+    "last-capture": [
+      "0x60004000",
+      48000,
+      "56b4441931450e783c722429856d048e78831a579efca9914022d09d284d54b1"
+    ],
+    "vsync": [
+      "0x60010100",
+      20,
+      "08ff0ab73ce4e175900b750b8ee88abc531870630f484a5e60dc88787b5f8109"
+    ],
+    "state": [
+      "0x7000c000",
+      256,
+      "5c375063f193b83b6c88519dd6aee348674d07b91571c36b621d8b5fad783487"
+    ],
+    "decision-ring": [
+      "0x7000c400",
+      512,
+      "a61e35ea44de8b9e5a16f81ac1b63c5be352f9e02e0ff2992482dec34f2bad72"
+    ],
+    "evidence-ring": [
+      "0x7000c600",
+      32,
+      "cb7aa18b8640cd60c6228274bd3fb6bb2b13473dac23a09611f77b3c41d91fac"
+    ],
+    "motion-ring": [
+      "0x70006000",
+      16128,
+      "47778eadb715b9b041bf0bfc46fb3ac699bca5eb7035dc19e47e9dcb4e075482"
+    ],
+    "icon-ring": [
+      "0x7000c800",
+      444,
+      "35680b82eccc5073b6bd425af7d73b474152582bb17f00173ecd1fc6ce837a9e"
+    ],
+    "last-frame": [
+      "0x70003000",
+      11520,
+      "f93f06f569aa4290fd4c103b25f2e1a26aabb5bb59fbb2994a1d0da02907b3ab"
+    ]
+  },
+  "s0": "0062edba8d733f0cda1abe2e17fcc100ffd8efc8377c57831367ed25d920a1dd",
+  "s7": "11f408065514f69ca3380d4231912feb79747f5574bb65222d17e6e588298e82"
+}

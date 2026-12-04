@@ -1,0 +1,7 @@
+wheel ramp 0.75 s: ref 327 mrps, left/right PWM 18/18 permille
+wheel ramp 1.50 s: ref 1050 mrps, left/right PWM 60/60 permille
+wheel ramp 2.25 s: ref 1770 mrps, left/right PWM 101/101 permille
+wheel ramp 3.00 s: ref 2100 mrps, left/right PWM 120/120 permille
+PASS: moving under target after launch reaches 500/1000 on both TOM compares; load release reduces torque and stop cuts all outputs
+PASS: rollover, fan-only lead, S-curve wheel request and duty slew, camera loss, expiry/key/low voltage/parking
+PASS: boot key, first branch, steering sign, calibrated approach, gyro and line reacquisition, diode stop, stop key, camera loss, voltage, unequal loaded wheel speeds

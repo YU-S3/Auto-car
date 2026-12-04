@@ -1,0 +1,49 @@
+{
+  "samples": 110,
+  "windows": {
+    "entry": {
+      "seconds": 0.4,
+      "rps": [
+        27.11678239605147,
+        26.403980026297877
+      ],
+      "mean_rps": 26.760381211174675,
+      "pwm_percent": [
+        24.758795365,
+        25.274158435
+      ]
+    },
+    "arc_to_trip": {
+      "seconds": 0.36996716,
+      "rps": [
+        35.33547009480755,
+        39.3715153955941
+      ],
+      "mean_rps": 37.353492745200825,
+      "pwm_percent": [
+        28.656940032190967,
+        34.180224861039015
+      ]
+    }
+  },
+  "min_straight_mean_goal_rps": 40.0,
+  "peak_straight_heading_deg": 5.638,
+  "turn_entry_heading": 1.307,
+  "trip_heading": 116.353,
+  "trip_yaw": 331.07,
+  "trip_goal_yaw": -140.0,
+  "coast_heading": 161.095,
+  "cut_V": 7.97,
+  "min_V": 7.87,
+  "pwm_peak_percent": [
+    32.9,
+    40.9
+  ],
+  "turn_counts_to_trip": [
+    53188,
+    62187
+  ],
+  "fault": 13,
+  "first_countersteer_deg": 55.432,
+  "countersteer_to_trip_ms": 159.95993999999996
+}

@@ -1,0 +1,753 @@
+{
+  "method": "Static vision_analyse(FIND_COMPONENT) on each of two lossless fields from the original closed-loop poses; no temporal history or actuation.",
+  "versions": [
+    "c0f6ec9",
+    "c4a7e76"
+  ],
+  "trajectories": {
+    "c0f6ec9": [
+      {
+        "ms": 34680,
+        "frame": 409,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 32,
+            "far": 32,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 31,
+            "far": 32,
+            "support": 61,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 32,
+            "far": 32,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 31,
+            "far": 32,
+            "support": 61,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 34765,
+        "frame": 410,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 28,
+            "far": 33,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 28,
+            "far": 33,
+            "support": 61,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 28,
+            "far": 33,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 28,
+            "far": 33,
+            "support": 61,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 34850,
+        "frame": 411,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 30,
+            "far": 32,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 30,
+            "far": 32,
+            "support": 60,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 30,
+            "far": 32,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 30,
+            "far": 32,
+            "support": 60,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 34935,
+        "frame": 412,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 31,
+            "far": 26,
+            "support": 50,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 31,
+            "far": 25,
+            "support": 49,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 31,
+            "far": 28,
+            "support": 50,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 31,
+            "far": 27,
+            "support": 49,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 35020,
+        "frame": 413,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 29,
+            "far": 21,
+            "support": 33,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 28,
+            "far": 21,
+            "support": 31,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 28,
+            "far": 22,
+            "support": 33,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 27,
+            "far": 23,
+            "support": 32,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 35105,
+        "frame": 414,
+        "closed_loop_valid": 4,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 18,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 18,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 10,
+            "far": 26,
+            "support": 42,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 9,
+            "far": 27,
+            "support": 42,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 35190,
+        "frame": 415,
+        "closed_loop_valid": 4,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 16,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 15,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 15,
+            "far": 30,
+            "support": 50,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 14,
+            "far": 31,
+            "support": 52,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 35275,
+        "frame": 416,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 12,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 13,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 40,
+            "far": 43,
+            "support": 58,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 40,
+            "far": 44,
+            "support": 60,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 35360,
+        "frame": 417,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 14,
+            "edge_proof": 0
+          },
+          {
+            "valid": 2,
+            "near": 46,
+            "far": 46,
+            "support": 43,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 42,
+            "far": 46,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 43,
+            "far": 46,
+            "support": 61,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 35445,
+        "frame": 418,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 17,
+            "far": 17,
+            "support": 16,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 17,
+            "far": 17,
+            "support": 15,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 45,
+            "far": 49,
+            "support": 61,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 45,
+            "far": 49,
+            "support": 61,
+            "edge_proof": 0
+          }
+        ]
+      }
+    ],
+    "c4a7e76": [
+      {
+        "ms": 25500,
+        "frame": 301,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 36,
+            "far": 36,
+            "support": 31,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 37,
+            "far": 37,
+            "support": 29,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 36,
+            "far": 36,
+            "support": 33,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 36,
+            "far": 36,
+            "support": 31,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 25585,
+        "frame": 302,
+        "closed_loop_valid": 1,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 39,
+            "far": 39,
+            "support": 25,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 39,
+            "far": 39,
+            "support": 24,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 1,
+            "near": 38,
+            "far": 38,
+            "support": 25,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 74,
+            "far": 84,
+            "support": 46,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 25670,
+        "frame": 303,
+        "closed_loop_valid": 6,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 41,
+            "far": 41,
+            "support": 11,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 41,
+            "far": 41,
+            "support": 9,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 79,
+            "far": 88,
+            "support": 40,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 79,
+            "far": 88,
+            "support": 38,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 25755,
+        "frame": 304,
+        "closed_loop_valid": 6,
+        "c0f6ec9": [
+          {
+            "valid": 1,
+            "near": 85,
+            "far": 85,
+            "support": 24,
+            "edge_proof": 0
+          },
+          {
+            "valid": 1,
+            "near": 85,
+            "far": 85,
+            "support": 22,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 93,
+            "far": 73,
+            "support": 22,
+            "edge_proof": 0
+          },
+          {
+            "valid": 6,
+            "near": 90,
+            "far": 79,
+            "support": 22,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 25840,
+        "frame": 305,
+        "closed_loop_valid": 6,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 3,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 3,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 6,
+            "near": 89,
+            "far": 70,
+            "support": 16,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 3,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 25925,
+        "frame": 306,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 2,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 2,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 3,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 2,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 26010,
+        "frame": 307,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 26095,
+        "frame": 308,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 26180,
+        "frame": 309,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ]
+      },
+      {
+        "ms": 26265,
+        "frame": 310,
+        "closed_loop_valid": 0,
+        "c0f6ec9": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ],
+        "c4a7e76": [
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          },
+          {
+            "valid": 0,
+            "near": 48,
+            "far": 48,
+            "support": 0,
+            "edge_proof": 0
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -35,7 +35,7 @@
 #endif
 
 #ifndef MYGO_ENABLE_PRIOR_SPEED
-#define MYGO_ENABLE_PRIOR_SPEED MYGO_ENABLE_SURVEY_SPRINT
+#define MYGO_ENABLE_PRIOR_SPEED 0
 #endif
 
 #ifndef MYGO_ALLOW_REVERSE_WHEEL
@@ -55,7 +55,7 @@
 #endif
 
 #ifndef MYGO_OBSERVE_WINDOW_MM
-#define MYGO_OBSERVE_WINDOW_MM (MYGO_ENABLE_SURVEY_SPRINT ? 180 : 500)
+#define MYGO_OBSERVE_WINDOW_MM 500
 #endif
 
 #ifndef MYGO_LINE_GLITCH_GRACE_MS
@@ -109,15 +109,15 @@ typedef struct {
     uint32_t lane_capture_ms;
     int lane_capture_heading;
     float lane_tangent_rad, lane_offset_m;
-#if MYGO_ENABLE_SURVEY_SPRINT
-    float lane_point_x_mm, lane_point_y_mm;
-#endif
     uint32_t photo_start_ms, photo_view_ms, photo_line_ms, photo_gap_ms, photo_uncertainty_ms;
     uint32_t photo_step_since_ms;
     enum RoutePhotoPhase photo_phase;
     enum RoutePhotoReason photo_reason;
     int photo_mean, photo_yaw_ref, photo_ports, photo_junction_row;
     int photo_exit_confirmations, photo_exit_step, photo_exit_near, photo_exit_far;
+    float photo_corner_x, photo_corner_y, photo_pending_x, photo_pending_y;
+    uint32_t photo_corner_sequence, photo_pending_sequence;
+    int photo_corner_step;
     uint32_t last_tick, next_tick, last_decision, imu_ms, fresh_view_ms, frame_sequence, frames;
     uint32_t last_mbox_seq, reset_gen;
     uint32_t missed_slots, max_tick_gap_ms;
@@ -430,24 +430,7 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
     bool ambiguous = false;
     for (int i = 0; i < pkt->junctions.count && i < JUNCTION_CANDIDATE_MAX; ++i) {
         RoutePhotoObservation option = obs;
-#if MYGO_ENABLE_SURVEY_SPRINT
-        const JunctionCandidate *candidate = &pkt->junctions.candidates[i];
-        JunctionView junction = candidate->junction;
-        if (step && step->action == ROUTE_STRAIGHT &&
-            v->plan.photo.corner_frames && pkt->view.valid == 1 && pkt->view.support >= 36 &&
-            (candidate->raw_ports & PORT_UP) && !(junction.clear_ports & PORT_UP)) {
-            junction.ports |= PORT_UP;
-        }
-        photo_measure_junction(&option, &pose, junction);
-        if (step && step->action == ROUTE_STRAIGHT && junction.confidence == 100 &&
-            (junction.ports & (PORT_DOWN | PORT_UP)) == (PORT_DOWN | PORT_UP))
-            option.junction_strong = 1;
-        if (junction.ports != candidate->junction.ports &&
-            route_plan_photo_candidate_priority(&v->plan, &option) < 2)
-            photo_measure_junction(&option, &pose, candidate->junction);
-#else
         photo_measure_junction(&option, &pose, pkt->junctions.candidates[i].junction);
-#endif
         const int priority = route_plan_photo_candidate_priority(&v->plan, &option);
         const int match = route_plan_photo_junction_matches(step, &option);
         if (priority > best || (priority == best && priority > 0 && match > best_match)) {
@@ -466,7 +449,8 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
     v->photo_junction_row = obs.junction.cy;
     PoseSample exit_pose;
     if (pkt->exit_bend == v->plan.step_idx + 1 && pkt->exit_sequence == obs.frame_seq &&
-        v->plan.photo.corner_frames && v->plan.photo.corner_frame_seq &&
+        v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
+        v->photo_corner_step == v->plan.step_idx &&
         pkt->exit_stripe.far_support &&
         sample_is_fresh(pkt->exit_observed_ms, now, PHOTO_MAX_OBSERVATION_MS) &&
         photo_pose_at(v, pkt->exit_observed_ms, &exit_pose)) {
@@ -474,8 +458,8 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
         const int heading = pose_wrap_mdeg(exit_pose.heading_mdeg + tangent);
         const float direction = pose_radians(pose_wrap_mdeg(v->plan.photo.exit_heading_mdeg));
         const float theta = pose_radians(pose_wrap_mdeg(v->plan.photo.exit_heading_mdeg - exit_pose.heading_mdeg));
-        const float dx = exit_pose.x_mm - v->plan.photo.corner_x_mm;
-        const float dy = exit_pose.y_mm - v->plan.photo.corner_y_mm;
+        const float dx = exit_pose.x_mm - v->photo_corner_x;
+        const float dy = exit_pose.y_mm - v->photo_corner_y;
         const float across = dx * sinf(direction) - dy * cosf(direction);
         const float denom = cosf(theta);
         const float far_offset = denom > .80f
@@ -496,12 +480,13 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
     /* 出弯恢复阶段用完整近远直线 fit 作为第二出弯确认源（要求同帧曝光且支撑 >= 36） */
     if (!obs.exit_far && v->photo_phase == PHOTO_RECOVERY && pkt->view.valid == 1 &&
         pkt->view.support >= 36 && pkt->support_ms == pkt->observed_ms &&
-        v->plan.photo.corner_frames && v->plan.photo.corner_frame_seq) {
+        v->photo_corner_sequence == v->plan.photo.corner_frame_seq && v->photo_corner_sequence &&
+        v->photo_corner_step == v->plan.step_idx) {
         const int tangent = photo_tangent(pkt->view.near_x, pkt->view.far_x);
         const int axis = pose_wrap_mdeg(pose.heading_mdeg + tangent);
         const int exit_hdg = v->plan.photo.exit_heading_mdeg;
-        const float dx = pose.x_mm - v->plan.photo.corner_x_mm;
-        const float dy = pose.y_mm - v->plan.photo.corner_y_mm;
+        const float dx = pose.x_mm - v->photo_corner_x;
+        const float dy = pose.y_mm - v->photo_corner_y;
         const float cross = dx * sinf(pose_radians(exit_hdg)) - dy * cosf(pose_radians(exit_hdg));
         const float angle = pose_radians(pose_wrap_mdeg(exit_hdg - pose.heading_mdeg));
         const float near_range = vision_ground_range_mm(98);
@@ -517,15 +502,21 @@ static void photo_accept_vision(Vehicle *v, const VisionPacket *pkt, uint32_t no
         }
     }
     route_plan_submit_photo(&v->plan, &obs);
+    if (obs.junction_range_mm > 0) {
+        v->photo_pending_x = obs.junction_x_mm;
+        v->photo_pending_y = obs.junction_y_mm;
+        v->photo_pending_sequence = obs.frame_seq;
+    }
 }
 
 /* 计算当前车体相对已确认弯心的沿出口切向位移与横向偏距 (mm) */
 static bool photo_corner_vector(const Vehicle *v, float *along, float *across)
 {
-    if (!v->plan.photo.corner_frames || !v->plan.photo.corner_frame_seq) return false;
+    if (!v->photo_corner_sequence || v->photo_corner_sequence != v->plan.photo.corner_frame_seq ||
+        v->photo_corner_step != v->plan.step_idx) return false;
     const float forward = pose_radians(pose_wrap_mdeg(v->plan.photo.exit_heading_mdeg));
-    const float dx = v->photo_poses.x_mm - v->plan.photo.corner_x_mm;
-    const float dy = v->photo_poses.y_mm - v->plan.photo.corner_y_mm;
+    const float dx = v->photo_poses.x_mm - v->photo_corner_x;
+    const float dy = v->photo_poses.y_mm - v->photo_corner_y;
     *along = dx * cosf(forward) + dy * sinf(forward);
     *across = dx * sinf(forward) - dy * cosf(forward);
     return true;
@@ -554,27 +545,11 @@ static int photo_line_ref(Vehicle *v, bool valid, float speed)
     if (!valid || v->photo_phase == PHOTO_PIVOT || v->photo_phase == PHOTO_RECOVERY)
         return clamp_int(3 * heading_error, -55000, 55000);
     if (!v->have_lane_fit || v->lane_capture_ms != v->photo_view_ms) {
-#if MYGO_ENABLE_SURVEY_SPRINT
-        PoseSample shot;
-        if (!photo_pose_at(v, v->photo_view_ms, &shot)) {
-            shot.heading_mdeg = v->route.heading_mdeg;
-            shot.x_mm = v->photo_poses.x_mm;
-            shot.y_mm = v->photo_poses.y_mm;
-        }
-        v->lane_capture_heading = shot.heading_mdeg;
-        v->lane_tangent_rad = pose_radians(photo_tangent(v->photo_view.near_x, v->photo_view.far_x));
-        const float heading = pose_radians(pose_wrap_mdeg(shot.heading_mdeg));
-        const float near_left = photo_left_mm(98, v->photo_view.near_x);
-        const float near_range = vision_ground_range_mm(98);
-        v->lane_point_x_mm = shot.x_mm + near_range * cosf(heading) - near_left * sinf(heading);
-        v->lane_point_y_mm = shot.y_mm + near_range * sinf(heading) + near_left * cosf(heading);
-#else
         PoseSample shot;
         v->lane_capture_heading = photo_pose_at(v, v->photo_view_ms, &shot)
             ? shot.heading_mdeg : v->route.heading_mdeg;
         v->lane_tangent_rad = pose_radians(photo_tangent(v->photo_view.near_x, v->photo_view.far_x));
         v->lane_offset_m = .001f * photo_left_mm(98, v->photo_view.near_x);
-#endif
         v->lane_capture_ms = v->photo_view_ms;
         v->have_lane_fit = true;
     }
@@ -582,15 +557,7 @@ static int photo_line_ref(Vehicle *v, bool valid, float speed)
     const float heading = pose_radians(heading_error);
     tangent = heading + vm_bound(tangent - heading, -.25f, .25f) * .75f;
     const float active_fan = .001f * (v->fan_duty >= 350 ? v->fan_duty : FAN_RUN_PERMILLE);
-#if MYGO_ENABLE_SURVEY_SPRINT
-    const float axis = pose_radians(pose_wrap_mdeg(v->route.heading_mdeg)) + tangent;
-    const float dx = v->lane_point_x_mm - v->photo_poses.x_mm;
-    const float dy = v->lane_point_y_mm - v->photo_poses.y_mm;
-    v->lane_offset_m = .001f * (dy * cosf(axis) - dx * sinf(axis));
-    return pose_mdeg(vm_line_yaw_at(speed, v->lane_offset_m, tangent, 0.f, active_fan));
-#else
     return pose_mdeg(vm_line_yaw_at(speed, v->lane_offset_m, tangent, .001f * vision_ground_range_mm(98), active_fan));
-#endif
 }
 
 /* 单向动力学车速整形与左右轮目标分配：严格隔离于下游编码器/PWM 限幅 */
@@ -621,7 +588,6 @@ static void photo_wheel_targets(Vehicle *v, int mean_mm_s, int yaw_ref,
         .dt_s = 0.001f * (float)clamp_int(dt, 0, 2 * WHEEL_PERIOD_MS),
         .asym_weight = 0.f,
         .turning = (v->photo_phase == PHOTO_PIVOT),
-        .braking_to_stop = (v->photo_phase == PHOTO_TERMINAL),
         .allow_reverse = MYGO_ALLOW_REVERSE_WHEEL,
         .ground_scale = vm_ground_scale(active_fan),
         .fan_duty = active_fan,
@@ -655,18 +621,7 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
          * 在距弯口观测窗 (>500 mm) 外按制动包络平滑放开双帧确认上限与视距护栏。 */
         const bool prior_locked = MYGO_ENABLE_PRIOR_SPEED && step && step->action != ROUTE_STOP &&
                                   step_dist_mm > 0 && v->plan.photo.prior_anchored && line;
-        if (MYGO_ENABLE_SURVEY_SPRINT && v->photo_phase == PHOTO_TERMINAL &&
-            v->plan.photo.terminal_ready && line) {
-            /* Settle to the lane-observation pace before the surveyed parking zone. */
-            const RoutePhotoState *parking = &v->plan.photo;
-            const int progress = parking->terminal_projection_mm +
-                vehicle_model_odo_delta_mm(vehicle_odo(v), parking->terminal_origin_odo);
-            const float zone_m = .001f * vision_ground_range_mm(PHOTO_PREVIEW_ROW);
-            observe_limit = (int)lroundf(1000.f * vm_brake_envelope_at(
-                .001f * (float)(step_dist_mm - progress) - zone_m,
-                speed, .001f * (float)observe_limit,
-                .001f * (float)(gap + v->photo_uncertainty_ms), active_fan));
-        } else if (prior_locked) {
+        if (prior_locked) {
             const int rem_step_mm = step_dist_mm -
                 vehicle_model_odo_delta_mm(vehicle_odo(v), v->plan.step_start_odo);
             if (rem_step_mm > MYGO_OBSERVE_WINDOW_MM) {
@@ -713,8 +668,7 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     int cruise_mm_s = (int)(scaled_mrps * .5f * (vm_roll(0) + vm_roll(1)) * scale);
     const int line_yaw_ref = photo_line_ref(v, line, speed);
     if (line && v->have_lane_fit &&
-        (v->photo_phase == PHOTO_STRAIGHT || v->photo_phase == PHOTO_APPROACH ||
-         (MYGO_ENABLE_SURVEY_SPRINT && v->photo_phase == PHOTO_TERMINAL))) {
+        (v->photo_phase == PHOTO_STRAIGHT || v->photo_phase == PHOTO_APPROACH)) {
         const float err_cap_mps = vm_error_speed_cap(
             v->lane_offset_m,
             pose_radians(pose_wrap_mdeg(r->std_heading_mdeg - r->heading_mdeg)),
@@ -749,8 +703,17 @@ static void photo_control(Vehicle *v, uint32_t now, int dt, int cv, int goal[2])
     if (v->plan.step_idx != previous_step) {
         /* 仅重置跨步节点锚点与观察起点，保留新鲜有效的同走廊主循线避免出弯步骤刹至 280 mm/s */
         v->photo_step_since_ms = now;
+        v->photo_pending_sequence = 0;
+        v->photo_corner_sequence = 0;
         v->photo_exit_step = 0;
         v->have_lane_fit = false;
+    }
+    if (v->photo_pending_sequence && v->photo_pending_sequence == v->plan.photo.corner_frame_seq &&
+        v->photo_pending_sequence != v->photo_corner_sequence) {
+        v->photo_corner_x = v->photo_pending_x;
+        v->photo_corner_y = v->photo_pending_y;
+        v->photo_corner_sequence = v->photo_pending_sequence;
+        v->photo_corner_step = v->plan.step_idx;
     }
     v->photo_phase = cmd.phase;
     v->photo_reason = cmd.reason;
@@ -863,15 +826,6 @@ static void update_wheels(Vehicle *v, bool active, int delta[2], int dt, int cv,
         0.001f * RUN_DUTY_LIMIT, 0.001f * budget, (float)cv, servo_dt);
     float applied_l = request.left_pwm;
     float applied_r = request.right_pwm;
-    const RouteStep *step = route_plan_current(&v->plan);
-    if (v->photo_phase == PHOTO_APPROACH && step &&
-        (step->action == ROUTE_LEFT || step->action == ROUTE_RIGHT)) {
-        if (goal[0] >= 0) applied_l = wheel_servo_forward_brake(applied_l, .001f * v->wheel[0].speed);
-        if (goal[1] >= 0) applied_r = wheel_servo_forward_brake(applied_r, .001f * v->wheel[1].speed);
-    } else if (v->photo_phase == PHOTO_TERMINAL) {
-        applied_l = wheel_servo_forward_brake(applied_l, -v->servo.left.error_rps);
-        applied_r = wheel_servo_forward_brake(applied_r, -v->servo.right.error_rps);
-    }
     if (!MYGO_ALLOW_REVERSE_WHEEL) {
         if (applied_l < 0.f) applied_l = 0.f;
         if (applied_r < 0.f) applied_r = 0.f;
@@ -1309,18 +1263,6 @@ static void consume_vision_mailbox(Vehicle *v, uint32_t now)
         v->have_lane_fit = false;
         route_plan_init(&v->plan, MYGO_NUMBERED_PHOTO_PLAN, MYGO_NUMBERED_PHOTO_STEP_COUNT,
                         vehicle_odo(v), v->route.heading_mdeg);
-#if MYGO_ENABLE_SURVEY_SPRINT
-        /* dimensions-v2 centreline, splitting the second leg at the through junction.
-         * The terminal distance comes from MYGO_NUMBERED_PHOTO_PLAN. */
-        static const RoutePriorProfile survey = {
-            .count = MYGO_NUMBERED_PHOTO_STEP_COUNT,
-            .dist_mm = {1633, 590, 1275, 830, 800, 1210, 476, 1592, 1065, 904, 589, 689,
-                        800, 461, 545, 426, 540, 880, 540, 795, 545, 1177, 1865, 0},
-            .valid = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
-            .from_corner_centres = 1,
-        };
-        route_plan_load_prior(&v->plan, &survey);
-#endif
     } else if (view_fresh && active && same_step) {
         photo_accept_vision(v, &pkt, decide_now);
     }

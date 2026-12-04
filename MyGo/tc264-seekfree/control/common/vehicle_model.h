@@ -23,13 +23,8 @@ typedef struct {
 
 /* 合并 9ad4274 SI 动力学模型与 1.70 m 手推 / 40 rps 负压实测辨识参数 */
 static const VehicleModel car_model = {
-#if MYGO_ENABLE_SURVEY_SPRINT
-    .half_track = .071f, .radius = .115f, .accel = 20.f, .brake = 14.f,
-    .lateral = 10.5f, .yaw_max = 9.7f, .yaw_decel = 90.f, .lag = .030f,
-#else
     .half_track = .071f, .radius = .115f, .accel = 5.2f, .brake = 4.6f,
     .lateral = 6.2f, .yaw_max = 9.0f, .yaw_decel = 52.f, .lag = .035f,
-#endif
     .nominal_v = 8.3f, .motor_gain = {127.913f, 119.663f}, .motor_tau = {.10405f, .09616f},
     .ground_scale_at_half_fan = .91064772f, .ground_scale_slope = -.40838449f,
     .lateral_fan_gain = 4.0f, .brake_fan_gain = 6.0f
@@ -157,9 +152,7 @@ static inline float vm_error_speed_cap(float lateral_err_m, float heading_err_ra
                                        float min_mps, float max_mps)
 {
     if (max_mps <= min_mps) return max_mps;
-    const float entry_m = MYGO_ENABLE_SURVEY_SPRINT ? .018f : .012f;
-    const float full_m = MYGO_ENABLE_SURVEY_SPRINT ? .055f : .048f;
-    const float t_lat = vm_bound((fabsf(lateral_err_m) - entry_m) / (full_m - entry_m), 0.f, 1.f);
+    const float t_lat = vm_bound((fabsf(lateral_err_m) - 0.012f) / (0.048f - 0.012f), 0.f, 1.f);
     const float t_hdg = vm_bound((fabsf(heading_err_rad) - 0.12f) / (0.42f - 0.12f), 0.f, 1.f);
     const float t = fmaxf(t_lat, t_hdg);
     return max_mps - t * (max_mps - min_mps);
@@ -168,7 +161,7 @@ static inline float vm_error_speed_cap(float lateral_err_m, float heading_err_ra
 static inline float vm_line_yaw_at(float v, float near_left, float tangent, float near_range, float fan)
 {
     v = fmaxf(.35f, fabsf(v));
-    const float ahead = .10f + (MYGO_ENABLE_SURVEY_SPRINT ? .095f : .04f) * v;
+    const float ahead = .10f + .04f * v;
     const float at_axle = near_left - near_range * tanf(tangent);
     const float error = copysignf(fmaxf(0.f, fabsf(at_axle) - .002f), at_axle);
     const float omega = v * (2.f * error / (ahead * ahead) + 2.f * sinf(tangent) / ahead);

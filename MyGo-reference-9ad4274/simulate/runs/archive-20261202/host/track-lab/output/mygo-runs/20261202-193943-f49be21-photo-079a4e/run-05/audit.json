@@ -1,0 +1,99 @@
+{
+  "gates": [
+    {
+      "marker": 1,
+      "t": 3.0268,
+      "lateral_m": -0.0694,
+      "heading": "W"
+    },
+    {
+      "marker": 2,
+      "t": 5.3494,
+      "lateral_m": 0.0571,
+      "heading": "S"
+    },
+    {
+      "marker": 3,
+      "t": 7.3051,
+      "lateral_m": 0.0372,
+      "heading": "N"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "direction": "L",
+      "t": 4.07,
+      "yaw_deg": 55.7,
+      "passed": true,
+      "gate_entry_s": 3.875,
+      "gate_duration_s": 0.195,
+      "gate_peak_abs_yaw_dps": 391.19
+    },
+    {
+      "turn": 2,
+      "direction": "L",
+      "t": 6.27,
+      "yaw_deg": 80.5,
+      "passed": true,
+      "gate_entry_s": 5.755,
+      "gate_duration_s": 0.515,
+      "gate_peak_abs_yaw_dps": 373.799
+    },
+    {
+      "turn": 3,
+      "direction": "L",
+      "t": 7.385,
+      "yaw_deg": 83.7,
+      "passed": true,
+      "gate_entry_s": 6.885,
+      "gate_duration_s": 0.5,
+      "gate_peak_abs_yaw_dps": 389.188
+    },
+    {
+      "turn": 4,
+      "direction": "R",
+      "t": 8.375,
+      "yaw_deg": -61.3,
+      "passed": true,
+      "gate_entry_s": 8.1,
+      "gate_duration_s": 0.275,
+      "gate_peak_abs_yaw_dps": 360.915
+    },
+    {
+      "turn": 5,
+      "direction": "L",
+      "t": 9.79,
+      "yaw_deg": 63.9,
+      "passed": true,
+      "gate_entry_s": 9.525,
+      "gate_duration_s": 0.265,
+      "gate_peak_abs_yaw_dps": 375.129
+    },
+    {
+      "turn": 6,
+      "direction": "L",
+      "t": 10.425,
+      "yaw_deg": 2.1,
+      "passed": false,
+      "gate_entry_s": 10.045,
+      "gate_duration_s": 0.38,
+      "gate_peak_abs_yaw_dps": 20.154
+    }
+  ],
+  "parked_at_start": false,
+  "straight_p95_error_m": 0.6710754654905696,
+  "straight_max_error_m": 0.6721328127259534,
+  "turn_mean_wheel_rps_median": 8.787196236994046,
+  "passed": false,
+  "driving_s": 14.166,
+  "phase_s": {
+    "straight": 8.014,
+    "approach": 2.414,
+    "turn": 3.738,
+    "return": 0.0
+  },
+  "peak_lateral_mps2": 4.549,
+  "peak_bend_offset_m": 0.7414,
+  "min_voltage": 8.275555027376443
+}

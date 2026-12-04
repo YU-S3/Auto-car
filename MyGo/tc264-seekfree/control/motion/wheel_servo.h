@@ -5,8 +5,6 @@
 #include "../common/vehicle_model.h"
 #include "wheel_speed.h"
 
-#define WHEEL_SERVO_KP_RPS 0.011f
-
 typedef struct {
     float integral;
     float trial_integral;
@@ -58,7 +56,7 @@ static inline float wheel_servo_request(WheelServoChannel *wheel, int side,
 
     const float ff = (target + car_model.motor_tau[side] * accel) / car_model.motor_gain[side] * supply;
     wheel->trial_integral = vm_bound(wheel->integral + .12f * wheel->error_rps * dt_s, -.25f, .25f);
-    wheel->requested_pwm = ff + WHEEL_SERVO_KP_RPS * wheel->error_rps + wheel->trial_integral;
+    wheel->requested_pwm = ff + .011f * wheel->error_rps + wheel->trial_integral;
     return wheel->requested_pwm;
 }
 
@@ -95,12 +93,6 @@ static inline WheelServoOutput wheel_servo_update(WheelServoState *state,
     const float room = fminf(half_budget, cap - fabsf(diff));
     const float common = vm_bound(.5f * (raw_l + raw_r), -room, room);
     return (WheelServoOutput){common - diff, common + diff};
-}
-
-/* Proportional braking authority vanishes at the desired forward speed. */
-static inline float wheel_servo_forward_brake(float pwm, float excess_rps)
-{
-    return fmaxf(pwm, -WHEEL_SERVO_KP_RPS * fmaxf(0.f, excess_rps));
 }
 
 static inline void wheel_servo_accept_channel(WheelServoChannel *wheel, float applied)

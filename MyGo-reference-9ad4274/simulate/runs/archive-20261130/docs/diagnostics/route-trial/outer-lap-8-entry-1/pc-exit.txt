@@ -1,0 +1,1 @@
+PASS: last image near=21 far=32 support=61; 20 two-field replays exit at 84.587 deg and delta=13441; nine negative cases held

@@ -1,0 +1,173 @@
+{
+  "columns": [
+    "old_valid",
+    "old_near",
+    "old_far",
+    "support",
+    "edge_geometry",
+    "near",
+    "far",
+    "fallback"
+  ],
+  "examples": {
+    "primary": [
+      0,
+      48,
+      48,
+      22,
+      1,
+      86,
+      78,
+      1
+    ],
+    "next VSYNC": [
+      0,
+      48,
+      48,
+      22,
+      1,
+      86,
+      79,
+      1
+    ],
+    "no far continuation": [
+      0,
+      48,
+      48,
+      22,
+      0,
+      -1,
+      -1,
+      0
+    ],
+    "severed middle": [
+      0,
+      48,
+      48,
+      13,
+      0,
+      -1,
+      -1,
+      0
+    ],
+    "no near anchor": [
+      0,
+      48,
+      48,
+      22,
+      0,
+      -1,
+      -1,
+      0
+    ],
+    "competing near stripe": [
+      1,
+      23,
+      27,
+      48,
+      0,
+      -1,
+      -1,
+      0
+    ],
+    "opposite history": [
+      0,
+      48,
+      48,
+      22,
+      0,
+      -1,
+      -1,
+      0
+    ],
+    "horizontal mirror": [
+      0,
+      48,
+      48,
+      21,
+      1,
+      9,
+      16,
+      1
+    ]
+  },
+  "archive_samples": 186,
+  "archive_additional_accepts": [],
+  "map_existing_counts_invalid_full_partial": {
+    "TL": [
+      4,
+      7,
+      0
+    ],
+    "BL": [
+      4,
+      7,
+      0
+    ],
+    "BR": [
+      4,
+      7,
+      0
+    ],
+    "TR": [
+      4,
+      7,
+      0
+    ],
+    "left lamp": [
+      0,
+      11,
+      0
+    ],
+    "left junction": [
+      2,
+      8,
+      1
+    ],
+    "bottom capacitor": [
+      3,
+      7,
+      1
+    ],
+    "bottom branch": [
+      0,
+      11,
+      0
+    ],
+    "right switch": [
+      0,
+      11,
+      0
+    ],
+    "top branch": [
+      0,
+      11,
+      0
+    ],
+    "top diode": [
+      2,
+      8,
+      1
+    ],
+    "right battery": [
+      0,
+      8,
+      3
+    ],
+    "right lamp": [
+      0,
+      11,
+      0
+    ],
+    "bottom diode": [
+      0,
+      9,
+      2
+    ],
+    "top resistor": [
+      0,
+      8,
+      3
+    ]
+  }
+}

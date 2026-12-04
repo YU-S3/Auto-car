@@ -1,0 +1,12 @@
+{
+  "previous": "13be2213a2742b9ebe133be2186d311916a948611de633b5b29c02eb61929307",
+  "program": "2af6aae449768fa799b29df157aa47d5273cf1956f73f31fe25e25d23d3bdb25",
+  "image": "4695983e53354d97fe0555727ca0ee03f5fd5b7551bb852d4431f75d26e119f1",
+  "volts": [
+    8.837875457875457,
+    8.873333333333333
+  ],
+  "bytes": 16384,
+  "mode": "single-corner-50-8",
+  "fan_permille": 500
+}

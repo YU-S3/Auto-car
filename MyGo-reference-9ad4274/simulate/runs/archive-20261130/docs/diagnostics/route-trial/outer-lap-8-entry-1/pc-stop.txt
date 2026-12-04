@@ -1,0 +1,1 @@
+stop frame valid=0 support=2 close_arm_row=112; confirmed with a fresh cue; all five negative cases held

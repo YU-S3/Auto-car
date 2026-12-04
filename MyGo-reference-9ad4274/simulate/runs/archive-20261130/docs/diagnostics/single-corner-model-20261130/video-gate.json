@@ -1,0 +1,42 @@
+{
+  "75-40-recovery-run1": {
+    "fps": 30.0,
+    "frames": 39,
+    "frame_interval": [
+      309,
+      310
+    ],
+    "video_cross_s": 10.33125,
+    "gate_y_px": 268.5,
+    "stripe_center_x_px": 255.21775150738245,
+    "body_x_px": 196.5625,
+    "signed_offset_px": -58.655251507382445,
+    "stripe_width_px": 6.0,
+    "signed_offset_widths": -9.775875251230408,
+    "reference_drift_px": 0.17868098999701942,
+    "threshold_sensitivity_widths": {
+      "28": -9.786291917897074,
+      "44": -9.83258821419337
+    }
+  },
+  "75-40-turn-run1": {
+    "fps": 30.0,
+    "frames": 38,
+    "frame_interval": [
+      219,
+      220
+    ],
+    "video_cross_s": 7.302631578947368,
+    "gate_y_px": 287.5,
+    "stripe_center_x_px": 238.56877240234095,
+    "body_x_px": 268.8421052631579,
+    "signed_offset_px": 30.273332860816964,
+    "stripe_width_px": 6.0,
+    "signed_offset_widths": 5.045555476802828,
+    "reference_drift_px": 0.3286230196499673,
+    "threshold_sensitivity_widths": {
+      "28": 5.1946782838203704,
+      "44": 4.734151968030891
+    }
+  }
+}

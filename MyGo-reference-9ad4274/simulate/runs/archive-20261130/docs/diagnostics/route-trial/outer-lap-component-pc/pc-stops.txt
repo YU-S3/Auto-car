@@ -1,0 +1,7 @@
+first-entry real calls 41-72; 2 rev/s odometry input: first approach call 69, zero faults
+real calls 41-72; 5 rev/s odometry input: first approach call 69, zero faults
+real calls 41-72; 8 rev/s odometry input: first approach call 69, zero faults
+PASS: original stop image confirms only with a recent strong first elbow; eight negative cases, four-field stop and cruise recovery
+stop stop frame valid=0 support=2 close_arm_row=112; confirmed with a fresh cue; all five negative cases held
+exit PASS: last image near=21 far=32 support=61; 20 two-field replays exit at 84.587 deg and delta=13441; nine negative cases held
+undersupply 1 61 55 -1 47 -1 168 61 0

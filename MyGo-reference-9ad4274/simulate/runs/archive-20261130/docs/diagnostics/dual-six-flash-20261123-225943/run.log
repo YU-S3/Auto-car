@@ -1,0 +1,26 @@
+space 0 Code and Data
+Preflight chip 0x5476852 core states [1, 1]
+AN11 100 min 7.224542124542124 max 7.534798534798534
+Preflight FSR 0x1000000 PROCONP1 0x0 PROCONOTP1 0x0
+Blank verify FSR transitions: ['0x1000110', '0x1000100']
+AN11 32 min 7.233406593406594 max 7.41069597069597
+AURIX Flasher Software Tool 3.1.0.0, built on 2026/9/1 15:05:13
+
+::Connected to device... [TC2x] TC26x 
+::Loading  HEX file ..........(Pass)
+
+::Checking firmware and address map .......... (Pass)
+
+::Programming Flash memory ..........(Pass)
+
+::Verifying Flash memory ..........
+::Flash memory matches expected value (Pass)
+
+::Generating the log file: D:\文杰杯\docs\diagnostics\dual-six-flash-20261123-225943\flasher.xml .......... (Pass)
+
+Overall time: 267 ms
+
+AURIXFlasher Exit Status: Pass
+
+ Flasher exit 0
+Flash command completed. Independent readback uses a fresh connection.

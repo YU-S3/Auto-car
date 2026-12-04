@@ -1,0 +1,24 @@
+2026-11-23T15:14:07 screen.exe --draw (PC TAS hot attach)
+2026-11-23T15:14:07 P15 screen latch=00 mode0=80808080 mode4(masked)=8000 inputs=00
+2026-11-23T15:14:11 Stopped: Incomplete GPIO write
+2026-11-23T15:14:11 Original five pin modes and output latches restored and verified.
+2026-11-23T15:14:11 Exit=2
+2026-11-23T15:15:56 screen.exe --draw (PC TAS hot attach; per-transaction TAS_PL0_ERR_NO_ERROR check)
+2026-11-23T15:15:56 P15 screen latch=00 mode0=80808080 mode4(masked)=8000 inputs=00
+2026-11-23T15:16:01 TAS 512
+2026-11-23T15:16:01 Stopped: ERROR: Server connection protocol
+2026-11-23T15:16:05 Exit=3221226356
+P15 screen latch=2B mode0=80808080 mode4(masked)=8000 inputs=2B
+Verified recorded five original GPIO levels and modes.
+2026-11-23T15:17:30 screen.exe --draw (PC TAS hot attach; per-transaction TAS_PL0_ERR_NO_ERROR check)
+2026-11-23T15:17:31 P15 screen latch=00 mode0=80808080 mode4(masked)=8000 inputs=00
+2026-11-23T15:17:36 Panel initialization command sequence sent.
+2026-11-23T15:18:26 Banner rows 10/50
+2026-11-23T15:19:15 Banner rows 20/50
+2026-11-23T15:20:05 Banner rows 30/50
+2026-11-23T15:20:54 Banner rows 40/50
+2026-11-23T15:21:43 Banner rows 50/50
+2026-11-23T15:21:43 All 6400 RGB565 pixels sent. Holding display pins for 45 seconds.
+2026-11-23T15:21:46 Windows FHD Camera, USB 3277:00B9, rc=0 frame=wenjie-ips-pattern.jpg (local temporary file).
+2026-11-23T15:22:28 Original five pin modes and output latches restored and verified.
+2026-11-23T15:22:28 Exit=0

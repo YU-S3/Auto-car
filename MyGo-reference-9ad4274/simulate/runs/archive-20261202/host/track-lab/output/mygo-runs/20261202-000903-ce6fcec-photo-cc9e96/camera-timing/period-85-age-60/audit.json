@@ -1,0 +1,60 @@
+{
+  "summary": {
+    "period_ms": 85,
+    "age_ms": 60,
+    "turn_command_s": null,
+    "axle_x_m_on_first_command": null,
+    "controller_turns": 0,
+    "first_turn_scored": false,
+    "ordered_gates": 1,
+    "passed": false,
+    "stop": "故障 4 · 失线"
+  },
+  "route": {
+    "gates": [
+      {
+        "marker": 1,
+        "t": 2.4561,
+        "lateral_m": 0.0094,
+        "heading": "W"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "direction": "L",
+        "t": 2.78,
+        "yaw_deg": -0.2,
+        "passed": false,
+        "gate_entry_s": 2.675,
+        "gate_duration_s": 0.105,
+        "gate_peak_abs_yaw_dps": 2.381
+      }
+    ],
+    "parked_at_start": false,
+    "straight_p95_error_m": 0.023140290432615306,
+    "straight_max_error_m": 0.025185466375037033,
+    "turn_mean_wheel_rps_median": null,
+    "passed": false
+  },
+  "events": [
+    {
+      "t_ms": 0,
+      "phase": "待命",
+      "corners": 0,
+      "fault": 0
+    },
+    {
+      "t_ms": 1615,
+      "phase": "直行",
+      "corners": 0,
+      "fault": 0
+    },
+    {
+      "t_ms": 3162,
+      "phase": "中止",
+      "corners": 0,
+      "fault": 4
+    }
+  ]
+}

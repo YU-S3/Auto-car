@@ -1,0 +1,92 @@
+{
+  "translation -6,-8": [
+    9,
+    4,
+    38,
+    38
+  ],
+  "translation -6,0": [
+    9,
+    4,
+    38,
+    38
+  ],
+  "translation -6,8": [
+    9,
+    4,
+    38,
+    38
+  ],
+  "translation 0,-8": [
+    9,
+    4,
+    44,
+    44
+  ],
+  "translation 0,0": [
+    9,
+    4,
+    44,
+    44
+  ],
+  "translation 0,8": [
+    9,
+    4,
+    44,
+    44
+  ],
+  "translation 6,-8": [
+    9,
+    4,
+    50,
+    50
+  ],
+  "translation 6,0": [
+    9,
+    4,
+    50,
+    50
+  ],
+  "translation 6,8": [
+    9,
+    4,
+    50,
+    50
+  ],
+  "adjacent fields shifted two columns": [
+    9,
+    4,
+    45,
+    45
+  ],
+  "lower illumination": [
+    9,
+    4,
+    44,
+    44
+  ],
+  "missing eight rows": [
+    9,
+    4,
+    44,
+    44
+  ],
+  "inconsistent field directions": [
+    0,
+    0,
+    48,
+    48
+  ],
+  "blank field": [
+    0,
+    0,
+    48,
+    48
+  ],
+  "second parallel stripe": [
+    0,
+    0,
+    48,
+    48
+  ]
+}

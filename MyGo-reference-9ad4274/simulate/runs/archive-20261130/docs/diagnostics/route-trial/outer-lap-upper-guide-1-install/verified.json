@@ -1,0 +1,22 @@
+{
+  "previous": "482a8d42764d1cd531c81384d54d6e94eacfb1820ef75eceb7b3d67df7f40159",
+  "program": "81494d697560986a07a2f4923d2359b603c651c33472a645aaa78a1604c3401e",
+  "image": "f8e02b05521b24f74437f0bd20e16fe91c488692089cf1d24995545bdf368b02",
+  "volts": [
+    8.536483516483514,
+    8.633992673992672
+  ],
+  "bytes": 16384,
+  "feature_base": 2685517824,
+  "feature_sha256": "506edbbfd5464b6cdd48f370bf4295fc29d565e15e4663717b10efaf258a232a",
+  "feature_bytes": 11744,
+  "readback": "f8e02b05521b24f74437f0bd20e16fe91c488692089cf1d24995545bdf368b02",
+  "outputs": [
+    0,
+    0
+  ],
+  "cores": [
+    1,
+    3
+  ]
+}

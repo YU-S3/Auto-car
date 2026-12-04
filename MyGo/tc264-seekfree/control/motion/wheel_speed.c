@@ -4,7 +4,6 @@
  */
 #include "wheel_speed.h"
 #include "../common/control_math.h"
-#include <stdint.h>
 
 /* 无符号差值判断时间戳新鲜度，天然兼容 32 位毫秒计数器回卷 */
 int sample_is_fresh(unsigned completed,unsigned checked,unsigned limit){
@@ -22,7 +21,7 @@ void wheel_record_target(WheelLoop *w,int goal,int dt){
 
 void wheel_observe(WheelLoop *w,int steps,int cpr,int dt){
     if(cpr<=0 || dt<=0)return;
-    int raw=(int)((int64_t)bound(steps,-4000,4000)*1000000/((int64_t)cpr*dt));
+    int raw=bound(steps,-4000,4000)*1000000/(cpr*dt);
     int max_jump=8000+1500*bound(dt,1,20);
     int diff=raw-w->last_raw;
     if(diff<0)diff=-diff;

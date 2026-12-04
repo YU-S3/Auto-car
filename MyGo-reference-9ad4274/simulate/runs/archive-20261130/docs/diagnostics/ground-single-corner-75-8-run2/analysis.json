@@ -1,0 +1,100 @@
+{
+  "samples": 287,
+  "turn_s": 2.7123847,
+  "exit_s": 3.16084334,
+  "stop_s": 5.16516,
+  "windows": {
+    "entry_last_400ms": {
+      "duration_s": 0.3999999999999999,
+      "wheel_rps": [
+        9.367887752719238,
+        8.989570645383656
+      ],
+      "wheel_pwm_percent": [
+        9.454972565,
+        9.072955444999998
+      ],
+      "mean_rps": 9.178729199051446
+    },
+    "turn": {
+      "duration_s": 0.44845864000000013,
+      "wheel_rps": [
+        5.508344911285946,
+        12.212576287559973
+      ],
+      "wheel_pwm_percent": [
+        8.345776921590804,
+        12.188896117599606
+      ],
+      "mean_rps": 8.860460599422959
+    },
+    "exit_drive": {
+      "duration_s": 2.00431666,
+      "wheel_rps": [
+        9.498115624258617,
+        9.171461789477009
+      ],
+      "wheel_pwm_percent": [
+        9.191893228089018,
+        9.152205632018246
+      ],
+      "mean_rps": 9.334788706867812
+    }
+  },
+  "heading_deg_at_phase_entry": [
+    0.0,
+    1.356,
+    86.708,
+    91.642
+  ],
+  "final_coast_heading_deg": 88.123,
+  "max_turn_yaw_dps": 357.66,
+  "min_V": 7.9,
+  "pwm_peaks_pct": [
+    19.2,
+    18.0
+  ],
+  "fps": 30.0,
+  "video_offsets": [
+    {
+      "frame": 317,
+      "video_s": 10.566666666666666,
+      "leg": "entry",
+      "offset_px": 6.0,
+      "stripe_width_px": 5.0,
+      "offset_stripe_widths": 1.2
+    },
+    {
+      "frame": 341,
+      "video_s": 11.366666666666667,
+      "leg": "entry",
+      "offset_px": 15.0,
+      "stripe_width_px": 5.0,
+      "offset_stripe_widths": 3.0
+    },
+    {
+      "frame": 351,
+      "video_s": 11.7,
+      "leg": "entry",
+      "offset_px": 18.0,
+      "stripe_width_px": 5.0,
+      "offset_stripe_widths": 3.6
+    },
+    {
+      "frame": 378,
+      "video_s": 12.6,
+      "leg": "exit",
+      "offset_px": 42.5,
+      "stripe_width_px": 6.0,
+      "offset_stripe_widths": 7.083333333333333
+    },
+    {
+      "frame": 396,
+      "video_s": 13.2,
+      "leg": "exit",
+      "offset_px": 99.0,
+      "stripe_width_px": 7.0,
+      "offset_stripe_widths": 14.142857142857142
+    }
+  ]
+}

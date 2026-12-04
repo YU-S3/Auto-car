@@ -114,7 +114,6 @@ typedef struct {
     int count;
     int dist_mm[MYGO_ROUTE_MAX_STEPS];
     uint8_t valid[MYGO_ROUTE_MAX_STEPS];
-    int from_corner_centres; /* Distances are surveyed between corner centres. */
 } RoutePriorProfile;
 
 /* 照片路线内部运行时状态（仅在控制周期内更新） */

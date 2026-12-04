@@ -1,0 +1,9 @@
+
+Status FriendlyName                 InstanceId
+------ ------------                 ----------
+OK     USB Composite Device         USB\VID_058B&PID_0043\TBBWIIW4
+OK     Infineon DAS JDS COM  (COM8) FTDIBUS\VID_058B+PID_0043+TBBWIIW4B\0000
+OK     Infineon DAS JDS COM         USB\VID_058B&PID_0043&MI_01\6&98349F8&0&0001
+OK     Infineon DAS JDS Debug       USB\VID_058B&PID_0043&MI_00\6&98349F8&0&0000
+
+

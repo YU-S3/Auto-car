@@ -1,0 +1,77 @@
+{
+  "latched": [
+    1381254464,
+    457,
+    457,
+    2349163937,
+    6,
+    6
+  ],
+  "raw": {
+    "state": [
+      "0x7000c000",
+      256,
+      "127e40509a40df768d16854de4a651248586d6cbe429ed71fab6d3769a916bdf"
+    ],
+    "last-capture": [
+      "0x60004000",
+      48000,
+      "f41a9ac6d8fe78f4a7d2d5aa56adb818410bfe701e6d801c8e8ae462f92ab0c9"
+    ],
+    "vsync": [
+      "0x60010100",
+      20,
+      "62f30d09168ea08248acf9fcbbfd0b1e24669348a651b6edad59ea343c8f8669"
+    ],
+    "last-frame": [
+      "0x70003000",
+      11520,
+      "8b38982bde599e05addc13d27fe4e73208285f1dcbc508f6f3f18f17b691df64"
+    ],
+    "motion-ring": [
+      "0x70006000",
+      16128,
+      "658899de24bb45b1d9efdf63cc22e1502191d2f8f10ad1f20c7b946f0a46da00"
+    ],
+    "decision-ring": [
+      "0x7000c400",
+      512,
+      "8bd29c4bc716dea8788bcf19fdda49287801a97f7cda29fab525ddf14980acdd"
+    ],
+    "evidence-ring": [
+      "0x7000c600",
+      32,
+      "6cff4e016d33a64582f093b5282b141167e586c53397a7167ed94527ce338e8f"
+    ],
+    "timing-ring": [
+      "0x7000c620",
+      192,
+      "faf4bd4bbb224f5f082dabdf9e8d0fddc2eebec0447b54195f6744a683a4b090"
+    ],
+    "icon-ring": [
+      "0x7000c800",
+      444,
+      "39cf582f5c26e3bf9c7b740e84aea647165e9fb23e4c84e0c2920eb871f437f4"
+    ]
+  },
+  "s0": "1c242272c0ce360eee08cde18783cfb701227340cbb5056c4aa4f148ae4eeb24",
+  "s7": "0dbd98f4c4f62db503f6362bfdd30ddce7373f51d7c149f4a1a3917aa4eaa0ad",
+  "time": "2026-11-27T16:38:03.867201+08:00",
+  "fields": [
+    {
+      "file": "field-1.png",
+      "analysed": false,
+      "view": "1 34 34 -1 16 -1 47 168 7 48 16"
+    },
+    {
+      "file": "field-2.png",
+      "analysed": true,
+      "view": "1 35 37 -1 19 -1 46 168 7 49 19"
+    },
+    {
+      "file": "field-3.png",
+      "analysed": false,
+      "view": "1 34 40 -1 -1 109 51 168 7 49 21"
+    }
+  ]
+}

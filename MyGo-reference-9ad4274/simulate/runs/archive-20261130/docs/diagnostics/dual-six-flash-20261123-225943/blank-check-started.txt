@@ -1,0 +1,1 @@
+PF1 S24; 0xA0240000; 1 logical sector; command 0x5F

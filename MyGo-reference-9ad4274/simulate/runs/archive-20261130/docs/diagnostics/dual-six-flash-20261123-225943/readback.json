@@ -1,0 +1,22 @@
+{
+  "chip_id": "0x5476852",
+  "start": "0xa0240000",
+  "end": "0xa02431cf",
+  "bytes": 12752,
+  "sha256_target": "0aa3cd275f68de32562e0a707ef4a652f0d87313ae1af6060f1192a51b03081b",
+  "sha256_image": "0aa3cd275f68de32562e0a707ef4a652f0d87313ae1af6060f1192a51b03081b",
+  "equal": true,
+  "core_states_before": [
+    3,
+    3
+  ],
+  "core_states_after": [
+    3,
+    3
+  ],
+  "motor_latch": 0,
+  "motor_pads": 0,
+  "fan_latch": 0,
+  "fan_pad": 0,
+  "flash_status": "0x1000000"
+}

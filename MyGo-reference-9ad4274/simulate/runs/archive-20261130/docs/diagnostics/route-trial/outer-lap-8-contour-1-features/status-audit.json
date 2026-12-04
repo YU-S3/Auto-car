@@ -1,0 +1,6 @@
+{
+  "before": "0x1010000",
+  "after": "0x1000000",
+  "after_known_image_reads": "0x1000000",
+  "before_programming": true
+}

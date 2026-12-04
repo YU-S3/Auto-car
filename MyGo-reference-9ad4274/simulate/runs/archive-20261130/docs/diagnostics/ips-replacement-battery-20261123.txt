@@ -1,0 +1,9 @@
+2026-11-23 15:40:06.377 P15 screen latch=00 mode0=80808080 mode4(masked)=8000 inputs=00
+2026-11-23 15:40:11.818 Panel initialization command sequence sent.
+2026-11-23 15:41:00.405 Banner rows 10/50
+2026-11-23 15:41:48.967 Banner rows 20/50
+2026-11-23 15:42:37.412 Banner rows 30/50
+2026-11-23 15:43:25.993 Banner rows 40/50
+2026-11-23 15:44:14.322 Banner rows 50/50
+2026-11-23 15:44:14.323 All 6400 RGB565 pixels sent. Holding display pins for 45 seconds.
+2026-11-23 15:44:59.348 Original five pin modes and output latches restored and verified.

@@ -1,0 +1,220 @@
+{
+  "version": "9904be83d11740349de813a4a99cfcb79c9afba4",
+  "clock_step_ms": 5,
+  "calibration": {
+    "span_x_m": 5.2,
+    "span_y_m": 1.88,
+    "start_fraction": 0.356,
+    "diameter_m": 0.023,
+    "left_counts_per_rev": 4002,
+    "right_counts_per_rev": 4209,
+    "effective_track_m": 0.142,
+    "motor_tau_s": [
+      0.23,
+      0.21000000000000002
+    ],
+    "motor_rps_per_duty": [
+      234.32104486682374,
+      212.0243972667634
+    ],
+    "rolling_dead_duty": [
+      0.051000000000000004,
+      0.051000000000000004
+    ],
+    "camera_period_ms": 85,
+    "capture_age_ms": 60,
+    "field_gap_ms": 10,
+    "camera_near_m": 0.044,
+    "camera_far_m": 0.55,
+    "camera_half_fov_tan": 0.86,
+    "camera_centre": 45,
+    "camera_height_m": 0.16,
+    "open_voltage": 8.55,
+    "sag_v_per_duty": 0.8,
+    "grip": 1.0,
+    "corner_motor": {
+      "motor_rps_per_duty": [
+        240.0,
+        146.4355261426443
+      ],
+      "rolling_dead_duty": [
+        0.084,
+        0.051000000000000004
+      ],
+      "motor_tau_s": [
+        0.12,
+        0.11000000000000001
+      ]
+    }
+  },
+  "runs": [
+    {
+      "case": "mygo-default",
+      "version": "9904be83d11740349de813a4a99cfcb79c9afba4",
+      "drive_enabled": 0,
+      "result": "默认禁驱，首次非零请求被拒（故障 10）",
+      "time_s": 1.62,
+      "corners": 0,
+      "fault": 10,
+      "distance_m": 0.0,
+      "distance_to_start_m": 0.0,
+      "lap": false,
+      "counts": [
+        0,
+        0
+      ],
+      "consumed_frame": 20,
+      "first_wheel_ms": null,
+      "peak_pwm_percent": [
+        0.0,
+        0.0
+      ],
+      "last_pwm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phases": [
+        {
+          "t_ms": 0,
+          "phase": "待命",
+          "corners": 0,
+          "fault": 0
+        },
+        {
+          "t_ms": 1615,
+          "phase": "直行",
+          "corners": 0,
+          "fault": 0
+        },
+        {
+          "t_ms": 1620,
+          "phase": "中止",
+          "corners": 0,
+          "fault": 10
+        }
+      ],
+      "terminal_diagnostics": {
+        "right_minus_left_counts_since_phase_entry": 0,
+        "turn_mdeg": 0,
+        "phase_age_ms": 0,
+        "exit_confirmations": 0,
+        "side_row": -1,
+        "diode_row": -1,
+        "elbow_row": -1
+      }
+    },
+    {
+      "case": "mygo-enabled",
+      "version": "9904be83d11740349de813a4a99cfcb79c9afba4",
+      "drive_enabled": 1,
+      "result": "故障 6 · 里程保护",
+      "time_s": 6.97,
+      "corners": 0,
+      "fault": 6,
+      "distance_m": 2.123784504736173,
+      "distance_to_start_m": 2.0150720956469823,
+      "lap": false,
+      "counts": [
+        111709,
+        129937
+      ],
+      "consumed_frame": 83,
+      "first_wheel_ms": 2070,
+      "peak_pwm_percent": [
+        16.8,
+        17.8
+      ],
+      "last_pwm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phases": [
+        {
+          "t_ms": 0,
+          "phase": "待命",
+          "corners": 0,
+          "fault": 0
+        },
+        {
+          "t_ms": 1615,
+          "phase": "直行",
+          "corners": 0,
+          "fault": 0
+        },
+        {
+          "t_ms": 4760,
+          "phase": "入弯",
+          "corners": 0,
+          "fault": 0
+        },
+        {
+          "t_ms": 5525,
+          "phase": "左转",
+          "corners": 0,
+          "fault": 0
+        },
+        {
+          "t_ms": 6970,
+          "phase": "中止",
+          "corners": 0,
+          "fault": 6
+        }
+      ],
+      "terminal_diagnostics": {
+        "right_minus_left_counts_since_phase_entry": 13709,
+        "turn_mdeg": 92282,
+        "phase_age_ms": 1445,
+        "exit_confirmations": 0,
+        "side_row": -1,
+        "diode_row": -1,
+        "elbow_row": -1
+      }
+    },
+    {
+      "case": "mygo-idle",
+      "version": "9904be83d11740349de813a4a99cfcb79c9afba4",
+      "drive_enabled": 1,
+      "result": "未按 S3，全程待命",
+      "time_s": 6.0,
+      "corners": 0,
+      "fault": 0,
+      "distance_m": 0.0,
+      "distance_to_start_m": 0.0,
+      "lap": false,
+      "counts": [
+        0,
+        0
+      ],
+      "consumed_frame": 71,
+      "first_wheel_ms": null,
+      "peak_pwm_percent": [
+        0.0,
+        0.0
+      ],
+      "last_pwm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phases": [
+        {
+          "t_ms": 0,
+          "phase": "待命",
+          "corners": 0,
+          "fault": 0
+        }
+      ],
+      "terminal_diagnostics": {
+        "right_minus_left_counts_since_phase_entry": 0,
+        "turn_mdeg": 0,
+        "phase_age_ms": 0,
+        "exit_confirmations": 0,
+        "side_row": -1,
+        "diode_row": -1,
+        "elbow_row": -1
+      }
+    }
+  ]
+}

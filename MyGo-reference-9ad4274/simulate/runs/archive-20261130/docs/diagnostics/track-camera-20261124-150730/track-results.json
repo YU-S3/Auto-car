@@ -1,0 +1,266 @@
+[
+  {
+    "field": 1,
+    "offsets": [
+      12372,
+      24749
+    ],
+    "row_check": true,
+    "rows": 120,
+    "consumed": 12377,
+    "width": 101,
+    "active_width_counts": {
+      "101": 1,
+      "102": 119
+    },
+    "padding_counts": {
+      "1": 102,
+      "2": 18
+    },
+    "sample_sha256": "2a726d55ac8c9766865847c7dccfae1298b419c10aa472c7313033ea2e653e13",
+    "saturation": 0.126,
+    "values": [
+      0,
+      255
+    ],
+    "checks": [
+      [
+        "fixed",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.09071
+      ],
+      [
+        "otsu",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.10831
+      ],
+      [
+        "local",
+        "dark",
+        "lost",
+        null,
+        null,
+        0.10747
+      ]
+    ]
+  },
+  {
+    "field": 2,
+    "offsets": [
+      24749,
+      37122
+    ],
+    "row_check": true,
+    "rows": 120,
+    "consumed": 12373,
+    "width": 101,
+    "active_width_counts": {
+      "101": 1,
+      "102": 119
+    },
+    "padding_counts": {
+      "1": 106,
+      "2": 14
+    },
+    "sample_sha256": "6d24be36c2428b9d8d6af24c226a7365e485edc47d2ea1f5dac184c315078a23",
+    "saturation": 0.1264,
+    "values": [
+      0,
+      255
+    ],
+    "checks": [
+      [
+        "fixed",
+        "dark",
+        "lost",
+        null,
+        null,
+        0.08798
+      ],
+      [
+        "otsu",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.10866
+      ],
+      [
+        "local",
+        "dark",
+        "lost",
+        null,
+        null,
+        0.10872
+      ]
+    ]
+  },
+  {
+    "field": 3,
+    "offsets": [
+      37122,
+      49496
+    ],
+    "row_check": true,
+    "rows": 120,
+    "consumed": 12374,
+    "width": 101,
+    "active_width_counts": {
+      "101": 1,
+      "102": 119
+    },
+    "padding_counts": {
+      "1": 105,
+      "2": 15
+    },
+    "sample_sha256": "d4680f9b043bad3d63bc73476045b10afa0e2226b57ed9b5a7d677bb69853938",
+    "saturation": 0.1276,
+    "values": [
+      6,
+      255
+    ],
+    "checks": [
+      [
+        "fixed",
+        "dark",
+        "lost",
+        null,
+        null,
+        0.09119
+      ],
+      [
+        "otsu",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.10729
+      ],
+      [
+        "local",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.12227
+      ]
+    ]
+  },
+  {
+    "field": 4,
+    "offsets": [
+      49496,
+      61864
+    ],
+    "row_check": true,
+    "rows": 120,
+    "consumed": 12368,
+    "width": 102,
+    "active_width_counts": {
+      "102": 120
+    },
+    "padding_counts": {
+      "1": 112,
+      "2": 8
+    },
+    "sample_sha256": "3d67e69d56936ddc0184db16512d3dbeefcc759810c08c45d84dd8f9ad287380",
+    "saturation": 0.126,
+    "values": [
+      0,
+      255
+    ],
+    "checks": [
+      [
+        "fixed",
+        "dark",
+        "lost",
+        null,
+        null,
+        0.08897
+      ],
+      [
+        "otsu",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.10915
+      ],
+      [
+        "local",
+        "dark",
+        "lost",
+        null,
+        null,
+        0.10792
+      ]
+    ]
+  },
+  {
+    "field": 5,
+    "offsets": [
+      61864,
+      74231
+    ],
+    "row_check": true,
+    "rows": 120,
+    "consumed": 12367,
+    "width": 101,
+    "active_width_counts": {
+      "101": 1,
+      "102": 119
+    },
+    "padding_counts": {
+      "1": 112,
+      "2": 8
+    },
+    "sample_sha256": "da2da45ebe86b76424db130a0f48f87761c73458e063a3af920dd2ab485471c7",
+    "saturation": 0.1262,
+    "values": [
+      0,
+      255
+    ],
+    "checks": [
+      [
+        "fixed",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.1063
+      ],
+      [
+        "otsu",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.11035
+      ],
+      [
+        "local",
+        "bright",
+        "lost",
+        null,
+        null,
+        0.13131
+      ]
+    ]
+  },
+  {
+    "field": 6,
+    "offsets": [
+      74231,
+      86404
+    ],
+    "row_check": false,
+    "rows": 0,
+    "consumed": 0
+  }
+]

@@ -1,0 +1,1 @@
+ASCLIN0_TXDATA 0xF0000644: 15 single-byte entries accepted.
