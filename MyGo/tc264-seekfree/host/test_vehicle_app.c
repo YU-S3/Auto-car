@@ -155,8 +155,11 @@ int main(void)
     tick(&planned);
     assert(planned.route.phase == STRAIGHT && planned.route.fault == 0);
     assert(planned.target[0] > 0 && planned.target[1] > 0);
-    /* 无段距先验时必须受 376 mm 相机视距物理制动上限约束，防止冲过第二弯制动窗 */
-    assert(planned.photo_mean > PHOTO_FALLBACK_MM_S && planned.photo_mean <= (int)(1000.f * vm_brake_envelope(.24f, 0.f, vm_turn_speed(), 0.f)));
+    /* 无段距先验时按当前相机标定和转弯半径保留物理制动空间。 */
+    const float sight_room = .001f * (vision_ground_range_mm(PHOTO_PREVIEW_ROW) - PHOTO_RANGE_ERROR_MM) -
+                             car_model.radius;
+    const int sight_cap = (int)(1000.f * vm_brake_envelope(sight_room, 0.f, vm_turn_speed(), 0.f));
+    assert(planned.photo_mean > PHOTO_FALLBACK_MM_S && planned.photo_mean <= sight_cap);
 
     planned.photo_gap_ms = 40;
     planned.photo_uncertainty_ms = 0;
@@ -170,7 +173,7 @@ int main(void)
     photo_accept_vision(&planned, &candidate, fake_ms);
     tick(&planned);
     assert(planned.route.phase == APPROACH && planned.plan.photo.corner_frames == 1);
-    assert(planned.photo_corner_sequence == 10);
+    assert(planned.plan.photo.corner_frame_seq == 10);
 
     planned.count[0] = mygo_mm_to_counts(49) * LEFT_COUNTS_PER_REV / RIGHT_COUNTS_PER_REV;
     planned.count[1] = mygo_mm_to_counts(49);
@@ -180,8 +183,23 @@ int main(void)
     candidate.junction.cy = 80;
     photo_accept_vision(&planned, &candidate, fake_ms);
     tick(&planned);
-    assert(planned.route.phase == PIVOT && planned.photo_corner_sequence == 11);
+    assert(planned.route.phase == PIVOT && planned.plan.photo.corner_frame_seq == 11);
     assert(planned.route.turn_dir == 1 && planned.target[1] > planned.target[0]);
+
+    /* The corner can originate from the previous step's paired preview. The
+     * application needs no second copy of the observation to project the exit. */
+    Vehicle preview_anchor = {0};
+    preview_anchor.plan.photo.corner_frames = 2;
+    preview_anchor.plan.photo.corner_frame_seq = 11;
+    preview_anchor.plan.photo.corner_x_mm = 100.f;
+    preview_anchor.plan.photo.corner_y_mm = 200.f;
+    preview_anchor.photo_poses.x_mm = 150.f;
+    preview_anchor.photo_poses.y_mm = 180.f;
+    float along_mm = 0.f, across_mm = 0.f;
+    assert(photo_corner_vector(&preview_anchor, &along_mm, &across_mm));
+    assert(fabsf(along_mm - 50.f) < 1e-4f && fabsf(across_mm - 20.f) < 1e-4f);
+    preview_anchor.plan.photo.corner_frames = 0;
+    assert(!photo_corner_vector(&preview_anchor, &along_mm, &across_mm));
 
     /* 转角到达目标航向后自动进入出弯恢复阶段；若超时未见有效出弯线必须独立切断全部输出 */
     planned.route.heading_mdeg = 90000;
@@ -487,9 +505,9 @@ int main(void)
     sight_cases.imu_ms = fake_ms;
     tick(&sight_cases);
 #if !MYGO_ENABLE_PRIOR_SPEED
-    assert(sight_cases.photo_mean > PHOTO_FALLBACK_MM_S && sight_cases.photo_mean <= (int)(1000.f * vm_brake_envelope(.24f, 0.f, vm_turn_speed(), 0.f)));
+    assert(sight_cases.photo_mean > PHOTO_FALLBACK_MM_S && sight_cases.photo_mean <= sight_cap);
 #else
-    assert(sight_cases.photo_mean > 1400);
+    assert(sight_cases.photo_mean > sight_cap);
 #endif
 
     /* 11. 验证 C1/C3/C4/C5: 0.15 rad/s 微调不打满 115‰、紧预算不反转差速、迟拍冻结积分 */
@@ -556,6 +574,12 @@ int main(void)
     const int pre_spike = obs_w.speed;
     wheel_observe(&obs_w, 1000, 4000, 2);
     assert(obs_w.speed >= pre_spike && obs_w.speed <= 5000);
+    WheelLoop delayed_sample = {0};
+    wheel_observe(&delayed_sample, 2273, 4209, 9);
+    assert(delayed_sample.last_raw == 60003);
+    delayed_sample = (WheelLoop){0};
+    wheel_observe(&delayed_sample, -2273, 4209, 9);
+    assert(delayed_sample.last_raw == -60003);
 
     ChassisWheelGoals asym = chassis_tracking_allocate(2.0f, 0.25f, 3.0f);
     assert(fabsf((asym.right - asym.left) - 0.50f) < 1e-5f);
@@ -721,6 +745,16 @@ int main(void)
         .asym_weight = 0.f, .turning = 1, .allow_reverse = 1, .ground_scale = 1.0f
     });
     assert(bi_g.left < 0.f && fabsf(bi_g.left) <= 1.5f + 1e-5f && fabsf(bi_g.right) <= 1.5f + 1e-5f);
+
+    ChassisTracker parking = {.shaped_mean_mps = .4f};
+    ChassisWheelGoals parking_goals = chassis_tracking_step(&parking, &(ChassisTrackInput){
+        .target_mean_mps = .4f, .yaw_ref_rad_s = 8.f, .wheel_max_mps = 1.5f,
+        .braking_to_stop = 1, .allow_reverse = 1, .ground_scale = 1.f, .dt_s = .002f
+    });
+    assert(parking_goals.left >= 0.f && parking_goals.right >= 0.f);
+    assert(fabsf(.5f * (parking_goals.left + parking_goals.right) - .4f) < 1e-5f);
+    assert(wheel_servo_forward_brake(-.2f, 5.f) < 0.f);
+    assert(wheel_servo_forward_brake(-.2f, -.5f) == 0.f);
 
     Vehicle iso_v = {0};
     iso_v.photo_phase = PHOTO_STRAIGHT;

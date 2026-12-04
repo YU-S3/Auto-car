@@ -32,6 +32,7 @@ typedef struct {
     float dt_s;
     float asym_weight;
     int turning;
+    int braking_to_stop;
     int allow_reverse;
     float ground_scale;
     float fan_duty;
@@ -126,16 +127,23 @@ static inline ChassisWheelGoals chassis_tracking_step(ChassisTracker *tracker,
     const float authority = 1.f + 9.f * (1.f - tracker->turn_weight);
     const float integral = vm_bound(tracker->yaw_i + 5.f * error * dt, -3.f, 3.f);
     const float corrected = yaw_ref + .85f * authority * error + integral;
-    const float side_limit = in->allow_reverse ? in->wheel_max_mps : 0.5f * in->wheel_max_mps;
+    const float forward = tracker->shaped_mean_mps / ground_scale;
+    const int allow_reverse = in->allow_reverse && !in->braking_to_stop;
+    float side_limit = allow_reverse ? in->wheel_max_mps : 0.5f * in->wheel_max_mps;
+    /* Parking gives longitudinal braking priority. Keep both wheel targets forward
+     * and reduce yaw demand with the commanded mean as it approaches zero. */
+    if (in->braking_to_stop) {
+        side_limit = fminf(forward, fmaxf(0.f, in->wheel_max_mps - forward));
+    }
     const float delta = vm_bound(car_model.half_track * corrected, -side_limit, side_limit);
     if (fabsf(car_model.half_track * corrected) <= side_limit || corrected * error < 0.f) {
         tracker->yaw_i = integral;
     }
 
     const float asym_w = isfinite(in->asym_weight) ? fmaxf(0.f, fminf(in->asym_weight, CHASSIS_ALLOC_CORNER_ASYM)) : 0.f;
-    const float raw_mean = tracker->shaped_mean_mps / ground_scale - asym_w * fabsf(delta);
+    const float raw_mean = in->braking_to_stop ? forward : forward - asym_w * fabsf(delta);
     const float max_mean = in->wheel_max_mps - fabsf(delta);
-    const float min_mean = in->allow_reverse ? -max_mean : fabsf(delta);
+    const float min_mean = allow_reverse ? -max_mean : fabsf(delta);
     const float mean = fmaxf(min_mean, fminf(raw_mean, max_mean));
     return (ChassisWheelGoals){mean - delta, mean + delta};
 }

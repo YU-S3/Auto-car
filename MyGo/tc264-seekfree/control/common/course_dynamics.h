@@ -8,6 +8,11 @@
 #ifndef MYGO_COURSE_DYNAMICS_H
 #define MYGO_COURSE_DYNAMICS_H
 
+/* Opt in only for the surveyed dimensions-v2 track and calibrated high-speed build. */
+#ifndef MYGO_ENABLE_SURVEY_SPRINT
+#define MYGO_ENABLE_SURVEY_SPRINT 0
+#endif
+
 /* ==================== 运行期安全速度缩放开关 ==================== */
 /* 全局速度缩放倍率（千分比，200..1000）：
  *   - 1000 = 100% 原速执行（默认值，对应 40 圈/秒规划表）；
@@ -91,7 +96,11 @@ _Static_assert(MYGO_SPEED_SCALE_PERMILLE >= 200 && MYGO_SPEED_SCALE_PERMILLE <= 
 
 /* ==================== 照片路线视觉标定与视距门限 ==================== */
 /* 与相机安装高度及地面投影表配合使用的弯口前瞻、强确认行及最小观测限速常量 */
-#define PHOTO_PREVIEW_ROW              16    /* 拐角/路口预检测起始行号（y=16 对应地面约 376 mm） */
+#if MYGO_ENABLE_SURVEY_SPRINT
+#define PHOTO_PREVIEW_ROW               3    /* calibrated ground range: approximately 514 mm */
+#else
+#define PHOTO_PREVIEW_ROW              16    /* calibrated ground range: approximately 376 mm */
+#endif
 #define PHOTO_CONFIRM_ROW              24    /* 拐角强确认最小行号（y=24 对应地面约 311 mm） */
 #define PHOTO_RANGE_ERROR_MM           25    /* 地面投影测距单边保守误差裕量 (mm) */
 #define PHOTO_CONFIRM_BAND_MM          150   /* 连续两帧确认弯口所需的物理确认带宽 (mm) */

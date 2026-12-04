@@ -9,6 +9,7 @@
  *   4. vision_detect_junction() 输出四方向端口掩码与框外臂延伸验证，支撑后续复杂路线拓扑执行。
  */
 #include "vision.h"
+#include "../common/course_dynamics.h"
 #include "camera_geom.h"
 #include "../common/control_math.h"
 
@@ -751,10 +752,10 @@ static int outer_ray(const Pixel *im,int x,int y,int dir,const int th[3]){
 
 /* Follow a narrow forward stem beyond the box, aligned with the incoming trunk.
  * An oblique bend edge can cross one box row without being a forward outlet. */
-static int forward_port_present(const Pixel *im,int cx,int cy,const int th[3]){
+static int forward_port_present(const Pixel *im,int cx,int cy,const int th[3],int gap_budget){
     const int top=cy-vision_box_ry(cy);
     if(top<10)return 0;
-    int prev=cx, first=cx;
+    int prev=cx, first=cx, seen=0, gap=0;
     const int length=top<18?top-1:18;
     for(int k=0;k<length;k++){
         const int y=top-k, t=vision_row_threshold(th,y);
@@ -769,17 +770,24 @@ static int forward_port_present(const Pixel *im,int cx,int cy,const int th[3]){
             const int d=magnitude_i(mid-prev);
             if(d<distance){distance=d;chosen=mid;}
         }
-        if(chosen<0 || distance>(k?3:vision_box_rx(cy)/2))return 0;
-        if(!k)first=chosen;
+        if(chosen<0 || distance>(seen?3+gap:vision_box_rx(cy)/2)){
+            if (gap_budget == 0) return 0;
+            --gap_budget;
+            ++gap;
+            continue;
+        }
+        if(!seen)first=chosen;
         if(magnitude_i(chosen-first)>3+k/2)return 0;
+        ++seen;
+        gap=0;
         prev=chosen;
     }
-    return 1;
+    return seen>=length-3 && gap==0;
 }
 
 static JunctionView verify_intersection(JunctionView j,const Pixel *im,const int th[3]){
     if(!j.detected) return j;
-    if((j.ports&PORT_UP) && !forward_port_present(im,j.cx,j.cy,th)){
+    if((j.ports&PORT_UP) && !forward_port_present(im,j.cx,j.cy,th,0)){
         j.ports &= ~PORT_UP;
         j.clear_ports &= ~PORT_UP; /* failed presence is unknown, never proof of absence */
     }
@@ -913,9 +921,10 @@ static JunctionView scan_junction_bands(const Pixel *im, const RouteView *v, con
             in_band=0;
             if(out && out->count<JUNCTION_CANDIDATE_MAX){
                 /* 标记分类不参与原始臂测量，保留给下游结合路线与里程判定。 */
-                JunctionView raw=verify_intersection(probe_junction_band(im,thresh,&band,0),im,thresh);
-                if(raw.detected){
-                    out->candidates[out->count++]=(JunctionCandidate){raw,raw.ports};
+                JunctionView raw=probe_junction_band(im,thresh,&band,0);
+                JunctionView verified=verify_intersection(raw,im,thresh);
+                if(verified.detected){
+                    out->candidates[out->count++]=(JunctionCandidate){verified,MYGO_ENABLE_SURVEY_SPRINT ? raw.ports : verified.ports};
                     if(out->count==JUNCTION_CANDIDATE_MAX)break;
                 }
             }else{
@@ -952,6 +961,14 @@ void vision_junction_candidates_thresholds(const Pixel *im, const RouteView *v, 
                                            int far_row, JunctionCandidateSet *out, void (*service)(void)){
     *out=(JunctionCandidateSet){0};
     scan_junction_bands(im,v,thresh,far_row,out,service);
+#if MYGO_ENABLE_SURVEY_SPRINT
+    for (int i = 0; i < out->count; ++i) {
+        JunctionCandidate *candidate = &out->candidates[i];
+        JunctionView j = candidate->junction;
+        if (!(j.clear_ports & PORT_UP) && forward_port_present(im,j.cx,j.cy,thresh,3))
+            candidate->raw_ports |= PORT_UP;
+    }
+#endif
 }
 
 /* ==================== 单帧主视觉提取 ==================== */
