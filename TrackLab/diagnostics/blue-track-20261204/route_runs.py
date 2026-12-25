@@ -24,7 +24,8 @@ def records(path):
 def summarize(batch,profile,revision,mode,repo):
     course=json.loads((LAB/"maps/dimensions-v2/course.json").read_bytes())
     corner=1000*course["vertices_m"][3][0];start=1000*course["start_x_m"]
-    header=subprocess.check_output(["git","-C",str(repo),"show",revision+":MyGo/tc264-seekfree/control/route_plan.h"]).decode()
+    project=run.project_at(revision,run.PROJECTS["mygo"])
+    header=subprocess.check_output(["git","-C",str(repo),"show",revision+":"+project+"/control/route_plan.h"]).decode()
     reasons=list(dict.fromkeys(re.findall(r"^\s*(PHOTO_REASON_[A-Z_]+)",header,re.M)))
     rows=[]
     for directory,result in zip(sorted(batch.glob("run-*")),json.loads((batch/"results.json").read_bytes()),strict=True):

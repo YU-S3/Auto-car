@@ -1,5 +1,7 @@
 # TrackLab · MyGo 实车闭环仿真
 
+当前仿真入口使用 `archive/` 下的 MyGo 与参考版，旧提交仍按原路径读取。这里的回放结果不能用于验证 [TC264 主工程](../firmware/tc264/) 的 R8g 高速控制。
+
 在电脑上编译所选 MyGo 版本的 C 代码，从虚拟上电、S3 起步一直跑到停车。固件读取模拟相机、编码器、陀螺仪和电压，输出左右轮和风扇 PWM。动力模型据此推进下一毫秒的车身位置。地图单独评判车辆实际走过哪些路标、转对几个弯、是否回到起点。
 
 ## 蓝底实车校准模型（2026-12-04）
@@ -41,7 +43,7 @@ TrackLab/.venv/bin/python TrackLab/run.py --firmware mygo --seeds 1
 
 ## 当前实车参考版
 
-`python TrackLab/run.py --firmware reference --check` 使用本地实跑版 `a16489d` 的源码和五组已归档的基线。正确通过的弯数依次为 2、2、5、2、2。[参考工程、板用 HEX 与实车结果](../MyGo-reference-9ad4274/README.md)
+`python TrackLab/run.py --firmware reference --check` 使用本地实跑版 `a16489d` 的源码和五组已归档的基线。正确通过的弯数依次为 2、2、5、2、2。[参考工程、板用 HEX 与实车结果](../archive/MyGo-reference-9ad4274/README.md)
 
 ## 对照之前的十趟
 
@@ -56,12 +58,12 @@ python TrackLab/run.py --firmware reference --revision 539e776 --check
 
 | 固件来源 | 对照版本 | 种子 1–5 实际正确通过的弯数 |
 | --- | --- | --- |
-| `MyGo/tc264-seekfree` | `7859e7c` | 1、0、0、1、0 |
-| `MyGo-reference-9ad4274/tc264-seekfree` | `9ad4274` | 8、20、20、20、20 |
+| `archive/MyGo/tc264-seekfree` | `7859e7c` | 1、0、0、1、0 |
+| `archive/MyGo-reference-9ad4274/tc264-seekfree` | `9ad4274` | 8、20、20、20、20 |
 
 `--check` 核对路标、正确弯数、车内计数、停车原因、完赛结果及行驶时长，还逐帧核对时间与地面轨迹（时间取毫秒，坐标取微米，航向取微弧度），并打印完整遥测哈希匹配数。`--exact` 还要求逐帧遥测哈希相同。表中十趟均为中途停车，复现这里的故障也算通过对照。
 
-本次从干净检出复跑了两套环境。Windows x64（GCC 16.1）十趟完整逐帧哈希与归档相同；Ubuntu x86-64（WSL，GCC 13.3）十趟通过的弯、停车原因、行驶时长及逐帧轨迹都一致。Linux 数学库的浮点末位差异使完整哈希不同，配对时间点的最大车位差小于 10⁻¹⁴ m。宿主机视觉耗时单独记录，未纳入轨迹哈希。[历史日志与回放](../MyGo/simulate/runs/archive-20261203/README.md) · [逐趟核对值](baselines.json)
+本次从干净检出复跑了两套环境。Windows x64（GCC 16.1）十趟完整逐帧哈希与归档相同；Ubuntu x86-64（WSL，GCC 13.3）十趟通过的弯、停车原因、行驶时长及逐帧轨迹都一致。Linux 数学库的浮点末位差异使完整哈希不同，配对时间点的最大车位差小于 10⁻¹⁴ m。宿主机视觉耗时单独记录，未纳入轨迹哈希。[历史日志与回放](../archive/MyGo/simulate/runs/archive-20261203/README.md) · [逐趟核对值](baselines.json)
 
 ## 测自己改的固件
 
@@ -81,7 +83,7 @@ python TrackLab/run.py --firmware mygo --working-tree --seeds 1 2
 | [实车输入](field-data)、[工况](field_conditions.py)、[轮驱扰动](field_variation.py)、[光照与惯导](field_sensors.py) | 17 趟单弯日志、供电采样、原始灰度场与视觉时序，用固定种子重放相同工况 |
 | [尺寸图与赛道](maps/dimensions-v2/README.md) | 外圈白线中心跨度 4.189 × 1.865 m，包含 87 项尺寸、24 个路标、22 个弯以及相机和轨迹共用的地图 |
 | [虚拟板](mygo_board.c)、[固件编译与调度](mygo.py) | 编译应用、控制和视觉 C 源码，通过虚拟板传感器和 PWM 接口闭环运行。参考版使用该固件随附的板端适配器 |
-| [原先的动力标定记录](../MyGo/simulate/runs/archive-20261130/docs/diagnostics/field-physics-20261130/result.md)、[高速修正版车位](models/last-visible.csv) | 对照实车与模型在俯拍可见范围内的位置。75% 负压高速出弯仍有偏差，画外可能撞垫的尾段不用于拟合自由滑行 |
+| [原先的动力标定记录](../archive/MyGo/simulate/runs/archive-20261130/docs/diagnostics/field-physics-20261130/result.md)、[高速修正版车位](models/last-visible.csv) | 对照实车与模型在俯拍可见范围内的位置。75% 负压高速出弯仍有偏差，画外可能撞垫的尾段不用于拟合自由滑行 |
 
 通常直接使用已生成的地图。运行 `python TrackLab/maps/dimensions-v2/verify.py` 可核对几何尺寸与模拟相机。若要从随附的 PPTX 和原图重新生成地图，先安装 SciPy，再执行同目录的 `build.py` 和 `verify.py`。
 

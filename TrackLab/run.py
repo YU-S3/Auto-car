@@ -34,8 +34,15 @@ def load_module(path):
     return module
 
 
+def project_at(revision, project):
+    # Old commits predate the archive directory.
+    archived = "archive/" + project
+    return archived if git("ls-tree", "--name-only", revision, "--", archived) else project
+
+
 def snapshot(tmp, revision, project):
     # Read committed blobs. This also works in shallow or sparse clones.
+    project = project_at(revision, project)
     directories = [f"{project}/{name}" for name in ("app", "board", "control", "host")]
     contents = git("archive", "--format=zip", revision, "--", *directories)
     with zipfile.ZipFile(io.BytesIO(contents)) as archive:
@@ -112,7 +119,7 @@ def main():
         parser.error("--route needs --mode numbered")
     project = PROJECTS[args.firmware]
     commit = git("rev-parse", "--verify", "--end-of-options", (args.revision or "HEAD") + "^{commit}").decode().strip()
-    tree_id = git("rev-parse", commit + ":" + project).decode().strip()
+    tree_id = git("rev-parse", commit + ":" + project_at(commit, project)).decode().strip()
     baseline = json.loads((HERE / "baselines.json").read_bytes()).get(tree_id)
     if (args.check or args.exact) and (args.working_tree or not baseline or args.model.resolve() != MODEL or
                        args.straight_disturbance != "matched" or args.fixed or args.batch_camera or args.continuous != [20, 15] or args.mode != "photo" or
@@ -121,7 +128,7 @@ def main():
     commit_time = int(git("show", "-s", "--format=%ct", commit))
     with tempfile.TemporaryDirectory() as scratch:
         tmp = Path(scratch)
-        source_dir = ROOT / project if args.working_tree else snapshot(tmp, commit, project)
+        source_dir = ROOT / "archive" / project if args.working_tree else snapshot(tmp, commit, project)
         source_id = working_id(source_dir) if args.working_tree else tree_id
         label = source_id + "-worktree" if args.working_tree else (baseline["firmware"] if baseline else commit)
         tree, _, guard = mygo.sources(tmp, source_dir)

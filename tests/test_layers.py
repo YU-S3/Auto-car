@@ -8,7 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / 'soberup/upstream'
+BASE = ROOT / 'archive/soberup/upstream'
 CODE = BASE / 'code'
 BASELINE_COMMIT = '120750b80dcb6ac28bfb735be28d4a978645a370'
 
